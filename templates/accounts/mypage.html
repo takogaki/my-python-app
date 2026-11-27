@@ -640,29 +640,6 @@
     
             </div>
     
-            <!-- 🔔 コメント通知一覧 -->
-            <div class="notification-list">
-    
-                {% for n in post_notifications %}
-                {% if n.post == post %}
-    
-                <div class="notification-item">
-                    <a href="{% url 'notifications:open_notification' n.id %}">
-                        {{ n.verb }}
-                    </a>
-                </div>
-    
-                {% endif %}
-                {% empty %}
-    
-                <p class="empty-text">
-                    通知はありません
-                </p>
-    
-                {% endfor %}
-    
-            </div>
-    
         </div>
         {% endfor %}
     

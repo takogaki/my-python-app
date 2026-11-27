@@ -233,6 +233,39 @@ class Comment(models.Model):
         related_name="replied_comments"
     )
 
+    reply_target = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="direct_replies",
+    )
+    reply_target_name = models.CharField(max_length=150, blank=True)
+
+    @property
+    def reply_display_name(self):
+        if self.reply_target_id:
+            if self.reply_target.is_hidden:
+                return "非表示のコメント"
+            return self.reply_target.display_name
+
+        if self.reply_target_name:
+            return self.reply_target_name
+
+        if self.reply_to:
+            return self.reply_to.username if self.reply_to.is_active else "退会ユーザー"
+
+        if self.parent_id:
+            return self.parent.display_name
+
+        return ""
+
+    @property
+    def display_name(self):
+        if self.author:
+            return self.author.username if self.author.is_active else "退会ユーザー"
+        return self.name or "未ログインユーザー"
+
     image = models.ImageField(
         upload_to="comment_images/",
         null=True,
@@ -250,7 +283,7 @@ class Comment(models.Model):
 
     def save(self, *args, **kwargs):
         if self.author:
-            self.name = self.author.username
+            self.name = self.author.username[:50]
         elif not self.name:
             self.name = "未ログインユーザー"
         super().save(*args, **kwargs)
@@ -285,6 +318,7 @@ class Report(models.Model):
     post = models.ForeignKey("Post", on_delete=models.CASCADE, related_name="reports")
     reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     reason = models.CharField(max_length=20, choices=REPORT_REASON_CHOICES)
+    details = models.CharField(max_length=500, blank=True, db_default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -306,7 +340,18 @@ class CommentReport(models.Model):
     comment = models.ForeignKey("Comment", on_delete=models.CASCADE, related_name="reports")
     reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     reason = models.CharField(max_length=20, choices=REPORT_REASON_CHOICES)
+    details = models.CharField(max_length=500, blank=True, db_default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         unique_together = ("comment", "reporter")  # 同じ人が何度も通報できない
+
+class CommentLike(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name="likes")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "comment"], name="unique_blog_comment_like"),
+        ]

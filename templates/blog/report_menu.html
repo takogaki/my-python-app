@@ -1,0 +1,21 @@
+{% if user.is_authenticated %}
+    <details class="blog-menu">
+        <summary aria-label="{{ subject }}のその他の操作">⋯</summary>
+        <form class="blog-menu-panel" method="post" action="{{ report_url }}">
+            {% csrf_token %}
+            <input type="hidden" name="stage" value="preview">
+            <label for="report-{{ subject_type }}-{{ subject_id }}">通報理由</label>
+            <select id="report-{{ subject_type }}-{{ subject_id }}" name="reason" required>
+                <option value="">選択してください</option>
+                <option value="sexual">卑猥な内容</option>
+                <option value="violent">暴力・グロ</option>
+                <option value="harassment">嫌がらせ</option>
+                <option value="spam">スパム</option>
+                <option value="other">その他</option>
+            </select>
+            <label for="report-detail-{{ subject_type }}-{{ subject_id }}">補足（任意）</label>
+            <textarea id="report-detail-{{ subject_type }}-{{ subject_id }}" name="details" maxlength="500" rows="2"></textarea>
+            <button type="submit" class="blog-button">通報内容を確認</button>
+        </form>
+    </details>
+{% endif %}

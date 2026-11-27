@@ -1,4 +1,5 @@
 from pathlib import Path
+from ipaddress import ip_network
 import os
 import dj_database_url
 from dotenv import load_dotenv
@@ -64,35 +65,32 @@ STATICFILES_FINDERS = [
 # ==============================
 # ☁️ ストレージ設定
 # ==============================
-# staticfiles は WhiteNoise を使う（開発・本番ともに安定重視）
-STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
-
-if DEBUG:
-    # 開発
-    STORAGES = {
-        "default": {
-            "BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage",
-        },
-        "staticfiles": {
-            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
-        },
-    }
-else:
-    # 本番（まずは安定重視）
-    STORAGES = {
-        "default": {
-            "BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage",
-        },
-        "staticfiles": {
-            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
-        },
-    }
-
-# Cloudinary
 CLOUDINARY_STORAGE = {
-    "CLOUD_NAME": os.environ.get("CLOUDINARY_CLOUD_NAME"),
-    "API_KEY": os.environ.get("CLOUDINARY_API_KEY"),
-    "API_SECRET": os.environ.get("CLOUDINARY_API_SECRET"),
+    name: os.environ.get(f"CLOUDINARY_{name}")
+    for name in ("CLOUD_NAME", "API_KEY", "API_SECRET")
+}
+CLOUDINARY_PUBLIC_CLOUD_NAME = CLOUDINARY_STORAGE["CLOUD_NAME"]
+cloudinary_credentials = all(CLOUDINARY_STORAGE.values())
+if not cloudinary_credentials and os.environ.get("CLOUDINARY_URL"):
+    # Let the SDK read its URL without overwriting it with empty values.
+    CLOUDINARY_STORAGE = {}
+    cloudinary_credentials = True
+
+USE_LOCAL_MEDIA = DJANGO_ENV == "development" and not cloudinary_credentials
+if USE_LOCAL_MEDIA:
+    MEDIA_URL = "/media/"
+    MEDIA_ROOT = BASE_DIR / "media"
+
+STORAGES = {
+    "default": {
+        "BACKEND": (
+            "django.core.files.storage.FileSystemStorage" if USE_LOCAL_MEDIA
+            else "cloudinary_storage.storage.MediaCloudinaryStorage"
+        ),
+    },
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
 }
 
 # ==============================
@@ -112,7 +110,7 @@ if DJANGO_ENV == "production":
     CSRF_TRUSTED_ORIGINS = [
         "http://127.0.0.1:8000",
         "https://the-spirytus-sns.com",
-        "https://www.the-spirytus-sns.comm",
+        "https://www.the-spirytus-sns.com",
     ]
 
     SECURE_BROWSER_XSS_FILTER = True
@@ -283,22 +281,34 @@ else:
 # ==============================
 # ⚡ キャッシュ・セッション
 # ==============================
+BLOG_TRUSTED_PROXY_NETWORKS = tuple(
+    str(ip_network(value.strip()))
+    for value in os.environ.get("BLOG_TRUSTED_PROXY_NETWORKS", "").split(",")
+    if value.strip()
+)
+
+# Session rows remain in Django's database so a Redis outage can still be
+# handled by the application and does not block login or logout.
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+
 if REDIS_URL:
     CACHES = {
         "default": {
             "BACKEND": "django_redis.cache.RedisCache",
             "LOCATION": REDIS_URL,
-            "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": 2,
+                "SOCKET_TIMEOUT": 2,
+            },
         }
     }
-    SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
 else:
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         }
     }
-    SESSION_ENGINE = "django.contrib.sessions.backends.db"
 
 # ==============================
 # 📧 メール

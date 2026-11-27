@@ -1,23 +1,28 @@
 # 環境変数ファイル
-.env
+.env*
 
-# SQLiteのデータベース（本番ではMySQLを使うので無視）
-db.sqlite3
+# ローカル・テスト用データベース
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
 db.json
 
-# Pythonのキャッシュ
+# Pythonのキャッシュと仮想環境
 __pycache__/
 *.pyc
-
-# 仮想環境（ローカルのみなので無視）
 venv/
+.venv/
 
-# 静的ファイル（Djangoが自動生成する）
+# 自動生成された静的ファイルとアップロードデータ
 staticfiles/
-# static/
-
-# メディアファイル（アップロードデータ）
 media/
 
-# 環境変数ファイル（絶対にGitに含めない）
-.env*
+# 開発用TLS鍵・証明書とローカル書き出し
+*.key
+*-key.pem
+/key.pem
+/cert.crt
+/cert.pem
+/localhost*.crt
+/localhost*.pem
+/blog_post_backup_*.json

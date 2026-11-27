@@ -904,7 +904,7 @@ def mypage(request):
         is_read=False
     ).filter(
         Q(actor__isnull=True) | Q(actor__is_superuser=False)
-    ).order_by("-created_at")
+    ).select_related("actor").order_by("-created_at")
 
     unread_count = notifications.count()
 
@@ -1817,42 +1817,9 @@ def match_list(request):
 
 @login_required
 def notification_read(request, id):
-    n = get_object_or_404(Notification, id=id, recipient=request.user)
+    from notifications.views import open_notification
 
-    # 既読化
-    n.is_read = True
-    n.save(update_fields=["is_read"])
-
-    # =========================
-    # 🔥 メッセージ通知（最優先）
-    # =========================
-    if n.type == "message":
-        if n.actor:
-            return redirect("user_messages:send_message", username=n.actor.username)
-        return redirect("accounts:mypage")
-
-    # =========================
-    # ユーザー系通知
-    # =========================
-    if n.type in ["like", "footprint", "match"]:
-        if n.actor and not n.actor.is_superuser:
-            return redirect(
-                "accounts:user_detail",
-                username=n.actor.username
-            )
-
-        return redirect("accounts:mypage")
-
-    # =========================
-    # コメント通知
-    # =========================
-    if n.type == "comment" and n.post:
-        return redirect("blog:post_detail", slug=n.post.slug)
-
-    # =========================
-    # fallback
-    # =========================
-    return redirect("accounts:mypage")
+    return open_notification(request, pk=id)
 
 
 # =========================

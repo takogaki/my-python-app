@@ -1,4 +1,5 @@
-{% if obj.video_url %}
+{% load blog_media %}
+{% if obj.video_url|safe_blog_video %}
 
         {% if obj.video_url %}
         

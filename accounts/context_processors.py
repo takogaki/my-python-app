@@ -1,4 +1,7 @@
 from django.core.cache import cache
+from django.db.models import Q
+from django_redis.exceptions import ConnectionInterrupted
+from redis.exceptions import RedisError
 
 from myproject.middleware import VisitorTrackingMiddleware
 
@@ -11,23 +14,19 @@ from notifications.models import Notification
 # =========================
 
 def user_count(request):
-
-    count = cache.get("user_count")
+    try:
+        count = cache.get("user_count")
+    except (ConnectionInterrupted, RedisError):
+        return {"user_count": CustomUser.objects.filter(is_active=True).count()}
 
     if count is None:
-        count = CustomUser.objects.filter(
-            is_active=True
-        ).count()
+        count = CustomUser.objects.filter(is_active=True).count()
+        try:
+            cache.set("user_count", count, 60)
+        except (ConnectionInterrupted, RedisError):
+            pass
 
-        cache.set(
-            "user_count",
-            count,
-            60
-        )
-
-    return {
-        "user_count": count
-    }
+    return {"user_count": count}
 
 
 # =========================
@@ -66,36 +65,7 @@ def notification_unread_count(request):
     notification_unread_total = Notification.objects.filter(
         recipient=request.user,
         is_read=False,
-        type__in=[
-            "tag_match",
-            "footprint",
-            "like",
-            "match",
-        ],
-    ).count()
-
-    print(
-        "★★★ NOTIFICATION DEBUG ★★★",
-        request.user.username,
-        notification_unread_total,
-        list(
-            Notification.objects.filter(
-                recipient=request.user,
-                is_read=False,
-                type__in=[
-                    "tag_match",
-                    "footprint",
-                    "like",
-                    "match",
-                ],
-            ).values(
-                "id",
-                "type",
-                "verb",
-                "is_read",
-            )
-        )
-    )
+    ).filter(Q(actor__isnull=True) | Q(actor__is_superuser=False)).count()
 
     return {
         "notification_unread_total": notification_unread_total

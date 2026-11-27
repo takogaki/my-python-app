@@ -1,0 +1,18 @@
+{% extends "base/diary_base.html" %}
+{% load static %}
+
+{% block title %}送信をお待ちください｜SPIRYTUS{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'blog/css/social.css' %}">
+{% endblock %}
+
+{% block body %}
+<div class="blog-shell">
+    <section class="blog-panel" aria-labelledby="limit-title">
+        <h1 id="limit-title">送信できませんでした</h1>
+        <p>{{ limit_message }}</p>
+        <a class="blog-button" href="{{ return_url }}">掲示板に戻る</a>
+    </section>
+</div>
+{% endblock %}

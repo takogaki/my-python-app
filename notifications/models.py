@@ -35,6 +35,7 @@ class Notification(models.Model):
 
 
     verb = models.CharField(max_length=255)
+    target_url = models.CharField(max_length=255, blank=True, db_default="")
 
     post = models.ForeignKey(
         "blog.Post",
@@ -42,6 +43,11 @@ class Notification(models.Model):
         null=True,
         blank=True,
         related_name="notifications"
+    )
+
+    comment = models.ForeignKey(
+        "blog.Comment", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="notifications",
     )
 
     is_read = models.BooleanField(default=False)

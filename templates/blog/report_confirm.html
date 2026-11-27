@@ -1,0 +1,32 @@
+{% extends "base/diary_base.html" %}
+{% load static %}
+
+{% block title %}通報内容の確認｜SPIRYTUS{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'blog/css/social.css' %}">
+{% endblock %}
+
+{% block body %}
+<div class="blog-shell">
+    <section class="blog-panel">
+        <h1>通報内容の確認</h1>
+        <dl>
+            <dt>対象の{{ subject }}</dt>
+            <dd>{% if subject == "投稿" %}{{ post.title }}{% else %}{{ target.body|truncatechars:120 }}{% endif %}</dd>
+            <dt>通報理由</dt>
+            <dd>{{ reason_label }}</dd>
+            {% if details %}
+                <dt>補足</dt>
+                <dd>{{ details|linebreaksbr }}</dd>
+            {% endif %}
+        </dl>
+        <form method="post" action="{{ report_url }}" class="post-toolbar">
+            {% csrf_token %}
+            <input type="hidden" name="reason" value="{{ reason }}">
+            <input type="hidden" name="details" value="{{ details }}">
+            <a class="blog-button" href="{{ post.get_absolute_url }}">キャンセル</a>
+            <button type="submit" class="blog-primary">通報する</button>
+        </form>
+    </section>
+</div>
+{% endblock %}

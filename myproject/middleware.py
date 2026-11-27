@@ -2,7 +2,6 @@ from django.utils.deprecation import MiddlewareMixin
 from django.contrib.sessions.models import Session
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from datetime import datetime
 
 
 
@@ -18,7 +17,7 @@ class VisitorTrackingMiddleware(MiddlewareMixin):
     @staticmethod
     def get_active_visitors_count():
         # アクティブなセッション数を取得
-        return Session.objects.filter(expire_date__gt=datetime.now()).count()
+        return Session.objects.filter(expire_date__gt=timezone.now()).count()
 
     @staticmethod
     def get_logged_in_users_count():

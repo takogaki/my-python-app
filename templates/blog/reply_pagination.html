@@ -1,0 +1,13 @@
+{% with reply_page=comment.reply_page %}
+<nav class="blog-pagination" aria-label="返信のページ移動">
+    {% if reply_page.has_previous %}
+        <a class="blog-button" href="?comments_page={{ comment_page.number }}&amp;thread={{ comment.pk }}&amp;replies_page={{ reply_page.previous_page_number }}#thread-{{ comment.pk }}">← 前の返信</a>
+    {% endif %}
+    {% if reply_page %}
+        <span>{{ reply_page.number }} / {{ reply_page.paginator.num_pages }}</span>
+    {% endif %}
+    {% if reply_page.has_next or not reply_page %}
+        <a class="blog-button" href="?comments_page={{ comment_page.number }}&amp;thread={{ comment.pk }}&amp;replies_page={% if reply_page %}{{ reply_page.next_page_number }}{% else %}2{% endif %}#thread-{{ comment.pk }}">次の返信 →</a>
+    {% endif %}
+</nav>
+{% endwith %}

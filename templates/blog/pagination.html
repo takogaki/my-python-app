@@ -1,0 +1,11 @@
+{% if page.has_other_pages %}
+    <nav class="blog-pagination" aria-label="ページ移動">
+        {% if page.has_previous %}
+            <a class="blog-button" href="?{{ parameter }}={{ page.previous_page_number }}{{ fragment|default:'' }}">← 前へ</a>
+        {% endif %}
+        <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}
+            <a class="blog-button" href="?{{ parameter }}={{ page.next_page_number }}{{ fragment|default:'' }}">次へ →</a>
+        {% endif %}
+    </nav>
+{% endif %}

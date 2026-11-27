@@ -1,10 +1,9 @@
 from django import forms
 from django.core.exceptions import ValidationError
-from urllib.parse import urlparse
-from .validators import validate_video_url
-from django.core.validators import FileExtensionValidator
+from pathlib import Path
 
 from .models import Post, Comment
+from .validators import validate_video_url
 
 # =========================
 # 複数画像アップロード用
@@ -14,81 +13,37 @@ class MultipleFileInput(forms.ClearableFileInput):
     allow_multiple_selected = True
 
 
-class MultipleFileField(forms.FileField):
-    def __init__(self, *args, **kwargs):
-        kwargs.setdefault("widget", MultipleFileInput())
-        super().__init__(*args, **kwargs)
+class BlogImageField(forms.ImageField):
+    format_error = "この画像形式は投稿できません。"
+    max_image_size = 10 * 1024 * 1024
+    extensions = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "GIF": ".gif"}
 
     def clean(self, data, initial=None):
-        if not data:
-            return []
+        if data and data.size > self.max_image_size:
+            raise ValidationError("画像1枚の容量は10MB以下にしてください。")
+        return super().clean(data, initial)
 
-        if isinstance(data, (list, tuple)):
-            return [
-                forms.FileField.clean(self, item, initial)
-                for item in data
-            ]
+    def to_python(self, data):
+        image = super().to_python(data)
+        if image:
+            extension = self.extensions.get(image.image.format)
+            if not extension:
+                raise ValidationError(self.format_error)
+            if Path(image.name).suffix.lower() != extension:
+                image.name = Path(image.name).stem + extension
+        return image
 
-        return [
-            forms.FileField.clean(self, data, initial)
-        ]
 
-# =======================
-# 許可する動画ドメイン（本番用）
-# =======================
-ALLOWED_VIDEO_DOMAINS = {
-    "youtube.com",
-    "www.youtube.com",
-    "youtu.be",
-    "tiktok.com",
-    "www.tiktok.com",
-    "lite.tiktok.com",
-    "www.lite.tiktok.com",
-    "line.me",
-    "linevoom.line.me",
-    "www.linevoom.line.me",
-    "pococha.com",
-    "www.pococha.com",
-    "17.live",
-    "www.17.live",
-    "live.nicovideo.jp",
-    "www.live.nicovideo.jp",
-    "nico.ms",
-    "whOO.ooo",
-    "www.whOO.ooo",
-    "instagram.com",
-    "www.instagram.com",
-    "twitter.com",
-    "www.twitter.com",
-    "x.com",
-    "www.x.com",
-    "facebook.com",
-    "www.facebook.com",
-}
+class MultipleImageField(BlogImageField):
+    format_error = "JPEG・PNG・WEBP形式のみ投稿できます。"
+    extensions = {key: value for key, value in BlogImageField.extensions.items() if key != "GIF"}
 
-# =======================
-# 共通URLバリデーション関数
-# =======================
-def validate_video_url(url: str | None):
-    """
-    悪意あるURLを本番環境で確実に弾く
-    """
-    if not url:
-        return None
-
-    parsed = urlparse(url)
-
-    # スキーム制限（javascript:, data: 等を完全拒否）
-    if parsed.scheme not in ("http", "https"):
-        raise ValidationError("不正なURL形式です。")
-
-    # ドメイン取得（ポート番号除去）
-    domain = parsed.netloc.lower().split(":")[0]
-
-    if domain not in ALLOWED_VIDEO_DOMAINS:
-        raise ValidationError("この動画サービスは利用できません。")
-
-    return url
+    def clean(self, data, initial=None):
+        files = data or []
+        if len(files) > 10:
+            raise ValidationError("画像は最大10枚まで投稿できます。")
+        clean_image = super().clean
+        return [clean_image(file, initial) for file in files]
 
 
 # =======================
@@ -96,9 +51,10 @@ def validate_video_url(url: str | None):
 # =======================
 class PostForm(forms.ModelForm):
 
-    images = MultipleFileField(
+    images = MultipleImageField(
         required=False,
         label="画像（最大10枚）",
+        help_text="JPEG・PNG・WEBP、1枚10MBまで。画像だけでも投稿できます。",
         widget=MultipleFileInput(
             attrs={
                 "accept": "image/jpeg,image/png,image/webp",
@@ -137,40 +93,35 @@ class PostForm(forms.ModelForm):
         self.user = kwargs.pop("user", None)
 
         super().__init__(*args, **kwargs)
+        self.fields["title"].required = False
+        self.fields["body"].required = False
 
-    def clean_images(self):
+    def clean_video_url(self):
+        return validate_video_url(self.cleaned_data["video_url"])
 
-        images = self.files.getlist("images")
-
-        if len(images) > 10:
-            raise forms.ValidationError(
-                "画像は最大10枚まで投稿できます。"
-            )
-
-        allowed_types = {
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-        }
-
-        for image in images:
-
-            if image.content_type not in allowed_types:
-                raise forms.ValidationError(
-                    "JPEG・PNG・WEBP形式の画像のみ投稿できます。"
-                )
-
-            if image.size > 10 * 1024 * 1024:
-                raise forms.ValidationError(
-                    "画像1枚の容量は10MB以下にしてください。"
-                )
-
-        return images
+    def clean(self):
+        data = super().clean()
+        if data.get("images"):
+            if not data.get("title") and "title" not in self.errors:
+                data["title"] = "画像の投稿"
+        elif "images" not in self.errors:
+            for field, label in (("title", "タイトル"), ("body", "本文")):
+                if not data.get(field) and field not in self.errors:
+                    self.add_error(field, f"{label}を入力してください。")
+        return data
 
 # =======================
 # コメントフォーム
 # =======================
 class CommentForm(forms.ModelForm):
+    image = BlogImageField(required=False, label="画像")
+    parent_id = forms.ModelChoiceField(
+        queryset=Comment.objects.none(),
+        required=False,
+        widget=forms.HiddenInput,
+        error_messages={"invalid_choice": "返信先のコメントを表示できません。"},
+    )
+
 
     class Meta:
         model = Comment
@@ -184,13 +135,25 @@ class CommentForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
-        self.parent = kwargs.pop("parent", None)
+        post = kwargs.pop("post")
         self.user = kwargs.pop("user", None)
         super().__init__(*args, **kwargs)
+        self.fields["parent_id"].queryset = Comment.objects.filter(
+            post=post, is_hidden=False
+        ).select_related("author")
+        self.fields["body"].label = "コメント本文"
+        self.fields["image"].label = "画像"
+        self.fields["video_url"].label = "動画URL"
+        self.fields["video_type"].label = "動画タイプ"
 
-        if self.parent:
-            parent_name = self.parent.name or "未ログインユーザー"
-            self.fields["body"].widget.attrs["placeholder"] = (
-                f"{parent_name} さんに返信する"
-            )
+    def clean_video_url(self):
+        return validate_video_url(self.cleaned_data["video_url"])
 
+
+class ReportForm(forms.Form):
+    reason = forms.ChoiceField(label="通報理由")
+    details = forms.CharField(label="補足（任意）", max_length=500, required=False)
+
+    def __init__(self, *args, choices, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["reason"].choices = choices

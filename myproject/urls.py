@@ -1,7 +1,10 @@
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import include, path, re_path
 from django.conf import settings
-from django.conf.urls.static import static
+from django.contrib.staticfiles.views import serve as serve_static
+from django.http import Http404
+from django.http.request import split_domain_port
+from django.views.static import serve as serve_file
 from diary.views import index
 from videos.views import feed
 from django.contrib.sitemaps.views import sitemap
@@ -49,8 +52,23 @@ urlpatterns = [
     path("random-call/", include("random_call.urls")),
 ]
 
-if settings.DEBUG:
-    urlpatterns += static(
-        settings.MEDIA_URL,
-        document_root=settings.MEDIA_ROOT
-    )
+def serve_development_asset(request, path, media=False):
+    host, _ = split_domain_port(request.get_host())
+    if host not in {"localhost", "127.0.0.1", "[::1]"}:
+        raise Http404
+    if media:
+        return serve_file(request, path, document_root=settings.MEDIA_ROOT)
+    return serve_static(request, path, insecure=True)
+
+
+if settings.DJANGO_ENV == "development":
+    if settings.USE_LOCAL_MEDIA:
+        urlpatterns += [
+            re_path(r"^media/(?P<path>.+)$", serve_development_asset, {"media": True}),
+        ]
+    if not settings.DEBUG:
+        # The runserver static handler normally requires DEBUG. Keep local assets
+        # available while leaving Django's debug error pages disabled.
+        urlpatterns += [
+            re_path(r"^static/(?P<path>.+)$", serve_development_asset),
+        ]

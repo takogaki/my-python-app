@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.db.models import Count
 from .models import Post, Comment, Report, CommentReport
 
 
@@ -103,14 +104,20 @@ class ReportAdmin(admin.ModelAdmin):
         "report_count",
     )
 
-    list_select_related = ("post", "reporter")
+    list_select_related = ("post__author", "reporter")
+    list_filter = ("reason", "created_at")
+    search_fields = ("details", "reporter__username")
+    readonly_fields = ("post", "reporter", "reason", "details", "created_at")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(total_reports=Count("post__reports"))
 
     def reported_user(self, obj):
         return obj.post.author
     reported_user.short_description = "通報されたユーザー"
 
     def report_count(self, obj):
-        return obj.post.reports.count()
+        return obj.total_reports
     report_count.short_description = "通報件数"
 
 
@@ -126,12 +133,18 @@ class CommentReportAdmin(admin.ModelAdmin):
         "report_count",
     )
 
-    list_select_related = ("comment", "reporter")
+    list_select_related = ("comment__author", "reporter")
+    list_filter = ("reason", "created_at")
+    search_fields = ("details", "reporter__username")
+    readonly_fields = ("comment", "reporter", "reason", "details", "created_at")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(total_reports=Count("comment__reports"))
 
     def reported_user(self, obj):
         return obj.comment.author
     reported_user.short_description = "通報されたユーザー"
 
     def report_count(self, obj):
-        return obj.comment.reports.count()
+        return obj.total_reports
     report_count.short_description = "通報件数"

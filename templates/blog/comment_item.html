@@ -1,0 +1,41 @@
+{% load blog_media %}
+<article id="comment-{{ comment.pk }}" class="comment-item" tabindex="-1">
+    <header class="blog-person">
+        {% include "blog/avatar.html" with author=comment.author %}
+        <div class="blog-person-meta">
+            {% if comment.author.is_active and not comment.author.is_superuser %}
+                <a class="blog-name" href="{% url 'accounts:user_detail' comment.author.username %}">{{ comment.display_name }}</a>
+            {% else %}
+                <span class="blog-name">{{ comment.display_name }}</span>
+            {% endif %}
+            <time datetime="{{ comment.posted_date|date:'c' }}">{{ comment.posted_date|date:"Y/m/d H:i" }}</time>
+        </div>
+        {% url 'blog:report_comment' comment.pk as report_url %}
+        {% include "blog/report_menu.html" with subject="コメント" subject_type="comment" subject_id=comment.pk %}
+    </header>
+    <div class="comment-content">
+        <div class="comment-text">{% with mention=comment.reply_display_name %}{% if mention %}<span class="reply-mention">@{{ mention }}</span> {% endif %}{% endwith %}{{ comment.body }}</div>
+        {% with image_url=comment.image|blog_image_url %}
+        {% if image_url %}
+            <a href="{{ image_url }}" class="media-zoom comment-image" data-media-zoom aria-label="コメント画像を拡大">
+                <img src="{{ image_url }}" alt="コメント画像" loading="lazy" decoding="async">
+            </a>
+        {% endif %}
+        {% endwith %}
+        {% if comment.video_url %}
+            <div class="blog-video">{% include "blog/video_embed.html" with obj=comment %}</div>
+        {% endif %}
+        <div class="comment-actions">
+            <button type="button" class="blog-button like-action"
+                data-like-url="{% url 'blog:toggle_comment_like' comment.pk %}"
+                aria-label="{% if comment.parent_id %}返信にいいね{% else %}コメントにいいね{% endif %}"
+                aria-pressed="{{ comment.is_liked|yesno:'true,false' }}">
+                {% include "blog/like_icon.html" %}
+                <span data-like-count>{{ comment.like_count }}</span>
+            </button>
+            <a class="blog-text-action reply-action" href="?comments_page={{ comment_page.number }}{% if selected_reply_page %}&amp;thread={{ thread_pk }}&amp;replies_page={{ selected_reply_page.number }}{% endif %}&amp;reply={{ comment.pk }}#comment-composer" data-reply-id="{{ comment.pk }}"
+                data-reply-name="{{ comment.display_name }}" aria-controls="comment-composer">返信</a>
+        </div>
+        <p class="post-feedback" role="status"></p>
+    </div>
+</article>

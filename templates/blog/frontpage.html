@@ -1,5 +1,4 @@
 {% extends "base/diary_base.html" %}
-{% load youtube_extras %}
 {% load static %}
 
 {% block title %}
@@ -8,42 +7,26 @@
 
 {% block extra_css %}
 
-<link rel="stylesheet" href="{% static 'blog/css/common.css' %}">
-<link rel="stylesheet" href="{% static 'blog/css/frontpage.css' %}">
-<link rel="stylesheet" href="{% static 'blog/css/blog_form.css' %}">
-
+<link rel="stylesheet" href="{% static 'blog/css/social.css' %}">
 {% endblock %}
 
 
 {% block body %}
 
-<div class="content-container">
+<div class="blog-shell">
 
     <section class="create-post-card">
 
-        <div class="create-post-header">
-
-            <div class="create-post-icon">
-                ✎
-            </div>
-
-            <div>
-                <h1>口をあける</h1>
-
-                <p>
-                    文章・画像・動画を自由に投稿できます。
-                </p>
-            </div>
-
-        </div>
-
+        <h1>口をあける</h1>
 
         <form method="post" action="{% url 'blog:frontpage' %}" enctype="multipart/form-data"
-            class="instagram-post-form">
+            class="instagram-post-form" data-post-composer>
 
             {% csrf_token %}
 
             {{ form.as_p }}
+            <ul class="post-attachment-list" data-attachment-list hidden aria-label="添付する画像"></ul>
+            <p class="post-feedback" data-attachment-status role="status"></p>
 
             <div class="post-form-submit">
 
@@ -122,251 +105,17 @@
 
     </details>
 
-    <main class="instagram-feed">
+    <section class="blog-feed" aria-label="投稿一覧">
 
 
         {% for post in posts %}
 
 
-        <article class="instagram-post">
-
-            <header class="post-header">
-
-                <div class="post-user">
-
-                    {# プロフィール画像 #}
-                    <div class="post-avatar">
-                    
-                        {% if post.author and post.author.profile.profile_image %}
-                        
-                        <img src="{{ post.author.profile.profile_image.url }}" alt="{{ post.author.username }}" loading="lazy">
-                        
-                        {% else %}
-                        
-                        <span aria-hidden="true">👤</span>
-                        
-                        {% endif %}
-                    
-                    </div>
-
-                    {# ユーザー情報 #}
-
-                    <div class="post-user-info">
-
-                        {% if post.author %}
-
-                        {% if post.author.is_staff %}
-
-                        <span class="post-username">
-                            {{ post.author.username }}
-                        </span>
-
-                        {% else %}
-
-                        <a href="{% url 'accounts:user_detail' post.author.username %}" class="post-username">
-                            {{ post.author.username }}
-                        </a>
-
-                        {% endif %}
-
-                        {% else %}
-
-                        <span class="post-username guest-name">
-                            {{ post.name }}
-                        </span>
-
-                        {% endif %}
-
-
-                        <span class="post-date">
-                            {{ post.posted_date }}
-                        </span>
-
-                    </div>
-
-                </div>
-
-
-                {# 投稿メニュー #}
-                <!-- 投稿編集 投稿削除 通報 非表示 その他のメニュー を作成するまではコメントアウト-->
-                <!-- <button type="button" class="post-menu-button" aria-label="投稿メニュー">
-                    ⋯
-                </button> -->
-
-            </header>
-
-            {% if post.title %}
-
-            <div class="post-title-area">
-
-                <h2>
-                    {{ post.title }}
-                </h2>
-
-            </div>
-
-            {% endif %}
-
-            {% if post.body %}
-
-            <div class="post-caption">
-
-                <p class="caption-text">
-                    {{ post.body|truncatechars:120|linebreaksbr }}
-                </p>
-
-            </div>
-
-            {% endif %}
-
-            {% if post.images.all %}
-            
-            <div class="post-image-slider" data-slider>
-            
-                <div class="post-image-track">
-            
-                    {% for post_image in post.images.all %}
-            
-                    <div class="post-image-slide">
-            
-                        <img src="{{ post_image.image.url }}" class="post-media-thumb post-image"
-                            alt="{{ post.title|default:'投稿画像' }}" loading="lazy">
-            
-                    </div>
-            
-                    {% endfor %}
-            
-                </div>
-            
-                {% if post.images.count > 1 %}
-            
-                <button type="button" class="slider-button slider-prev" aria-label="前の画像">
-                    ‹
-                </button>
-            
-                <button type="button" class="slider-button slider-next" aria-label="次の画像">
-                    ›
-                </button>
-            
-                <div class="slider-dots">
-            
-                    {% for post_image in post.images.all %}
-            
-                    <span class="slider-dot {% if forloop.first %}active{% endif %}"></span>
-            
-                    {% endfor %}
-            
-                </div>
-            
-                <div class="slider-counter">
-                    <span class="slider-current">1</span>
-                    /
-                    <span class="slider-total">{{ post.images.count }}</span>
-                </div>
-            
-                {% endif %}
-            
-            </div>
-            
-            {% elif post.image %}
-            
-            {# 既存の1枚画像投稿 #}
-            
-            <div class="post-image-wrapper">
-            
-                <img src="{{ post.image.url }}" class="post-media-thumb post-image" alt="{{ post.title|default:'投稿画像' }}"
-                    loading="lazy">
-            
-            </div>
-            
-            {% endif %}
-
-            {% if post.video_url %}
-
-            <div class="post-video-area">
-
-                {% include "blog/video_embed.html" with obj=post %}
-
-            </div>
-
-            {% endif %}
-
-            <div class="post-actions">
-
-                <div class="post-actions-left">
-
-                    <!-- ❤️ いいね -->
-                    <button type="button" class="post-action-button blog-like-btn" aria-label="いいね" data-id="{{ post.id }}"
-                        data-liked="{% if post.id in liked_ids %}1{% else %}0{% endif %}">
-                    
-                        <span class="like-icon">
-                    
-                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                                class="icon icon-tabler icons-tabler-outline icon-tabler-heart">
-                    
-                                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-                    
-                                <path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572" />
-                    
-                            </svg>
-                    
-                            <!-- ❤️ 数字をハートの中へ -->
-                            <span class="like-count">{{ post.like_count }}</span>
-                    
-                        </span>
-                    
-                    </button>
-
-
-                    {% if post.slug %}
-
-                    <a href="{% url 'blog:post_detail' slug=post.slug %}" class="post-action-button" aria-label="コメント">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                            class="icon icon-tabler icons-tabler-outline icon-tabler-message-dots">
-                            <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-                            <path d="M12 11v.01" />
-                            <path d="M8 11v.01" />
-                            <path d="M16 11v.01" />
-                            <path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3l12 0" />
-                        </svg>
-                    </a>
-
-                    {% endif %}
-
-
-                    <!-- <button type="button" class="post-action-button" aria-label="共有">
-                        ↗
-                    </button> -->
-
-                </div>
-
-            </div>
-
-            {% if post.slug %}
-
-            <div class="post-comment-link">
-
-                <a href="{% url 'blog:post_detail' slug=post.slug %}">
-
-                    もっと読む
-
-                </a>
-
-
-                <a href="{% url 'blog:post_detail' slug=post.slug %}" class="comment-count">
-
-                    💬 {{ post.comment_count }}
-
-                </a>
-
-            </div>
-
-            {% endif %}
-
-
-        </article>
+        {% if post.id in liked_ids %}
+            {% include "blog/post_card.html" with is_liked=True %}
+        {% else %}
+            {% include "blog/post_card.html" %}
+        {% endif %}
 
         {% with current_position=forloop.counter %}
 
@@ -407,52 +156,20 @@
 
         <div class="empty-feed">
 
-            <div class="empty-feed-icon">
-                ✎
-            </div>
-
-            <h2>
-                まだ投稿がありません
-            </h2>
-
-            <p>
-                最初の投稿をしてみましょう。
-            </p>
-
+            <h2>まだ投稿がありません</h2>
         </div>
 
 
         {% endfor %}
 
 
-    </main>
-
+    </section>
+    {% include "blog/pagination.html" with page=post_page parameter="page" %}
 </div>
 
-<div id="media-modal" class="media-modal" aria-hidden="true">
-
-    <button type="button" class="media-modal-close" aria-label="閉じる">
-        ×
-    </button>
-
-
-    <div id="media-content" class="media-modal-content"></div>
-
-</div>
-
-
+{% include "blog/media_dialog.html" %}
 {% endblock %}
 
-
-
 {% block extra_js %}
-
-<script src="{% static 'blog/js/blog.js' %}?v=2"></script>
-
-<script async src="https://www.tiktok.com/embed.js"></script>
-
-<script async src="https://www.instagram.com/embed.js"></script>
-
-<script async src="https://platform.twitter.com/widgets.js"></script>
-
+<script defer src="{% static 'blog/js/blog.js' %}"></script>
 {% endblock %}

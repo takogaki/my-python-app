@@ -1,0 +1,97 @@
+{% load blog_media %}
+<article class="blog-panel post-card">
+    <header class="blog-person">
+        {% include "blog/avatar.html" with author=post.author %}
+        <div class="blog-person-meta">
+            {% if post.author.is_active and not post.author.is_staff %}
+                <a class="blog-name" href="{% url 'accounts:user_detail' post.author.username %}">{{ post.author.username }}</a>
+            {% elif post.author.is_active %}
+                <span class="blog-name">{{ post.author.username }}</span>
+            {% elif post.author %}
+                <span class="blog-name">退会ユーザー</span>
+            {% else %}
+                <span class="blog-name">{{ post.name|default:"未ログインユーザー" }}</span>
+            {% endif %}
+            <time datetime="{{ post.posted_date|date:'c' }}">{{ post.posted_date|date:"Y/m/d H:i" }}</time>
+        </div>
+        {% url 'blog:report_post' post.pk as report_url %}
+        {% include "blog/report_menu.html" with subject="投稿" subject_type="post" subject_id=post.pk %}
+    </header>
+
+    {% if detail %}
+        <h1 class="post-title">{{ post.title }}</h1>
+    {% else %}
+        <h2 class="post-title"><a href="{{ post.get_absolute_url }}">{{ post.title }}</a></h2>
+    {% endif %}
+    {% if post.body|length > 160 %}
+        <details class="post-copy">
+            <summary>
+                <span class="post-preview">{{ post.body|truncatechars:160 }}</span>
+                <span class="when-closed blog-text-action">続きを読む</span>
+                <span class="when-open blog-text-action">閉じる</span>
+            </summary>
+            <div class="post-body">{{ post.body }}</div>
+        </details>
+    {% else %}
+        <div class="post-body">{{ post.body }}</div>
+    {% endif %}
+
+    {% with images=post.images.all %}
+        {% if images %}
+            <div class="post-gallery" data-gallery>
+                <div class="gallery-track" data-gallery-track {% if images|length > 1 %}tabindex="0" role="group" aria-label="投稿画像を横にスクロール"{% endif %}>
+                    {% for photo in images %}
+                        {% with image_url=photo.image|blog_image_url %}
+                        {% if image_url %}
+                            <a href="{{ image_url }}" class="media-zoom" data-media-zoom aria-label="画像 {{ forloop.counter }} を拡大">
+                                <img src="{{ image_url }}" alt="投稿画像 {{ forloop.counter }}" loading="lazy" decoding="async">
+                            </a>
+                        {% endif %}
+                        {% endwith %}
+                    {% endfor %}
+                </div>
+                {% if images|length > 1 %}
+                    <div class="gallery-controls" hidden>
+                        <button type="button" data-gallery-step="-1" aria-label="前の画像">‹</button>
+                        <span data-gallery-index>1</span><span aria-hidden="true">/</span><span>{{ images|length }}</span>
+                        <button type="button" data-gallery-step="1" aria-label="次の画像">›</button>
+                    </div>
+                {% endif %}
+            </div>
+        {% else %}
+            {% with image_url=post.image|blog_image_url %}
+            {% if image_url %}
+            <a href="{{ image_url }}" class="media-zoom post-gallery" data-media-zoom aria-label="投稿画像を拡大">
+                <img src="{{ image_url }}" alt="投稿画像" loading="lazy" decoding="async">
+            </a>
+            {% endif %}
+            {% endwith %}
+        {% endif %}
+    {% endwith %}
+    {% if post.video_url %}
+        <div class="blog-video">{% include "blog/video_embed.html" with obj=post %}</div>
+    {% endif %}
+
+    <div class="post-toolbar">
+        <button class="blog-button like-action" type="button" data-like-url="{% url 'blog:toggle_post_like' post.pk %}"
+            aria-pressed="{% if is_liked %}true{% else %}false{% endif %}">
+            {% include "blog/like_icon.html" %}
+            いいね <span data-like-count>{{ post.like_count }}</span>
+        </button>
+        <a class="blog-button" href="{% if not detail %}{{ post.get_absolute_url }}{% endif %}#comments">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-4A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+            コメント{% if not detail %} {{ post.comment_count }}{% endif %}
+        </a>
+        <button class="blog-button" type="button" data-share-url="{{ post.get_absolute_url }}" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M5 12v8h14v-8"/></svg>
+            共有
+        </button>
+        {% if detail and user.is_authenticated and post.author != user %}
+            <form method="post" action="{% url 'blog:toggle_save_post' post.pk %}">
+                {% csrf_token %}
+                <button class="blog-button" type="submit">{% if is_saved %}保存済み{% else %}保存{% endif %}</button>
+            </form>
+        {% endif %}
+    </div>
+    <p class="post-feedback" role="status"></p>
+</article>
