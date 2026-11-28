@@ -584,6 +584,36 @@ class BlogLikeAndAbuseTests(IsolatedBlogTestCase):
             with patch("blog.abuse.time.time", return_value=1091):
                 self.assertEqual(self.client.post(post_url, data).status_code, 302)
 
+    def test_limited_post_keeps_draft_and_returns_by_get(self):
+        post_url = reverse("blog:frontpage")
+        data = {"title": "投稿の下書き", "body": "入力中の本文", "video_type": "normal"}
+        self.client.force_login(self.users[1])
+        self.assertEqual(self.client.post(post_url, data).status_code, 302)
+
+        limited = self.client.post(post_url, data, HTTP_REFERER="https://outside.invalid/")
+        self.assertContains(limited, "同じ内容", status_code=429)
+        self.assertContains(limited, 'value="投稿の下書き"', status_code=429)
+        self.assertContains(limited, "入力中の本文", status_code=429)
+        self.assertContains(limited, f'<form method="get" action="{post_url}">', status_code=429)
+        self.assertNotContains(limited, "outside.invalid", status_code=429)
+
+        self.assertEqual(self.client.get(post_url).status_code, 200)
+        self.assertEqual(Post.objects.filter(title=data["title"]).count(), 1)
+        self.assertEqual(self.client.post(post_url, {**data, "body": "別の本文"}).status_code, 302)
+
+    def test_limited_reply_keeps_draft_and_reply_target(self):
+        self.client.force_login(self.users[1])
+        data = {"body": "返信の下書き", "parent_id": self.root.pk, "video_type": "normal"}
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        limited = self.client.post(self.url, data)
+
+        self.assertContains(limited, "返信の下書き", status_code=429)
+        self.assertContains(limited, f'name="parent_id" value="{self.root.pk}"', status_code=429)
+        self.assertContains(limited, f'<form method="get" action="{self.url}">', status_code=429)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertEqual(Comment.objects.filter(post=self.post, body=data["body"]).count(), 1)
+        self.assertEqual(self.client.post(self.url, {**data, "body": "別の返信"}).status_code, 302)
+
     def test_like_and_report_quotas_apply_across_targets(self):
         self.client.force_login(self.users[1])
         with self.settings(BLOG_RATE_LIMITS={"report": (1, 300), "like": (1, 60)}):

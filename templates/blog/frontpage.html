@@ -18,6 +18,7 @@
     <section class="create-post-card">
 
         <h1>口をあける</h1>
+        {% include "blog/composer_limit.html" with composer_return_label="掲示板に戻る" %}
 
         <form method="post" action="{% url 'blog:frontpage' %}" enctype="multipart/form-data"
             class="instagram-post-form" data-post-composer>

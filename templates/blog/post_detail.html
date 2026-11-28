@@ -14,6 +14,7 @@
 
     <section id="comments" class="blog-panel comment-section" aria-labelledby="comments-title">
         <h2 id="comments-title">コメント <span>{{ comment_page.paginator.count }}スレッド</span></h2>
+        {% include "blog/composer_limit.html" with composer_return_label="投稿詳細に戻る" %}
         <form id="comment-composer" method="post" enctype="multipart/form-data" class="comment-composer">
             {% csrf_token %}
             <input type="hidden" name="parent_id" value="{{ reply_target.pk|default:'' }}">

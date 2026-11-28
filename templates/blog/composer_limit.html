@@ -1,0 +1,9 @@
+{% if limit_message %}
+<div class="post-feedback" role="alert">
+    <p>{{ limit_message }}</p>
+    {% if reattach_images %}<p>再送信する場合は、画像を選び直してください。</p>{% endif %}
+</div>
+<form method="get" action="{{ composer_return_url }}">
+    <button class="blog-button" type="submit">{{ composer_return_label }}</button>
+</form>
+{% endif %}

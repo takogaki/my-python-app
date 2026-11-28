@@ -12,7 +12,9 @@
     <section class="blog-panel" aria-labelledby="limit-title">
         <h1 id="limit-title">送信できませんでした</h1>
         <p>{{ limit_message }}</p>
-        <a class="blog-button" href="{{ return_url }}">掲示板に戻る</a>
+        <form method="get" action="{{ return_url }}">
+            <button class="blog-button" type="submit">前の画面に戻る</button>
+        </form>
     </section>
 </div>
 {% endblock %}

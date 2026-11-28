@@ -99,6 +99,17 @@ def _limited(request, seconds, return_url, message=LIMIT_MESSAGE):
     return response
 
 
+def _render_composer(request, template_name, context, seconds, limit_message):
+    if not limit_message:
+        return render(request, template_name, context)
+
+    context.update(limit_message=limit_message, reattach_images=bool(request.FILES))
+    response = render(request, template_name, context, status=429)
+    response["Retry-After"] = str(seconds)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 def _related_count(queryset, foreign_key):
     totals = queryset.order_by().values(foreign_key).annotate(total=Count("pk")).values("total")
     return Coalesce(Subquery(totals), 0)
@@ -108,12 +119,14 @@ def _related_count(queryset, foreign_key):
 def frontpage(request):
 
     form = PostForm(user=request.user)
+    limit_message = None
+    seconds = 0
     if request.method == "POST":
+        form = PostForm(request.POST, request.FILES, user=request.user)
         seconds = rate_limit(request, "post")
         if seconds:
-            return _limited(request, seconds, reverse("blog:frontpage"))
-        form = PostForm(request.POST, request.FILES, user=request.user)
-        if form.is_valid():
+            limit_message = LIMIT_MESSAGE
+        elif form.is_valid():
             post = form.save(commit=False)
             device_id = None
             if request.user.is_authenticated:
@@ -128,19 +141,19 @@ def frontpage(request):
                 request, "post", [post.title, post.body, post.video_type], post.video_url, images,
             )
             if seconds:
-                return _limited(request, seconds, reverse("blog:frontpage"), DUPLICATE_MESSAGE)
-
-            try:
-                _save_post_with_images(post, form.cleaned_data["images"])
-            except PostImageUploadError:
-                logger.exception("Failed to save blog post image")
-                form.add_error("images", "画像を保存できませんでした。画像を選び直して再度お試しください。")
+                limit_message = DUPLICATE_MESSAGE
             else:
-                messages.success(request, "投稿しました。")
-                response = redirect("blog:frontpage")
-                if device_id and not request.COOKIES.get("device_id"):
-                    response.set_cookie("device_id", device_id, max_age=60 * 60 * 24 * 365)
-                return response
+                try:
+                    _save_post_with_images(post, form.cleaned_data["images"])
+                except PostImageUploadError:
+                    logger.exception("Failed to save blog post image")
+                    form.add_error("images", "画像を保存できませんでした。画像を選び直して再度お試しください。")
+                else:
+                    messages.success(request, "投稿しました。")
+                    response = redirect("blog:frontpage")
+                    if device_id and not request.COOKIES.get("device_id"):
+                        response.set_cookie("device_id", device_id, max_age=60 * 60 * 24 * 365)
+                    return response
 
     posts = (
         Post.objects.filter(is_hidden=False)
@@ -164,7 +177,7 @@ def frontpage(request):
     frontpage_ads = get_random_advertisements("frontpage")
     ads_by_position = {4 + index * 5: ad for index, ad in enumerate(frontpage_ads)}
 
-    return render(
+    return _render_composer(
         request,
         "blog/frontpage.html",
         {
@@ -174,7 +187,9 @@ def frontpage(request):
             "frontpage_ads": frontpage_ads,
             "ads_by_position": ads_by_position,
             "liked_ids": liked_ids,
+            "composer_return_url": reverse("blog:frontpage"),
         },
+        seconds, limit_message,
     )
 
 # =======================
@@ -203,10 +218,12 @@ def post_detail(request, slug):
         is_liked = PostLike.objects.filter(user=request.user, post=post).exists()
 
     target = root = None
+    limit_message = None
+    seconds = 0
     if request.method == "POST":
         seconds = rate_limit(request, "comment")
         if seconds:
-            return _limited(request, seconds, post.get_absolute_url() + "#comments")
+            limit_message = LIMIT_MESSAGE
         form = CommentForm(request.POST, request.FILES, user=request.user, post=post)
         form.is_valid()
         target = form.cleaned_data.get("parent_id")
@@ -215,7 +232,7 @@ def post_detail(request, slug):
             if root is None:
                 form.add_error("parent_id", "このコメントには返信できません。")
 
-        if not form.errors:
+        if not limit_message and not form.errors:
             comment = form.save(commit=False)
             comment.post = post
             device_id = None
@@ -236,36 +253,36 @@ def post_detail(request, slug):
                 [comment.image.file] if comment.image else [],
             )
             if seconds:
-                return _limited(request, seconds, post.get_absolute_url() + "#comments", DUPLICATE_MESSAGE)
+                limit_message = DUPLICATE_MESSAGE
+            else:
+                with transaction.atomic():
+                    comment.save()
+                    recipient = target.author if target else post.author
+                    if (
+                        request.user.is_authenticated and recipient
+                        and recipient.is_active and recipient != request.user
+                    ):
+                        Notification.objects.create(
+                            recipient=recipient,
+                            actor=request.user,
+                            post=post,
+                            comment=comment,
+                            type="comment",
+                            verb="さんが返信しました" if target else "さんがコメントしました",
+                        )
 
-            with transaction.atomic():
-                comment.save()
-                recipient = target.author if target else post.author
-                if (
-                    request.user.is_authenticated and recipient
-                    and recipient.is_active and recipient != request.user
-                ):
-                    Notification.objects.create(
-                        recipient=recipient,
-                        actor=request.user,
-                        post=post,
-                        comment=comment,
-                        type="comment",
-                        verb="さんが返信しました" if target else "さんがコメントしました",
-                    )
-
-            url = post.get_absolute_url()
-            if root:
-                url += "?" + urlencode({
-                    "comments_page": comment_page_number(post, root),
-                    "thread": root.pk,
-                    "replies_page": "last",
-                })
-            response = redirect(f"{url}#comment-{comment.pk}")
-            if device_id and not request.COOKIES.get("device_id"):
-                response.set_cookie("device_id", device_id, max_age=60 * 60 * 24 * 365)
-            messages.success(request, "返信しました。" if root else "コメントを投稿しました。")
-            return response
+                url = post.get_absolute_url()
+                if root:
+                    url += "?" + urlencode({
+                        "comments_page": comment_page_number(post, root),
+                        "thread": root.pk,
+                        "replies_page": "last",
+                    })
+                response = redirect(f"{url}#comment-{comment.pk}")
+                if device_id and not request.COOKIES.get("device_id"):
+                    response.set_cookie("device_id", device_id, max_age=60 * 60 * 24 * 365)
+                messages.success(request, "返信しました。" if root else "コメントを投稿しました。")
+                return response
 
     else:
         form = CommentForm(user=request.user, post=post)
@@ -303,7 +320,7 @@ def post_detail(request, slug):
             thread.visible_replies = thread.reply_page
             break
 
-    return render(request, "blog/post_detail.html", {
+    return _render_composer(request, "blog/post_detail.html", {
         "post": post,
         "comment_page": comment_page,
         "replies_per_page": REPLIES_PER_PAGE,
@@ -312,7 +329,8 @@ def post_detail(request, slug):
         "reply_thread": root,
         "is_saved": is_saved,
         "is_liked": is_liked,
-    })
+        "composer_return_url": post.get_absolute_url(),
+    }, seconds, limit_message)
 
 
 # =======================
