@@ -487,21 +487,11 @@ def activate(request, token):
     except CustomUser.DoesNotExist:
         return render(request, "accounts/activate_failed.html")
 
-    # 🔹 GET：画像選択画面
+    profile, _ = Profile.objects.get_or_create(user=user)
     if request.method == "GET":
-        form = ProfileForm(instance=user)   # ← ★ここだけ
-        return render(
-            request,
-            "accounts/activate_success.html",
-            {"form": form}
-        )
+        return render(request, "accounts/activate_success.html", {"form": ProfileForm(instance=profile)})
 
-    # 🔹 POST：画像保存 → 本登録完了
-    form = ProfileForm(
-        request.POST,
-        request.FILES,
-        instance=user                     # ← ★ここだけ
-    )
+    form = ProfileForm(request.POST, request.FILES, instance=profile)
 
     if form.is_valid():
         form.save()
@@ -513,7 +503,9 @@ def activate(request, token):
         login(request, user)
 
         next_url = request.session.pop("signup_next", None)
-        if next_url:
+        if next_url and url_has_allowed_host_and_scheme(
+            next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
+        ):
             return redirect(next_url)
 
         return redirect("/")

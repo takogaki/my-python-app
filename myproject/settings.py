@@ -147,7 +147,6 @@ INSTALLED_APPS = [
     "csp",
     "channels",
     "cloudinary",
-    "cloudinary_storage",
 
     "django.contrib.admin",
     "django.contrib.auth",
@@ -155,6 +154,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "cloudinary_storage",  # Cloudinary handles media only; keep Django collectstatic.
     "django.contrib.sitemaps",
 
     "accounts",

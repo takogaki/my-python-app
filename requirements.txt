@@ -1,8 +1,8 @@
-Django==5.1.2
-asgiref==3.8.1
+Django==5.2.19
+asgiref==3.13.0
 
 # ASGI / WebSocket
-channels==4.0.0
+channels==4.3.2
 channels-redis==4.0.0
 daphne==4.2.1
 redis==5.2.0
@@ -16,8 +16,8 @@ psycopg2-binary==2.9.11
 whitenoise==6.5.0
 
 # Media (Cloudinary)
-cloudinary
-django-cloudinary-storage
+cloudinary==1.47.0
+django-cloudinary-storage==0.3.0
 Pillow==10.4.0
 
 # Security

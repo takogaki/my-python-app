@@ -723,8 +723,15 @@ class BlogReleaseTests(IsolatedBlogTestCase):
     def test_new_schema_accepts_legacy_inserts_without_new_optional_fields(self):
         from django.db import connection
 
-        comment = Comment.objects.create(post=self.post, body="親")
         with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO blog_comment "
+                "(post_id, body, posted_date, video_type, live_ended, is_hidden, report_notice_level) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [self.post.pk, "親", timezone.now(), "normal", False, False, 0],
+            )
+            comment = self.post.comments.get()
+            self.assertEqual(comment.reply_target_name, "")
             cursor.execute(
                 "INSERT INTO notifications_notification "
                 "(recipient_id, actor_id, post_id, verb, type, is_read, created_at) "

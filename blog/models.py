@@ -240,7 +240,7 @@ class Comment(models.Model):
         on_delete=models.SET_NULL,
         related_name="direct_replies",
     )
-    reply_target_name = models.CharField(max_length=150, blank=True)
+    reply_target_name = models.CharField(max_length=150, blank=True, db_default="")
 
     @property
     def reply_display_name(self):

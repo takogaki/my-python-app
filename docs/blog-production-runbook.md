@@ -2,6 +2,17 @@
 
 掲示板、共通通知、Django設定の変更をRenderに反映する手順です。実行対象のサービス、PostgreSQL、Key Value、Cloudinary、担当者、承認済みのリリースを最初に記録します。
 
+## 掲示板の先行公開候補
+
+取得した `origin/main` は `3ae6c99` です。ローカル候補 `codex/spirytus-blog-release` はこのコミットを親に持つ掲示板差分 `00a9072` と公開準備の修正で構成します。開発中のLiveKitコード・依存・配信側マイグレーションは含めません。掲示板の公開日程は既存の配信機能の回帰確認で判断し、新しい配信機能の完成を条件にしません。
+
+本番の公開承認前に、次を確認してください。
+
+- 公開済み `key.pem` の用途と使用先を確認し、現在信頼される鍵なら交換・失効を完了します。公開済みの開発鍵も、利用・信頼が残っていれば同様に対応します。
+- Renderで対象サービス、連携ブランチ、稼働中ビルド、Build・Pre-deploy・Start Command、環境変数の有無、ヘルスチェック、Auto-Deployの現在値を確認します。確認時に値や認証情報をログへ出さないでください。この候補ではRenderのサービス実設定は未確認です。
+- 承認された操作順でAuto-Deployを `Off` にしてから、同じ候補をテスト専用のRenderサービス・PostgreSQL・Redis・Cloudinaryで確認します。設定変更と `main` への反映は承認後に実施します。 [Renderの自動デプロイ設定](https://render.com/docs/deploys)
+
+
 ## 公開前に解消する項目
 
 2026年11月28日の確認では、次の6ファイルが公開GitHubリポジトリの `main` とローカルの `origin/main` に同一のGitオブジェクトとして存在します。パスはリポジトリ直下です。
@@ -23,7 +34,7 @@
 
 ## Djangoの統一候補
 
-依存定義は現在Django 5.1.2、開発端末は6.0.4です。5.1系はセキュリティサポート終了済みです。2026年11月28日時点の第一候補は、公開済みのセキュリティ修正版であるDjango 5.2.19です。公開作業の直前に最新の5.2系修正版を再確認します。 [Djangoのサポート表](https://www.djangoproject.com/download/) · [Django 5.2.19](https://docs.djangoproject.com/en/5.2/releases/5.2.19/)
+旧依存定義はDjango 5.1.2、開発端末は6.0.4です。5.1系はセキュリティサポート終了済みです。先行公開候補は、2026年11月28日時点で公開済みのDjango 5.2.19を固定しました。公開作業の直前に最新の5.2系修正版を再確認します。 [Djangoのサポート表](https://www.djangoproject.com/download/) · [Django 5.2.19](https://docs.djangoproject.com/en/5.2/releases/5.2.19/)
 
 | 対象 | 検証結果と注意 |
 |---|---|
@@ -36,19 +47,20 @@
 
 ライブ配信側の未コミットコードは、鍵・DB・環境ファイルを含めず隔離コピーで検証しました。5.2.19の専用SQLite設定は51件中47件通過・4件スキップ、マイグレーション専用は3件通過、PostgreSQL制御・競合は23件通過、JavaScriptは6件通過しました。一方、プロジェクト全体設定でコピーの全54件を実行すると、5.1.2と5.2.19の両方で28失敗・1エラー・4スキップでした。主な差はDjango標準のユーザーを前提にしたテストと、既定で無効の `CustomUser` を使うプロジェクト設定です。ライブ配信を統合する前に、実際の認証・規約・プロフィール条件でテストデータを揃え、統合設定の全テストを通してください。
 
-共通依存定義は、ライブ配信側と採用バージョンを合意してから更新します。 [Django 5.2リリースノート](https://docs.djangoproject.com/en/5.2/releases/5.2/) · [ChannelsのDjango 5.2対応](https://channels.readthedocs.io/en/stable/releases/4.2.1.html) · [RenderのPythonバージョン指定](https://render.com/docs/python-version)
+先行候補の依存は Django 5.2.19、Channels 4.3.2、asgiref 3.13.0、Cloudinary 1.47.0、django-cloudinary-storage 0.3.0です。配信側の将来の依存統合は別途検証します。 [Django 5.2リリースノート](https://docs.djangoproject.com/en/5.2/releases/5.2/) · [ChannelsのDjango 5.2対応](https://channels.readthedocs.io/en/stable/releases/4.2.1.html) · [RenderのPythonバージョン指定](https://render.com/docs/python-version)
 
 ## ブランチの統合
 
 1. 掲示板とライブ配信の担当者がそれぞれの変更範囲を確定し、承認済みの差分だけをレビューに載せます。ライブ配信側の未コミット差分は、その担当者が管理します。
 2. `accounts/views.py` の通知・マイページとプロフィール更新、`myproject/settings.py` のセッション・キャッシュとLiveKit・Channelsの設定を照合します。掲示板のDBセッション、信頼プロキシ、Cloudinaryの本番判定と、ライブ配信側のプロフィール更新・LiveKit関連設定の両方を維持します。共通2ファイルは配信側コピー上で差分の適用チェックを通過しました。`myproject/urls.py`、`myproject/middleware.py`、`myproject/asgi.py` に配信側の未コミット差分はありません。`requirements.txt` は配信側の更新候補を含め、サポートされているDjangoで整合を確認します。
-3. `blog.0037` は `blog.0036` と `notifications.0006` の両方に依存し、`blog.0038` は0037に依存します。`blog.0039` は0038、`notifications.0007` は通知0006とBlog 0038に依存します。`videochat.0009/0010` と `videos.0015` は別アプリです。統合した候補で `showmigrations --plan` と `makemigrations --check --dry-run` を実行して全体を再確認します。
+3. `blog.0037` は `blog.0036` と `notifications.0006` の両方に依存し、Blog 0038、0039、0040が順に続きます。通知0007は通知0006とBlog 0038に依存します。通知0008は通知0007とBlog 0040の適用後に、PostgreSQLの新しい外部キーへ削除時の動作を設定します。`videochat.0009/0010` と `videos.0015` は先行公開の適用対象に含めません。候補で `showmigrations --plan` と `makemigrations --check --dry-run` を実行します。
 4. 公開順は、共通依存を揃えたうえで掲示板を先に検証・公開し、ライブ配信は独立した検証と承認後に公開する流れを推奨します。同時に公開する場合は同一のステージング候補で両機能を検証します。
 
 ## Renderの環境変数
 
 | 名前 | 推奨設定と用途 |
 |---|---|
+| `PYTHON_VERSION` | ステージングで検証したサポート中のPython 3.12系の完全な版を指定します。 |
 | `DJANGO_ENV` | `production`。本番のHTTPS・Cookie設定とCloudinaryを有効にします。 |
 | `DJANGO_DEBUG` | `False`。デバッグ画面を無効にします。 |
 | `DJANGO_SECRET_KEY` | 承認済みの秘密管理から投入。同じリリースの全インスタンスで共有します。セッションと制限用キーの署名に使用します。 |
@@ -81,7 +93,7 @@ Redisに接続できない間、掲示板の対象書き込みはHTTP 503と30�
 ```sh
 python -m pip install -r requirements.txt
 python manage.py collectstatic --noinput
-python manage.py check --deploy
+python manage.py check --deploy --fail-level ERROR
 python manage.py makemigrations --check --dry-run
 python manage.py showmigrations --plan
 python manage.py migrate --plan
@@ -89,10 +101,14 @@ python manage.py migrate --noinput
 python manage.py migrate --check
 ```
 
+`check --deploy` は本番モード、秘密設定、PostgreSQL、共有Redis、本番Cloudinaryの設定漏れをエラーにします。実接続・実通信はステージングで確認します。Djangoの既存警告（HSTSのサブドメイン・preload、フレーム許可）については、実際のドメイン構成に照らして判断します。
+
+公開承認後は、Auto-DeployがOffであること、DBとメディアの復元点、旧ビルドの識別子を再確認します。承認した差分だけを `main` に反映し、Renderから検証済みSHAを指定して手動デプロイします。
+
 稼働後はログイン・ログアウト、匿名投稿、Cloudinary画像、複数画像、投稿いいねによるSPIRIT増減、コメント通知の既読・遷移、通報、HTTP 429・503を確認します。開発用の `/media/` が登録されていないことも確認します。
 
 ## 切り戻し
 
-アプリ品質の問題では書き込みを一時停止し、直前に成功したデプロイへ戻します。前の版でマイグレーション適用後のDBを扱えることは、復元したステージングDBで事前に確認します。追加したコメントいいねテーブル・通知列・通報列を残せば、新規データを保持できます。キャッシュセッションを使用する旧版に戻す場合は、古いセッションキャッシュを再利用しないように対象キーの扱いを確認し、必要なら既存セッションを失効させます。
+アプリ品質の問題では書き込みを一時停止し、直前に成功したデプロイへ戻します。前の版でマイグレーション適用後のDBを扱えることは、復元したステージングDBで事前に確認します。追加したコメントいいねテーブル・通知列・通報列を残します。隔離PostgreSQLで、旧 `main` の合成データを新スキーマで読み、旧コードに戻してコメント・通報・通知を保存し、新しい参照があるコメントと投稿を削除できることを確認しました。旧コードの試験は候補と同じDjango上で実施したため、Renderで実際に戻すビルドもステージングで確認してください。キャッシュセッションを使用する旧版に戻す場合は、古いセッションキャッシュを再利用しないように対象キーの扱いを確認し、必要なら既存セッションを失効させます。
 
 DB自体に問題がある場合はアプリの切り戻しと分け、バックアップを別DBに復元して整合性と差分を確認します。接続先を切り替える際は、基準時刻以降の書き込みの取り扱いを承認者と決めてください。逆マイグレーションで今回のいいね・通知参照・通報補足を失うため、復旧担当者の判断と検証を経て実行します。 [Renderの切り戻し](https://render.com/docs/rollbacks) · [RenderのDB復旧](https://render.com/docs/postgresql-backups)
