@@ -3,8 +3,8 @@ asgiref==3.13.0
 
 # ASGI / WebSocket
 channels==4.3.2
-channels-redis==4.0.0
-daphne==4.2.1
+channels-redis==4.3.0
+daphne==4.2.2
 redis==5.2.0
 django-redis==5.4.0
 
@@ -18,7 +18,7 @@ whitenoise==6.5.0
 # Media (Cloudinary)
 cloudinary==1.47.0
 django-cloudinary-storage==0.3.0
-Pillow==10.4.0
+Pillow==13.0.0
 
 # Security
 django_csp==4.0
@@ -30,4 +30,4 @@ qrcode[pil]==7.4.2
 stripe==14.4.1
 
 # Env
-python-dotenv==1.0.0
+python-dotenv==1.2.2

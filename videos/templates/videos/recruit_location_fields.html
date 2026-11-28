@@ -1,0 +1,30 @@
+{% load l10n %}
+<div class="recruit-edit-location">
+    {% if not meeting_sharing_enabled %}
+    <p role="status">参加者への集合場所公開は現在停止中です。登録した詳細は募集者本人だけが確認できます。公開本文や写真に住所・目印を載せないでください。</p>
+    {% endif %}
+    <label for="place">集合場所の店舗名・施設名・住所（任意・非公開入力）</label>
+    <input type="text" id="place" name="place" maxlength="100" autocomplete="off"
+           value="{{ recruit.place|default:'' }}" placeholder="公共の集合場所を入力">
+    <p>公共の場所を選び、タイトル・本文・写真に住所や目印を載せないでください。承認済みの人が情報を保存・共有できることにご注意ください。</p>
+    <p>地図を開くと、表示する範囲が地図の提供元に送信されます。</p>
+    <button type="button" id="showRecruitMap" class="recruit-location-button">地図から選ぶ</button>
+    <button type="button" id="useRecruitGPS" class="recruit-location-button">現在地を使う</button>
+    <button type="button" id="clearRecruitLocation" class="recruit-location-button">集合場所を消去</button>
+    <p id="recruitLocationStatus" role="status">
+        {% if recruit.latitude != None and recruit.longitude != None %}地図の地点を設定済みです。{% endif %}
+    </p>
+    <div id="recruitLocationMap" class="recruit-location-map"></div>
+    <button type="button" id="confirmRecruitLocation" class="recruit-location-confirm" disabled>この地点に決定</button>
+    <input type="hidden" name="latitude" id="recruitLatitude" value="{{ recruit.latitude|default_if_none:''|unlocalize }}">
+    <input type="hidden" name="longitude" id="recruitLongitude" value="{{ recruit.longitude|default_if_none:''|unlocalize }}">
+</div>
+<div class="recruit-field recruit-edit-field">
+    <label for="meeting_release">{% if meeting_sharing_enabled %}承認済み参加者への集合場所の公開{% else %}サービス再開後の公開方法{% endif %}</label>
+    <select id="meeting_release" name="meeting_release">
+        {% for value, label in meeting_release_choices %}
+        <option value="{{ value }}" {% if recruit.meeting_release == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <p>日時は日本時間です。参加者への公開には開始・終了日時が必要で、終了時に停止します。場所を変更した場合は、募集詳細から公開を再開してください。</p>
+</div>

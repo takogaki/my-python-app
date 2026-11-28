@@ -8,54 +8,99 @@ Spirytus動画｜SPIRYTUS
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'videos/css/feed.css' %}">
-<link rel="stylesheet" href="{% static 'locations/css/nearby_recruits.css' %}">
 {% endblock %}
 
 {% block body %}
 
-<div id="tiktok-root">
+<div id="tiktok-root"{% if is_feed %} class="main-feed"{% endif %}>
 
-    <!-- =========================
-         🤝 募集ナビ
-    ========================== -->
-    <div class="recruit-filter-bar">
-    
-        <!-- 募集だけ表示 -->
-        <button type="button" id="recruitFilterBtn" class="recruit-filter-btn">
-            🤝 募集だけ見る
-        </button>
-    
-    
-        <!-- 近くの募集 -->
-        <button type="button" id="nearbyRecruitBtn" class="nearby-recruit-btn">
-            📍 近くの募集(30km以内)
-        </button>
-    
-    </div>
-    
-    
-    <!-- =========================
-         📍 近くの募集パネル
-    ========================== -->
-    <section class="nearby-recruits" id="nearbyRecruitPanel">
-    
-        <div class="nearby-recruits-header">
-    
-            <h2>
-                📍 近くの募集
-            </h2>
-    
-            <button type="button" id="nearbyRecruitClose" class="nearby-recruit-close">
-                ×
-            </button>
-    
-        </div>
-    
-        <div id="nearbyRecruitList">
-            読み込み中...
-        </div>
-    
-    </section>
+    {% if is_feed %}
+    <nav class="recruit-filter-bar" aria-label="Feedの表示">
+        <a class="recruit-filter-btn" href="?mode=all" {% if feed_mode == "all" %}aria-current="page"{% endif %}>すべて</a>
+        <a class="recruit-filter-btn" href="?mode=posts" {% if feed_mode == "posts" %}aria-current="page"{% endif %}>通常投稿</a>
+        <a class="recruit-filter-btn" href="?mode=recruits" {% if feed_mode == "recruits" %}aria-current="page"{% endif %}>募集</a>
+    </nav>
+    <p id="feedModeLoading" class="feed-mode-loading" role="status" hidden>読み込み中…</p>
+
+    {% if feed_mode == "recruits" %}
+    <nav class="recruit-quick-filters" aria-label="募集の主要な絞り込み">
+        <a href="?mode=recruits&amp;sort=match">おすすめ</a><a href="?mode=recruits">新着</a>
+        <a href="?mode=recruits&amp;day=today">今日</a><a href="?mode=recruits&amp;day=now">今から</a>
+        <a href="?mode=recruits&amp;day=tomorrow">明日</a><a href="?mode=recruits&amp;day=week">今週</a>
+        <a href="#feed-area-filter" onclick="document.querySelector('.feed-search').open = true">近くの募集</a>
+        <a href="?mode=recruits&amp;available=1">空き枠あり</a>
+        {% if request.user.is_authenticated %}
+        <a href="?mode=recruits&amp;tag_match=1">趣味が一致</a><a href="?mode=recruits&amp;job_match=1">職業・業種が一致</a>
+        <a href="?mode=recruits&amp;eligible=1">応募可能</a>
+        <a href="?mode=recruits&amp;favorites=1">お気に入り</a>
+        {% endif %}
+    </nav>
+    <details class="feed-search">
+        <summary>募集を絞り込む{% if filters.prefecture %}（{{ filters.prefecture }}）{% endif %}</summary>
+        <form method="get">
+            <input type="hidden" name="mode" value="recruits">
+            <label>開催エリア
+                <select name="prefecture" id="feed-area-filter">
+                    <option value="">全国</option>
+                    {% for prefecture in prefectures %}<option {% if filters.prefecture == prefecture %}selected{% endif %}>{{ prefecture }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>市区町村 <select name="municipality" data-prefecture="prefecture"
+                data-municipalities="{% static 'videos/data/municipalities.json' %}" data-selected="{{ filters.municipality }}">
+                <option value="{{ filters.municipality }}">指定なし／読み込み中</option>
+            </select></label>
+            <label>カテゴリー
+                <select name="category">
+                    <option value="">すべて</option>
+                    {% for value, label in category_choices %}<option value="{{ value }}" {% if filters.category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>開催日
+                <select name="day">
+                    <option value="">指定なし</option>
+                    <option value="today" {% if filters.day == "today" %}selected{% endif %}>今日</option>
+                    <option value="now" {% if filters.day == "now" %}selected{% endif %}>今から</option>
+                    <option value="tomorrow" {% if filters.day == "tomorrow" %}selected{% endif %}>明日</option>
+                    <option value="week" {% if filters.day == "week" %}selected{% endif %}>今週</option>
+                </select>
+            </label>
+            <label>日付指定<input type="date" name="date" value="{{ filters.date }}"></label>
+            <label>募集人数（以上）<input type="number" name="capacity" min="1" max="2147483647" value="{{ filters.capacity }}"></label>
+            <label>空き枠（以上）<input type="number" name="remaining" min="1" max="2147483647" value="{{ filters.remaining }}"></label>
+            <label>職業・業種
+                <select name="job_category">
+                    <option value="">すべて</option>
+                    {% for job_category in filter_jobs %}<option value="{{ job_category.pk }}" {% if filters.job_category == job_category.pk|stringformat:"s" %}selected{% endif %}>{{ job_category.name }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>趣味・興味
+                <select name="tag">
+                    <option value="">すべて</option>
+                    {% for group in filter_tags %}
+                    <optgroup label="{{ group.name }}">
+                        {% for tag in group.tags.all %}<option value="{{ tag.pk }}" {% if filters.tag == tag.pk|stringformat:"s" %}selected{% endif %}>{{ tag.name }}</option>{% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>並び順
+                <select name="sort">
+                    <option value="">新着順</option>
+                    {% if request.user.is_authenticated %}<option value="match" {% if filters.sort == "match" %}selected{% endif %}>おすすめ順</option>{% endif %}
+                    <option value="event" {% if filters.sort == "event" %}selected{% endif %}>開催日時順</option>
+                </select>
+            </label>
+            <label><input type="checkbox" name="available" value="1" {% if filters.available == "1" %}checked{% endif %}>空き枠あり</label>
+            {% if request.user.is_authenticated %}
+            <label><input type="checkbox" name="matching" value="1" {% if filters.matching == "1" %}checked{% endif %}>職業・趣味が一致</label>
+            <label><input type="checkbox" name="favorites" value="1" {% if filters.favorites == "1" %}checked{% endif %}>お気に入りのみ</label>
+            {% endif %}
+            <button type="submit">絞り込む</button>
+            <a href="?mode=recruits">絞り込みを解除</a>
+        </form>
+    </details>
+    {% endif %}
+    {% endif %}
 
     <!-- =========================
         🎞 メインフィード
@@ -192,13 +237,13 @@ Spirytus動画｜SPIRYTUS
             {% if item.type == "recruit" %}
             {% with recruit=item.data %}
 
-            <div class="video-card snap-item recruit-card">
+            <div class="video-card snap-item recruit-card" id="recruit-{{ recruit.pk }}">
 
                 {% if recruit.image %}
                 <div class="recruit-background">
                 
                     <img src="{{ recruit.image.url }}" alt="{{ recruit.title }}"
-                        class="recruit-background-image recruit-image-clickable">
+                        class="recruit-background-image recruit-image-clickable" {% if not forloop.first %}loading="lazy"{% endif %} decoding="async">
                 
                 </div>
                 {% endif %}
@@ -252,8 +297,23 @@ Spirytus動画｜SPIRYTUS
                          募集タイトル
                     ========================== -->
                 
+                        <div class="recruit-card-status">
+                            <span class="recruit-card-category">{{ recruit.get_category_display }}</span>
+                            {% if recruit.viewer_status == "pending" %}承認待ち
+                            {% elif recruit.viewer_status == "approved" %}参加確定
+                            {% elif recruit.viewer_status == "rejected" %}応募結果あり
+                            {% elif recruit.status == "full" or recruit.remaining_count == 0 %}満員
+                            {% elif recruit.remaining_count == 1 %}残りわずか
+                            {% else %}募集中{% endif %}
+                            {% if recruit.user.is_verified %}<span>・募集主は本人確認済み</span>{% endif %}
+                        </div>
+                        {% if recruit.tag_match %}
+                        <div class="recruit-match-reason">プロフィールの趣味・興味が一致</div>
+                        {% elif recruit.job_match %}
+                        <div class="recruit-match-reason">プロフィールの職業・業種が一致</div>
+                        {% endif %}
                         <div class="recruit-title">
-                            🎉 {{ recruit.title }}
+                            {{ recruit.title }}
                         </div>
                 
                 
@@ -263,10 +323,10 @@ Spirytus動画｜SPIRYTUS
                 
                         <div class="recruit-info">
                 
-                            {% if recruit.place %}
+                            {% if recruit.public_area %}
                             <div class="recruit-info-item">
                                 <span>📍</span>
-                                <span>{{ recruit.place }}</span>
+                                <span>{{ recruit.public_area }} {{ recruit.public_municipality }}</span>
                             </div>
                             {% endif %}
                 
@@ -286,7 +346,7 @@ Spirytus動画｜SPIRYTUS
                                 <span>
                                     あと
                                     <strong>{{ recruit.remaining_count }}</strong>
-                                    人
+                                    / {{ recruit.max_people }} 人
                                 </span>
                             </div>
                 
@@ -318,6 +378,23 @@ Spirytus動画｜SPIRYTUS
                          詳細
                     ========================== -->
                 
+                        {% if recruit.target_gender != "all" or recruit.has_job_requirements or recruit.has_tag_requirements %}
+                        <p>
+                            {% if recruit.target_gender != "all" %}{{ recruit.get_target_gender_display }}{% endif %}
+                            {% if recruit.has_job_requirements %} 職業条件あり{% endif %}
+                            {% if recruit.has_tag_requirements %} 趣味条件あり{% endif %}
+                        </p>
+                        {% endif %}
+                        {% if recruit.requires_verification %}<p>本人確認済みユーザーを募集</p>{% endif %}
+                        {% if request.user.is_authenticated %}
+                        <form method="post" action="{% url 'set_recruit_favorite' recruit.id %}" class="feed-favorite">
+                            {% csrf_token %}
+                            <input type="hidden" name="return_to" value="{{ request.get_full_path }}">
+                            <button type="submit" name="save" value="{% if recruit.is_favorite %}0{% else %}1{% endif %}">
+                                {% if recruit.is_favorite %}お気に入り解除{% else %}お気に入り{% endif %}
+                            </button>
+                        </form>
+                        {% endif %}
                         <a href="{% url 'recruit_detail' recruit.id %}" class="join-btn recruit-join-btn">
                             詳細を見る
                             <span>›</span>
@@ -348,8 +425,18 @@ Spirytus動画｜SPIRYTUS
             </div>
             {% endif %}
             
+            {% empty %}
+            <div class="feed-empty">
+                {% if feed_mode == "recruits" %}条件に合う募集はありません。{% else %}表示できる投稿がありません。{% endif %}
+            </div>
             {% endfor %}
 
+            {% if previous_page or next_page %}
+            <nav class="feed-pagination" aria-label="ページ切り替え">
+                {% if previous_page %}<a href="?{{ feed_query }}&amp;page={{ previous_page }}">前のページ</a>{% endif %}
+                {% if next_page %}<a href="?{{ feed_query }}&amp;page={{ next_page }}">次のページ</a>{% endif %}
+            </nav>
+            {% endif %}
         </div>
 
     </div>
@@ -403,278 +490,15 @@ Spirytus動画｜SPIRYTUS
 
 {% block extra_js %}
 
-<script src="{% static 'locations/js/nearby_recruits.js' %}"></script>
-
 <script>
     const startIndex = Number("{{ start_index|default:'0' }}");
+    {% if focus_post %}
+    window.addEventListener("load", () => document.getElementById("post-{{ focus_post }}")?.scrollIntoView());
+    {% endif %}
 </script>
 
 <script src="{% static 'videos/js/feed.js' %}"></script>
+<script src="{% static 'videos/js/recruit_areas.js' %}"></script>
 
-
-<!-- ==================================================
-     🤝 募集フィルター
-================================================== -->
-
-<script>
-
-    document.addEventListener("DOMContentLoaded", function () {
-
-        const filterBtn =
-            document.getElementById("recruitFilterBtn");
-
-        const feed =
-            document.querySelector(".video-feed");
-
-
-        if (!filterBtn || !feed) {
-            return;
-        }
-
-
-        let recruitOnly = false;
-
-
-        filterBtn.addEventListener(
-            "click",
-            function () {
-
-                recruitOnly = !recruitOnly;
-
-
-                if (recruitOnly) {
-
-                    feed.classList.add(
-                        "recruit-only"
-                    );
-
-                    filterBtn.classList.add(
-                        "active"
-                    );
-
-                    filterBtn.textContent =
-                        "すべて見る";
-
-                }
-                else {
-
-                    feed.classList.remove(
-                        "recruit-only"
-                    );
-
-                    filterBtn.classList.remove(
-                        "active"
-                    );
-
-                    filterBtn.textContent =
-                        "募集だけ見る";
-
-                }
-
-            }
-        );
-
-    });
-
-</script>
-
-
-<!-- ==================================================
-     📍 近くの募集
-================================================== -->
-
-<script>
-
-    document.addEventListener(
-        "DOMContentLoaded",
-        function () {
-
-            console.log(
-                "📍 近くの募集ボタン START"
-            );
-
-
-            const nearbyBtn =
-                document.getElementById(
-                    "nearbyRecruitBtn"
-                );
-
-
-            const nearbyPanel =
-                document.getElementById(
-                    "nearbyRecruitPanel"
-                );
-
-
-            const nearbyClose =
-                document.getElementById(
-                    "nearbyRecruitClose"
-                );
-
-
-            /* ==================================================
-               要素確認
-            ================================================== */
-
-            if (
-                !nearbyBtn ||
-                !nearbyPanel
-            ) {
-
-                console.error(
-                    "📍 近くの募集UIがありません"
-                );
-
-                return;
-
-            }
-
-
-            console.log(
-                "📍 近くの募集UI OK"
-            );
-
-
-            /* ==================================================
-               📍 開く / 閉じる
-            ================================================== */
-
-            nearbyBtn.addEventListener(
-                "click",
-                async function (event) {
-
-                    event.preventDefault();
-
-                    event.stopPropagation();
-
-
-                    console.log(
-                        "📍 近くの募集 CLICK"
-                    );
-
-
-                    const isVisible =
-                        nearbyPanel.classList.contains(
-                            "is-visible"
-                        );
-
-
-                    /* ==================================================
-                       閉じる
-                    ================================================== */
-
-                    if (isVisible) {
-
-                        nearbyPanel.classList.remove(
-                            "is-visible"
-                        );
-
-
-                        nearbyBtn.classList.remove(
-                            "active"
-                        );
-
-
-                        console.log(
-                            "📍 近くの募集 CLOSE"
-                        );
-
-
-                        return;
-
-                    }
-
-
-                    /* ==================================================
-                       開く
-                    ================================================== */
-
-                    nearbyPanel.classList.add(
-                        "is-visible"
-                    );
-
-
-                    nearbyBtn.classList.add(
-                        "active"
-                    );
-
-
-                    console.log(
-                        "📍 近くの募集 OPEN"
-                    );
-
-
-                    /* ==================================================
-                       📍 API取得
-                    ================================================== */
-
-                    if (
-                        typeof window.loadNearbyRecruits ===
-                        "function"
-                    ) {
-
-                        console.log(
-                            "📍 近くの募集データ取得開始"
-                        );
-
-
-                        await window.loadNearbyRecruits();
-
-
-                        console.log(
-                            "📍 近くの募集データ取得完了"
-                        );
-
-                    }
-                    else {
-
-                        console.error(
-                            "❌ loadNearbyRecruits が見つかりません"
-                        );
-
-                    }
-
-                }
-            );
-
-
-            /* ==================================================
-               ❌ 閉じるボタン
-            ================================================== */
-
-            if (nearbyClose) {
-
-                nearbyClose.addEventListener(
-                    "click",
-                    function (event) {
-
-                        event.preventDefault();
-
-                        event.stopPropagation();
-
-
-                        nearbyPanel.classList.remove(
-                            "is-visible"
-                        );
-
-
-                        nearbyBtn.classList.remove(
-                            "active"
-                        );
-
-
-                        console.log(
-                            "📍 近くの募集 CLOSE BUTTON"
-                        );
-
-                    }
-                );
-
-            }
-
-        }
-    );
-
-</script>
 
 {% endblock %}

@@ -12,7 +12,9 @@
 
 {% block body %}
 
-<div class="recruit-chat-container">
+<div class="recruit-chat-container" id="recruit-chat"
+     data-recruit-id="{{ recruit.pk }}" data-user-id="{{ request.user.pk }}"
+     data-profile-image="{{ request.user.get_profile_image }}" data-profile-url="{% url 'accounts:mypage' %}">
 
     <!-- ========================================
          ヘッダー
@@ -183,6 +185,8 @@
 
         </div>
 
+        {% url 'report_recruit_message' recruit.id message.id as report_url %}
+        {% include "videos/recruit_report_form.html" %}
         {% endif %}
 
 
@@ -215,11 +219,11 @@
 
 <div class="recruit-chat-input-fixed">
 
-    <form id="recruit-chat-form" class="recruit-chat-form">
+    <form id="recruit-chat-form" class="recruit-chat-form" method="post">
 
         {% csrf_token %}
 
-        <input type="text" id="recruit-chat-input" class="recruit-chat-input" placeholder="メッセージを入力..."
+        <input type="text" id="recruit-chat-input" name="text" class="recruit-chat-input" placeholder="メッセージを入力..."
             autocomplete="off" maxlength="2000">
 
         <button type="submit" class="recruit-chat-send">

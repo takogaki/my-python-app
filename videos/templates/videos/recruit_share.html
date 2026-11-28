@@ -1,0 +1,26 @@
+{% load static %}
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SPIRYTUSの募集</title>
+    <meta property="og:title" content="SPIRYTUSの募集">
+    <meta property="og:description" content="{{ recruit.get_category_display }}{% if recruit.public_area %}・{{ recruit.public_area }} {{ recruit.public_municipality }}{% endif %}">
+    <link rel="stylesheet" href="{% static 'videos/css/recruit_detail.css' %}">
+</head>
+<body class="recruit-detail-body">
+    <main class="recruit-detail-container">
+        <h1>SPIRYTUSの募集</h1>
+        <p>{{ recruit.get_category_display }} {{ recruit.public_area }} {{ recruit.public_municipality }}</p>
+        {% if recruit.start_time %}<p>{{ recruit.start_time|date:"Y/m/d H:i" }}</p>{% endif %}
+        <div id="recruit-share-actions">
+            <button type="button" data-copy hidden>共有URLをコピー</button>
+            <button type="button" data-share hidden>端末から共有</button>
+            <p role="status" aria-live="polite"></p>
+        </div>
+        <a href="{% url 'recruit_detail' recruit.pk %}">募集詳細を見る</a>
+    </main>
+    <script src="{% static 'videos/js/recruit_share.js' %}"></script>
+</body>
+</html>

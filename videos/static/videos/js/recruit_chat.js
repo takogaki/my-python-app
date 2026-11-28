@@ -12,18 +12,9 @@ document.addEventListener(
            基本情報
         ================================================== */
 
-        const recruitId =
-            "{{ recruit.id }}";
-
-        const currentUserId =
-            "{{ request.user.id }}";
-
-        const currentUsername =
-            "{{ request.user.username|escapejs }}";
-
-        const currentUserProfileImage =
-            "{% if request.user.get_profile_image %}{{ request.user.get_profile_image|escapejs }}{% endif %}";
-
+        const chat = document.getElementById("recruit-chat");
+        if (!chat) return;
+        const { recruitId, userId: currentUserId, profileImage: currentUserProfileImage, profileUrl } = chat.dataset;
 
         /* ==================================================
            DOM
@@ -415,7 +406,7 @@ document.addEventListener(
                         "recruit-chat-avatar-link";
 
                     myAvatarLink.href =
-                        "{% url 'accounts:mypage' %}";
+                        profileUrl;
 
                     myAvatarLink.appendChild(
                         myAvatar
@@ -470,6 +461,7 @@ document.addEventListener(
 
         socket.onclose =
             function (event) {
+                if (event.code === 4003) input.disabled = true;
 
                 console.log(
                     "🔴 RECRUIT CHAT WEBSOCKET CLOSED:",
@@ -491,24 +483,13 @@ document.addEventListener(
             "submit",
             function (event) {
 
+                if (socket.readyState !== WebSocket.OPEN) return;
                 event.preventDefault();
 
                 const text =
                     input.value.trim();
 
                 if (!text) {
-                    return;
-                }
-
-                if (
-                    socket.readyState !==
-                    WebSocket.OPEN
-                ) {
-
-                    alert(
-                        "チャットサーバーに接続されていません。"
-                    );
-
                     return;
                 }
 

@@ -1,159 +1,267 @@
 import uuid
-from .models import PostVideo, PostVideoImage, PostVideoLike, PostVideoComment, Recruit, RecruitParticipant, RecruitChatRoom, RecruitChatMessage, RecruitChatRead
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse, Http404
-from django.views.decorators.http import require_POST
-from django.db.models import Count, Q
-from django.contrib.auth import get_user_model
-from accounts.utils import save_page_log
-from django.contrib import messages
-from django.urls import reverse
+from urllib.parse import urlencode, urlsplit
 
-# 広告関連
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.db import DatabaseError, transaction
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce
+from django.http import Http404, HttpResponse, HttpResponseNotFound, JsonResponse
+from django.template.loader import render_to_string
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import Resolver404, resolve, reverse
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST, require_safe
+
+from accounts.models import Job, JobCategory, Profile, Tag, TagCategory
+from accounts.utils import save_page_log
 from advertisements.utils import get_random_advertisements
+
+from .context_processors import unread_recruit_messages
+from .models import (
+    PostVideo, PostVideoComment, PostVideoImage, PostVideoLike, Recruit, RecruitBlock,
+    RecruitChatMessage, RecruitChatRead, RecruitChatRoom, RecruitFavorite, RecruitParticipant,
+    RecruitPreference, RecruitReport, RecruitWaitlist,
+)
+from .recruit_access import (
+    PREFECTURES, accepting_applications, blocked_ids, can_access_private,
+    is_blocked, lock_recruit, meeting_candidates, can_access_chat, signal_access_change, visible_recruits,
+)
+from .recruit_discovery import (
+    discover_recruits, filter_recruits, limited_integer, with_profile_matches,
+    with_target_requirements, with_viewer_state,
+)
+from .recruit_notifications import notify_meeting_released, notify_participants, notify_users
+from .recruit_safety import clean_recruit_image, public_location_warning, within_limit
+from .recruit_drafts import copy_public_fields, create_token, draft_fields
+from .recruit_areas import checked_municipality
+from .recruit_publication import MEETING_RELEASE_CHOICES, can_view_meeting, has_meeting_window, meeting_is_released
 
 
 User = get_user_model()
 
 # =========================
-# 🎬 フィード（広告混ぜ込み版）
+# 🔐 募集参加条件チェック
 # =========================
+AGE_BANDS = ((1, 18, 24), (2, 25, 34), (4, 35, 44), (8, 45, 54), (16, 55, None))
+
+
+def applicant_age_band(user):
+    birth = user.birth_date
+    if not birth:
+        return 0
+    today = timezone.localdate()
+    age = today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
+    return next((bit for bit, lower, upper in AGE_BANDS if lower <= age and (upper is None or age <= upper)), 0)
+
+
+def can_apply_with_profile(user, recruit):
+    if user.pk == recruit.user_id:
+        return True
+    if recruit.target_gender != "all" and recruit.target_gender != {
+        "M": "male", "F": "female",
+    }.get(user.gender):
+        return False
+    if recruit.requires_verification and not user.is_verified:
+        return False
+
+    if recruit.required_age_bands and not (recruit.required_age_bands & applicant_age_band(user)):
+        return False
+    if recruit.required_residence_prefecture:
+        residence = RecruitPreference.objects.filter(user=user).first()
+        if not residence or residence.residence_prefecture != recruit.required_residence_prefecture:
+            return False
+        if recruit.required_residence_municipality and residence.residence_municipality != recruit.required_residence_municipality:
+            return False
+
+    categories = {category.pk for category in recruit.required_job_categories.all()}
+    jobs = {job.pk for job in recruit.required_jobs.all()}
+    tags = {tag.pk for tag in recruit.required_tags.all()}
+    if not (categories or jobs or tags):
+        return True
+
+    try:
+        profile = user.profile
+    except Profile.DoesNotExist:
+        return False
+    if (categories or jobs) and not (
+        profile.job_id and (profile.job_id in jobs or profile.job.category_id in categories)
+    ):
+        return False
+    return not tags or profile.profile_tags.filter(tag_id__in=tags).exists()
+
+
+def recruitment_restricted(user):
+    return RecruitPreference.objects.filter(user=user, restricted=True).exists()
+
+
+def eligible_recruits(queryset, user):
+    if not user.is_authenticated or recruitment_restricted(user):
+        return queryset.none()
+    profile = Profile.objects.select_related("job").filter(user=user).first()
+    residence = RecruitPreference.objects.filter(user=user).first()
+    now = timezone.now()
+    queryset = queryset.filter(status="open", approved_total__lt=F("max_people")).exclude(user=user)
+    queryset = queryset.filter(Q(start_time__isnull=True) | Q(start_time__gt=now)).filter(
+        Q(viewer_status__isnull=True) | Q(viewer_status="cancelled")
+    )
+    gender = {"M": "male", "F": "female"}.get(user.gender)
+    queryset = queryset.filter(Q(target_gender="all") | Q(target_gender=gender))
+    if not user.is_verified:
+        queryset = queryset.filter(requires_verification=False)
+    queryset = queryset.alias(viewer_age_match=F("required_age_bands").bitand(applicant_age_band(user))).filter(
+        Q(required_age_bands=0) | Q(viewer_age_match__gt=0),
+    )
+    queryset = queryset.filter(
+        Q(required_residence_prefecture="") | Q(required_residence_prefecture=residence.residence_prefecture if residence else "")
+    ).filter(Q(required_residence_municipality="") | Q(required_residence_municipality=residence.residence_municipality if residence else ""))
+    current = Recruit.objects.filter(pk=OuterRef("pk"))
+    if profile and profile.job_id:
+        queryset = queryset.filter(Q(has_job_requirements=False) | Exists(current.filter(
+            Q(required_jobs=profile.job_id) | Q(required_job_categories=profile.job.category_id)
+        )))
+    else:
+        queryset = queryset.filter(has_job_requirements=False)
+    if profile:
+        return queryset.filter(Q(has_tag_requirements=False) | Exists(current.filter(
+            required_tags__in=profile.profile_tags.values("tag_id")
+        )))
+    return queryset.filter(has_tag_requirements=False)
+
+
+@never_cache
 def feed(request):
-    # =========================
-    # ページログ保存
-    # =========================
     if request.user.is_authenticated:
         save_page_log(request, "feed")
 
-    posts = (
-        PostVideo.objects
-        .select_related("user")
-        .prefetch_related("images")
-        .annotate(
-            likes_total=Count("likes", distinct=True),
-            user_likes=Count("user__received_likes", distinct=True)
-        )
-        .order_by("-created_at")
-    )
+    target_post_id = limited_integer(request.GET.get("post"), max_value=2147483647)
+    mode = request.GET.get("mode", request.session.get("feed_mode", "all"))
+    if target_post_id:
+        mode = "posts"
+    if mode not in ("all", "posts", "recruits"):
+        mode = "all"
+    if "mode" in request.GET and request.session.get("feed_mode") != mode:
+        request.session["feed_mode"] = mode
 
-    # =========================
-    # 🤝 募集
-    # =========================
-
-    recruits = (
-        Recruit.objects
-        .select_related("user")
-        .filter(
-            is_active=True,
-            status="open"
-        )
-        .order_by("-created_at")
-    )
-
-
-    # ==================================================
-    # 🚻 募集対象性別でフィルター
-    # ==================================================
-
-    if request.user.is_authenticated:
-
-        recruits = recruits.filter(
-            Q(
-                target_gender="all"
+    posts = PostVideo.objects.none()
+    if mode != "recruits":
+        post_likes = PostVideoLike.objects.filter(post_id=OuterRef("pk")).order_by().values("post_id")
+        user_likes = User.objects.filter(pk=OuterRef("user_id")).order_by().values("pk")
+        posts = (
+            PostVideo.objects.select_related("user", "user__profile")
+            .prefetch_related("images")
+            .annotate(
+                likes_total=Coalesce(Subquery(post_likes.annotate(total=Count("pk")).values("total")), Value(0)),
+                user_likes=Coalesce(Subquery(user_likes.annotate(total=Count("received_likes")).values("total")), Value(0)),
             )
-            |
-            Q(
-                target_gender=(
-                    "male"
-                    if request.user.gender == "M"
-                    else "female"
-                    if request.user.gender == "F"
-                    else "__none__"
-                )
-            )
+            .order_by("-created_at", "-pk")
         )
+    recruits = Recruit.objects.none()
+    if mode != "posts":
+        approved = RecruitParticipant.objects.filter(
+            recruit_id=OuterRef("pk"), status="approved",
+        ).order_by().values("recruit_id").annotate(total=Count("pk")).values("total")
+        recruits = with_target_requirements(discover_recruits(request.user)).select_related(
+            "user", "user__profile",
+        ).defer(
+            "place", "latitude", "longitude",
+        ).annotate(approved_total=Coalesce(Subquery(approved), Value(0)))
+        if request.user.is_authenticated:
+            recruits = with_viewer_state(recruits, request.user)
+            if mode == "recruits":
+                recruits = with_profile_matches(recruits, request.user)
+        if mode == "recruits":
+            recruits = filter_recruits(recruits, request.GET, request.user)
+            if request.GET.get("eligible") == "1":
+                recruits = eligible_recruits(recruits, request.user)
 
-    else:
+    params = request.GET.copy()
+    params.pop("page", None)
+    params.pop("post", None)
+    params["mode"] = mode
+    recruit_order = ["-created_at", "-pk"]
+    if mode == "recruits" and request.GET.get("sort") == "event":
+        recruit_order = [F("start_time").asc(nulls_last=True), "pk"]
+    elif mode == "recruits" and request.GET.get("sort") == "match" and request.user.is_authenticated:
+        recruit_order = ["-tag_match", "-job_match", *recruit_order]
+    try:
+        requested_page = max(int(request.GET.get("page", 1)), 1)
+    except ValueError:
+        requested_page = 1
+    if target_post_id:
+        target = PostVideo.objects.filter(pk=target_post_id).values("pk", "created_at").first()
+        if target:
+            newer_posts = PostVideo.objects.filter(
+                Q(created_at__gt=target["created_at"])
+                | Q(created_at=target["created_at"], pk__gt=target_post_id)
+            ).count()
+            requested_page = newer_posts // 18 + 1
+    recruit_page = Paginator(recruits.order_by(*recruit_order), 6 if mode == "all" else 18).get_page(requested_page)
+    post_page = Paginator(posts, 18).get_page(requested_page)
+    # An exhausted stream contributes no records on later mixed pages.
+    page_count = max(recruit_page.paginator.num_pages, post_page.paginator.num_pages)
+    page_number = min(requested_page, page_count)
+    post_items = list(post_page) if post_page.number == page_number else []
+    recruit_items = iter(recruit_page if recruit_page.number == page_number else [])
+    liked_ids = set()
+    if post_items and request.user.is_authenticated:
+        liked_ids = set(PostVideoLike.objects.filter(user=request.user, post__in=post_items).values_list("post_id", flat=True))
 
-        # 未ログインユーザーには
-        # 性別限定募集を表示しない
-        recruits = recruits.filter(
-            target_gender="all"
-        )
-
-    # 👍 いいね済み
-    if request.user.is_authenticated:
-        liked_ids = set(
-            PostVideoLike.objects.filter(user=request.user)
-            .values_list("post_id", flat=True)
-        )
-    else:
-        liked_ids = set()
-
-    # =========================
-    # 📢 広告取得
-    # =========================
-    advertisements = get_random_advertisements("feed")
-
-
-    # =========================
-    # 🔥 フィード生成
-    # =========================
+    advertisements = list(get_random_advertisements("feed"))
     feed_items = []
-
-    recruit_index = 0
     ad_index = 0
 
-    recruits = list(recruits)
+    def add_ad():
+        nonlocal ad_index
+        if advertisements:
+            feed_items.append({"type": "ad", "data": advertisements[ad_index % len(advertisements)]})
+            ad_index += 1
 
-    for i, post in enumerate(posts):
+    for index, post in enumerate(post_items, 1):
+        feed_items.append({"type": "post", "data": post})
+        if index % 3 == 0:
+            recruit = next(recruit_items, None)
+            if recruit:
+                feed_items.append({"type": "recruit", "data": recruit})
+        if index % 5 == 0:
+            add_ad()
 
-        # =========================
-        # 🎬 動画投稿
-        # =========================
-        feed_items.append({
-            "type": "post",
-            "data": post,
-        })
-
-        # =========================
-        # 🤝 3投稿ごとに募集
-        # =========================
-        if (
-            (i + 1) % 3 == 0
-            and recruit_index < len(recruits)
-        ):
-            feed_items.append({
-                "type": "recruit",
-                "data": recruits[recruit_index],
-            })
-
-            recruit_index += 1
-
-        # =========================
-        # 📢 5投稿ごとに広告
-        # =========================
-        if (i + 1) % 5 == 0:
-
-            if advertisements:
-
-                ad = advertisements[
-                    ad_index % len(advertisements)
-                ]
-
-                feed_items.append({
-                    "type": "ad",
-                    "data": ad,
-                })
-
-                ad_index += 1
+    for index, recruit in enumerate(recruit_items, 1):
+        feed_items.append({"type": "recruit", "data": recruit})
+        if index % 5 == 0:
+            add_ad()
 
     return render(request, "videos/feed.html", {
         "feed_items": feed_items,
         "liked_ids": liked_ids,
         "is_feed": True,
+        "feed_mode": mode,
+        "focus_post": target_post_id,
+        "feed_query": params.urlencode(),
+        "previous_page": page_number - 1 if page_number > 1 else None,
+        "next_page": page_number + 1 if page_number < page_count else None,
+        "prefectures": PREFECTURES,
+        "category_choices": Recruit.CATEGORY_CHOICES,
+        "filters": request.GET,
+        "filter_jobs": JobCategory.objects.order_by("order", "pk") if mode == "recruits" else (),
+        "filter_tags": TagCategory.objects.prefetch_related("tags").order_by("order", "pk") if mode == "recruits" else (),
     })
+
+
+def recruit_coordinates(request):
+    latitude, longitude = (request.POST.get(field) for field in ("latitude", "longitude"))
+    if not latitude and not longitude:
+        return None, None
+    latitude, longitude = float(latitude), float(longitude)
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        raise ValueError
+    return latitude, longitude
 
 
 # =========================
@@ -340,313 +448,212 @@ def user_video_feed(request, username):
 # 🤝 新規募集作成
 # =========================
 
+def save_recruit_conditions(recruit, request):
+    for field, model in (
+        ("required_job_categories", JobCategory),
+        ("required_jobs", Job),
+        ("required_tags", Tag),
+        ("preferred_job_categories", JobCategory),
+        ("preferred_tags", Tag),
+    ):
+        ids = filter(None, map(limited_integer, request.POST.getlist(field)))
+        getattr(recruit, field).set(model.objects.filter(pk__in=ids))
+
+
+def recruit_datetime(value):
+    if not value:
+        return None
+    parsed = parse_datetime(value)
+    if parsed is None:
+        raise ValueError
+    return timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
+
+
+def read_recruit_fields(request):
+    post = request.POST
+    fields = {
+        name: post.get(name, "").strip()
+        for name in ("title", "description", "place", "prefecture", "category", "industry")
+    }
+    fields["meeting_release"] = post.get("meeting_release", "manual")
+    if fields["meeting_release"] not in dict(MEETING_RELEASE_CHOICES):
+        raise ValidationError("集合場所の公開方法を選択してください。")
+    if public_location_warning(*(fields[name] for name in ("title", "description", "industry", "place"))):
+        raise ValidationError("公開するタイトル・本文・業界欄から住所、地図URL、座標、集合場所の名称を取り除いてください。")
+    fields["target_gender"] = post.get("target_gender", "all")
+    fields["requires_verification"] = post.get("requires_verification") == "1"
+    if not fields["title"]:
+        raise ValidationError("募集タイトルを入力してください。")
+    if any(len(fields[name]) > maximum for name, maximum in (
+        ("title", 100), ("place", 100), ("industry", 50), ("description", 10000),
+    )):
+        raise ValidationError("タイトル・本文・集合場所・業界の文字数を確認してください。")
+    if fields["prefecture"] and fields["prefecture"] not in PREFECTURES:
+        raise ValidationError("都道府県を一覧から選択してください。")
+    if fields["category"] not in dict(Recruit.CATEGORY_CHOICES) or fields["target_gender"] not in dict(Recruit.GENDER_CHOICES):
+        raise ValidationError("カテゴリーと募集対象を選択してください。")
+
+    fields["municipality"] = checked_municipality(post.get("municipality", ""), fields["prefecture"])
+    residence = post.get("required_residence_prefecture", "")
+    if residence and residence not in PREFECTURES:
+        raise ValidationError("対象の居住都道府県を選択してください。")
+    fields["required_residence_prefecture"] = residence
+    fields["required_residence_municipality"] = checked_municipality(post.get("required_residence_municipality", ""), residence)
+    selected_bands = set(post.getlist("required_age_bands"))
+    fields["required_age_bands"] = sum(bit for bit, _, _ in AGE_BANDS if str(bit) in selected_bands)
+    fields["max_people"] = limited_integer(post.get("max_people", "2"))
+    if fields["max_people"] is None:
+        raise ValidationError("募集人数は1人以上で設定してください。")
+    try:
+        fields["latitude"], fields["longitude"] = recruit_coordinates(request)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError("地図の地点が正しくありません。") from exc
+    try:
+        start, end, expires = map(recruit_datetime, (post.get("start_time"), post.get("end_time"), post.get("expires_at")))
+        if (start and end and start >= end) or (start and expires and expires > start) or (end and expires and expires > end):
+            raise ValueError
+    except ValueError as exc:
+        raise ValidationError("日時を確認してください。") from exc
+    fields.update(start_time=start, end_time=end, expires_at=expires)
+    if image := clean_recruit_image(request.FILES.get("image")):
+        fields["image"] = image
+    return fields
+
+
+def recruit_form_context(recruit=None):
+    context = {
+        "category_choices": Recruit.CATEGORY_CHOICES,
+        "gender_choices": Recruit.GENDER_CHOICES,
+        "meeting_release_choices": MEETING_RELEASE_CHOICES,
+        "meeting_sharing_enabled": settings.RECRUIT_SHARE_MEETING_DETAILS,
+        "age_bands": [(bit, f"{lower}〜{upper}歳" if upper else f"{lower}歳以上",
+                       bool(recruit and recruit.required_age_bands & bit)) for bit, lower, upper in AGE_BANDS],
+        "prefectures": PREFECTURES,
+        "hide_external_ads": True,
+        "job_categories": JobCategory.objects.prefetch_related("jobs").order_by("order", "pk"),
+        "tag_categories": TagCategory.objects.prefetch_related("tags").order_by("order", "pk"),
+    }
+    if recruit:
+        context.update(
+            recruit=recruit,
+            required_category_ids=set(recruit.required_job_categories.values_list("pk", flat=True)),
+            required_job_ids=set(recruit.required_jobs.values_list("pk", flat=True)),
+            required_tag_ids=set(recruit.required_tags.values_list("pk", flat=True)),
+            preferred_category_ids=set(recruit.preferred_job_categories.values_list("pk", flat=True)),
+            preferred_tag_ids=set(recruit.preferred_tags.values_list("pk", flat=True)),
+        )
+    return context
+
+
+@never_cache
 @login_required
 def recruit_create(request):
+    draft_key = f"recruit-draft:{request.user.pk}"
+    if request.method != "POST":
+        initial = request.session.get(draft_key, {})
+        copy_id = limited_integer(request.GET.get("copy"))
+        if copy_id:
+            source = get_object_or_404(Recruit, user=request.user, pk=copy_id)
+            initial = copy_public_fields(source)
+        return render(request, "videos/recruit_create.html", {
+            **recruit_form_context(), "draft_fields": initial, "creation_token": uuid.uuid4(),
+        })
+    if request.POST.get("action") == "discard_draft":
+        request.session.pop(draft_key, None)
+        messages.success(request, "下書きを削除しました。")
+        return redirect("recruit_management")
+    if recruitment_restricted(request.user):
+        return JsonResponse({"error": "現在、募集を新規作成できません。"}, status=403)
+    if request.POST.get("action") == "draft":
+        request.session[draft_key] = draft_fields(request.POST)
+        messages.success(request, "下書きを保存しました。写真は公開時に選択してください。")
+        return redirect("recruit_management")
 
-    if request.method == "POST":
+    try:
+        token = create_token(request.POST.get("creation_token"))
+        if token:
+            duplicate = Recruit.objects.filter(user=request.user, creation_token=token).first()
+            if duplicate:
+                return redirect("recruit_detail", pk=duplicate.pk)
+        if not within_limit("create", request.user.pk, 5, 3600):
+            return JsonResponse({"error": "募集の作成回数が上限に達しました。"}, status=429)
+        fields = read_recruit_fields(request)
+    except ValidationError as error:
+        request.session[draft_key] = draft_fields(request.POST)
+        messages.error(request, error.message)
+        return redirect("recruit_create")
+    with transaction.atomic():
+        if token:
+            recruit, created = Recruit.objects.get_or_create(user=request.user, creation_token=token, defaults=fields)
+        else:
+            recruit, created = Recruit.objects.create(user=request.user, **fields), True
+        if created:
+            save_recruit_conditions(recruit, request)
+    request.session.pop(draft_key, None)
+    messages.success(request, "募集を作成しました。")
+    return redirect("recruit_detail", pk=recruit.pk)
 
-        title = request.POST.get("title", "").strip()
-        category = request.POST.get("category", "").strip()
-        description = request.POST.get("description", "").strip()
-        place = request.POST.get("place", "").strip()
-        prefecture = request.POST.get("prefecture", "").strip()
-        start_time = request.POST.get("start_time") or None
-        end_time = request.POST.get("end_time") or None
-        expires_at = request.POST.get("expires_at") or None
-        max_people = request.POST.get("max_people", "2")
-        target_gender = request.POST.get("target_gender", "all")
-        industry = request.POST.get("industry", "").strip()
-        latitude = request.POST.get("latitude")
-        longitude = request.POST.get("longitude")
 
-        # =========================
-        # 📷 募集写真
-        # =========================
-
-        recruit_image = request.FILES.get("image")
-
-        # =========================
-        # 必須項目チェック
-        # =========================
-
-        if not title:
-            messages.error(
-                request,
-                "募集タイトルを入力してください。"
-            )
-            return redirect("recruit_create")
-
-        if not category:
-            messages.error(
-                request,
-                "カテゴリを選択してください。"
-            )
-            return redirect("recruit_create")
-
-        # =========================
-        # 最大人数チェック
-        # =========================
-
-        try:
-            max_people = int(max_people)
-
-            if max_people < 1:
-                raise ValueError
-
-        except (TypeError, ValueError):
-
-            messages.error(
-                request,
-                "募集人数は1人以上で設定してください。"
-            )
-
-            return redirect("recruit_create")
-
-        # =========================
-        # 🤝 募集作成
-        # =========================
-
-        recruit = Recruit.objects.create(
-            user=request.user,
-            category=category,
-            title=title,
-            description=description,
-            place=place,
-            prefecture=prefecture,
-            start_time=start_time,
-            end_time=end_time,
-            expires_at=expires_at,
-            max_people=max_people,
-            target_gender=target_gender,
-            industry=industry,
-            latitude=latitude or None,
-            longitude=longitude or None,
-
-            # 📷 写真
-            image=recruit_image,
-
-            status="open",
-            is_active=True,
-        )
-
-        messages.success(
-            request,
-            "募集を作成しました！"
-        )
-
-        return redirect(
-            "recruit_detail",
-            pk=recruit.pk
-        )
-
-    return render(
-        request,
-        "videos/recruit_create.html",
-        {
-            "category_choices": Recruit.CATEGORY_CHOICES,
-            "gender_choices": Recruit.GENDER_CHOICES,
-        },
-    )
-
-# =========================
-# 🤝 募集編集
-# =========================
+@never_cache
 @login_required
 def recruit_edit(request, pk):
+    queryset = Recruit.objects.filter(user=request.user)
+    recruit = get_object_or_404(queryset, pk=pk)
+    if recruit.status in ("closed", "cancel"):
+        messages.error(request, "終了または中止した募集は編集できません。")
+        return redirect("recruit_detail", pk=pk)
+    draft_key = f"recruit-edit:{request.user.pk}:{pk}"
+    if request.method != "POST":
+        return render(request, "videos/recruit_edit.html", {
+            **recruit_form_context(recruit), "draft_fields": request.session.pop(draft_key, {}),
+        })
+    if not within_limit("edit", request.user.pk, 30, 3600):
+        return JsonResponse({"error": "募集の編集回数が上限に達しました。"}, status=429)
+    try:
+        fields = read_recruit_fields(request)
+    except ValidationError as error:
+        request.session[draft_key] = draft_fields(request.POST)
+        messages.error(request, error.message)
+        return redirect("recruit_edit", pk=pk)
 
-    recruit = get_object_or_404(
-        Recruit,
-        pk=pk,
-        user=request.user,
-    )
+    with transaction.atomic():
+        recruit = lock_recruit(queryset, pk=pk)
+        if recruit.status in ("closed", "cancel"):
+            messages.error(request, "終了または中止した募集は編集できません。")
+            return redirect("recruit_detail", pk=pk)
+        approved_count = recruit.approved_count
+        if fields["max_people"] < approved_count:
+            request.session[draft_key] = draft_fields(request.POST)
+            messages.error(request, f"参加確定の{approved_count}人より少ない人数には変更できません。")
+            return redirect("recruit_edit", pk=pk)
 
-    # 終了・中止した募集は編集不可
-    if recruit.status in ["closed", "cancel"]:
-        messages.error(
-            request,
-            "終了または中止した募集は編集できません。"
-        )
-        return redirect(
-            "recruit_detail",
-            pk=recruit.pk
-        )
-
-    if request.method == "POST":
-
-        title = request.POST.get("title", "").strip()
-        category = request.POST.get("category", "").strip()
-        description = request.POST.get("description", "").strip()
-        place = request.POST.get("place", "").strip()
-        prefecture = request.POST.get("prefecture", "").strip()
-        start_time = request.POST.get("start_time") or None
-        end_time = request.POST.get("end_time") or None
-        expires_at = request.POST.get("expires_at") or None
-        max_people = request.POST.get("max_people", "2")
-
-        target_gender = request.POST.get(
-            "target_gender",
-            "all"
-        )
-
-        industry = request.POST.get(
-            "industry",
-            ""
-        ).strip()
-
-        latitude = request.POST.get("latitude")
-        longitude = request.POST.get("longitude")
-
-        # =========================
-        # 📷 募集画像
-        # =========================
-
-        image = request.FILES.get("image")
-
-
-        # =========================
-        # バリデーション
-        # =========================
-
-        if not title:
-            messages.error(
-                request,
-                "募集タイトルを入力してください。"
-            )
-            return redirect(
-                "recruit_edit",
-                pk=recruit.pk
-            )
-
-
-        if not category:
-            messages.error(
-                request,
-                "カテゴリを選択してください。"
-            )
-            return redirect(
-                "recruit_edit",
-                pk=recruit.pk
-            )
-
-
-        try:
-
-            max_people = int(max_people)
-
-            if max_people < 1:
-                raise ValueError
-
-        except (TypeError, ValueError):
-
-            messages.error(
-                request,
-                "募集人数は1人以上で設定してください。"
-            )
-
-            return redirect(
-                "recruit_edit",
-                pk=recruit.pk
-            )
-
-
-        # =========================
-        # 👥 現在の承認人数より
-        # 少ない人数には変更不可
-        # =========================
-
-        if max_people < recruit.approved_count:
-
-            messages.error(
-                request,
-                f"現在すでに{recruit.approved_count}人が"
-                "参加確定しているため、"
-                "募集人数を減らせません。"
-            )
-
-            return redirect(
-                "recruit_edit",
-                pk=recruit.pk
-            )
-
-
-        # =========================
-        # 💾 募集情報更新
-        # =========================
-
-        recruit.title = title
-        recruit.category = category
-        recruit.description = description
-        recruit.place = place
-        recruit.prefecture = prefecture
-        recruit.start_time = start_time
-        recruit.end_time = end_time
-        recruit.expires_at = expires_at
-        recruit.max_people = max_people
-        recruit.target_gender = target_gender
-        recruit.industry = industry
-
-
-        # =========================
-        # 📍 GPS更新
-        # =========================
-
-        recruit.latitude = latitude or None
-        recruit.longitude = longitude or None
-
-
-        # =========================
-        # 📷 画像更新
-        #
-        # 新しい画像が選択された場合だけ変更
-        # 選択されなければ現在の画像を維持
-        # =========================
-
-        if image:
-
-            recruit.image = image
-
-
-        # =========================
-        # 👥 人数変更による状態調整
-        # =========================
-
-        if recruit.approved_count >= recruit.max_people:
-
-            recruit.status = "full"
-
-        else:
-
-            recruit.status = "open"
-
-
-        # =========================
-        # 保存
-        # =========================
-
-        recruit.save()
-
-
-        messages.success(
-            request,
-            "募集内容を更新しました。"
-        )
-
-
-        return redirect(
-            "recruit_detail",
-            pk=recruit.pk
-        )
-
-
-    return render(
-        request,
-        "videos/recruit_edit.html",
-        {
-            "recruit": recruit,
-            "category_choices": Recruit.CATEGORY_CHOICES,
-            "gender_choices": Recruit.GENDER_CHOICES,
-        },
-    )
+        # Free-form legacy area data stays in storage and remains hidden.
+        if not fields["prefecture"] and recruit.prefecture and not recruit.public_area:
+            fields.pop("prefecture")
+        time_changed = any(getattr(recruit, name) != fields[name] for name in ("start_time", "end_time"))
+        location_changed = any(getattr(recruit, name) != fields[name] for name in ("place", "latitude", "longitude"))
+        was_full = recruit.status == "full"
+        if location_changed:
+            fields["meeting_paused"] = True
+        if time_changed or location_changed or recruit.meeting_release != fields["meeting_release"]:
+            fields["meeting_published"] = False
+            fields["meeting_notification_sent"] = False
+        for name, value in fields.items():
+            setattr(recruit, name, value)
+        recruit.status = "full" if approved_count >= recruit.max_people else "open"
+        recruit.save(update_fields=[*fields, "status", "updated_at"])
+        save_recruit_conditions(recruit, request)
+        if time_changed:
+            recruit.participants.filter(attendance_confirmed=True).update(attendance_confirmed=False)
+        if was_full and recruit.status == "open":
+            notify_waitlist(recruit)
+        if not recruit.is_moderated and (time_changed or location_changed):
+            change = "開催日時と集合場所" if time_changed and location_changed else "開催日時" if time_changed else "集合場所"
+            notify_participants(recruit, f"参加予定の募集の{change}が変更されました。")
+        if not was_full and recruit.status == "full":
+            notify_users([recruit.user_id], "作成した募集が満員になりました。")
+    messages.success(request, "募集内容を更新しました。")
+    return redirect("recruit_detail", pk=pk)
 
 
 # =========================
@@ -654,13 +661,10 @@ def recruit_edit(request, pk):
 # =========================
 @login_required
 @require_POST
+@transaction.atomic
 def close_recruit(request, pk):
 
-    recruit = get_object_or_404(
-        Recruit,
-        pk=pk,
-        user=request.user,
-    )
+    recruit = lock_recruit(Recruit.objects.filter(user=request.user), pk=pk)
 
     # すでに終了
     if recruit.status == "closed":
@@ -694,6 +698,7 @@ def close_recruit(request, pk):
         ]
     )
 
+    signal_access_change(f"recruit_chat_{recruit.pk}")
     messages.success(
         request,
         "募集を終了しました。"
@@ -708,13 +713,10 @@ def close_recruit(request, pk):
 # =========================
 @login_required
 @require_POST
+@transaction.atomic
 def cancel_recruit(request, pk):
 
-    recruit = get_object_or_404(
-        Recruit,
-        pk=pk,
-        user=request.user,
-    )
+    recruit = lock_recruit(Recruit.objects.filter(user=request.user), pk=pk)
 
     if recruit.status in ["closed", "cancel"]:
 
@@ -731,11 +733,9 @@ def cancel_recruit(request, pk):
     # =========================
     # 応募者処理
     # =========================
-    participant_action = request.POST.get(
-        "participant_action",
-        "keep",
-    )
+    participant_action = request.POST.get("participant_action", "keep")
 
+    notify_participants(recruit, "応募または参加予定の募集が中止になりました。", ("approved", "pending"))
     if participant_action == "reset":
 
         # 応募者をキャンセル扱い
@@ -767,16 +767,23 @@ def cancel_recruit(request, pk):
     # =========================
     recruit.status = "cancel"
     recruit.is_active = False
+    recruit.meeting_paused = True
+    recruit.meeting_published = False
+    recruit.meeting_notification_sent = False
 
     recruit.save(
         update_fields=[
             "status",
             "is_active",
             "cancel_keep_participants",
+            "meeting_paused",
+            "meeting_published",
+            "meeting_notification_sent",
             "updated_at",
         ]
     )
 
+    signal_access_change(f"recruit_chat_{recruit.pk}")
     messages.success(
         request,
         message,
@@ -792,14 +799,13 @@ def cancel_recruit(request, pk):
 # =========================
 @login_required
 @require_POST
+@transaction.atomic
 def reopen_recruit(request, pk):
 
-    recruit = get_object_or_404(
-        Recruit,
-        pk=pk,
-        user=request.user,
-        status="cancel",
-    )
+    recruit = lock_recruit(Recruit.objects.filter(user=request.user), pk=pk)
+
+    if recruit.status != "cancel" or recruit.is_moderated or recruitment_restricted(request.user):
+        raise Http404
 
     # =========================
     # 応募者をリセットした中止だった場合
@@ -815,7 +821,7 @@ def reopen_recruit(request, pk):
     # =========================
     # 募集再開
     # =========================
-    recruit.status = "open"
+    recruit.status = "full" if recruit.approved_count >= recruit.max_people else "open"
     recruit.is_active = True
 
     recruit.save(
@@ -852,152 +858,159 @@ def reopen_recruit(request, pk):
 # =========================
 # 🤝 募集詳細
 # =========================
-@login_required
+@never_cache
 def recruit_detail(request, pk):
-
-    # まず募集そのものを取得
-    recruit = get_object_or_404(
-        Recruit,
-        pk=pk,
-    )
-
-    # ==================================================
-    # 🚻 募集対象性別チェック
-    # ==================================================
-
-    if recruit.target_gender == "male":
-
-        # 男性のみ
-        if request.user.gender != "M":
-
-            messages.error(
-                request,
-                "この募集は男性のみ参加できます。"
-            )
-
-            return redirect("feed")
-
-
-    elif recruit.target_gender == "female":
-
-        # 女性のみ
-        if request.user.gender != "F":
-
-            messages.error(
-                request,
-                "この募集は女性のみ参加できます。"
-            )
-
-            return redirect("feed")
-
-    # =========================
-    # 他ユーザーは非公開募集を見られない
-    # =========================
-    if recruit.user != request.user and not recruit.is_active:
+    user = request.user
+    queryset = Recruit.objects.defer("place", "latitude", "longitude")
+    recruit = get_object_or_404(queryset, pk=pk)
+    if recruit.user_id != user.pk and not visible_recruits(queryset, user).filter(pk=pk).exists():
+        raise Http404
+    is_owner = user.is_authenticated and recruit.user_id == user.pk
+    if not recruit.is_active and not is_owner:
         raise Http404
 
-    # =========================
-    # 自分の応募状況
-    # =========================
-    my_participation = RecruitParticipant.objects.filter(
-        recruit=recruit,
-        user=request.user
-    ).first()
+    participation = None
+    if user.is_authenticated and not is_owner:
+        participation = RecruitParticipant.objects.filter(recruit=recruit, user=user).first()
 
-    return render(
-        request,
-        "videos/recruit_detail.html",
-        {
-            "recruit": recruit,
-            "my_participation": my_participation,
-        },
+    share_available = recruit.is_active and not recruit.is_moderated and recruit.status in ("open", "full") and not recruit.deadline_passed(timezone.now())
+    response = render(request, "videos/recruit_detail.html", {
+        "recruit": recruit,
+        "my_participation": participation,
+        "share_available": share_available,
+        "is_waiting": user.is_authenticated and RecruitWaitlist.objects.filter(recruit=recruit, user=user).exists(),
+        "can_wait": (user.is_authenticated and not is_owner and recruit.lifecycle_display == "満員"
+                     and (not participation or participation.status == "cancelled")),
+        "can_confirm_attendance": bool(participation and participation.status == "approved"
+                                       and can_access_private(recruit, user, participation)),
+
+        "hide_external_ads": True,
+        "owner_participants": (
+            recruit.participants.exclude(user_id__in=blocked_ids(user.pk)).select_related("user", "user__profile")
+            if is_owner else RecruitParticipant.objects.none()
+        ),
+        "meeting_available": can_view_meeting(recruit, user, participation),
+        "meeting_override_allowed": is_owner and recruit.is_active and not recruit.is_moderated,
+        "meeting_sharing_enabled": settings.RECRUIT_SHARE_MEETING_DETAILS,
+        "meeting_window_ready": has_meeting_window(recruit, timezone.now()),
+        "can_apply": (
+            user.is_authenticated and not is_owner and accepting_applications(recruit)
+            and can_apply_with_profile(user, recruit)
+        ),
+        "report_reasons": RecruitReport.REASONS,
+        "required_jobs": recruit.required_jobs.all(),
+        "required_categories": recruit.required_job_categories.all(),
+        "required_tags": recruit.required_tags.all(),
+        "is_favorite": user.is_authenticated and RecruitFavorite.objects.filter(recruit=recruit, user=user).exists(),
+    })
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@never_cache
+@require_safe
+def share_recruit(request, pk):
+    queryset = visible_recruits(Recruit.objects.filter(is_active=True, status__in=("open", "full")), request.user)
+    recruit = queryset.filter(pk=pk).only("category", "prefecture", "municipality", "start_time", "end_time").first()
+    if not recruit or recruit.deadline_passed(timezone.now()):
+        return HttpResponseNotFound()
+    response = HttpResponse(render_to_string("videos/recruit_share.html", {"recruit": recruit}))
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@never_cache
+@require_safe
+def recruit_meeting(request, pk):
+    destination = request.headers.get("Sec-Fetch-Dest")
+    if destination is not None and destination != "document":
+        return HttpResponseNotFound()
+    user = request.user
+    try:
+        recruit = meeting_candidates(Recruit.objects.filter(pk=pk), user).first()
+    except DatabaseError:
+        return HttpResponse("現在、集合場所を確認できません。時間をおいて再読み込みしてください。", status=503)
+    if not recruit or (recruit.user_id != user.pk and not meeting_is_released(recruit, timezone.now())):
+        return HttpResponseNotFound()
+
+    location_query = recruit.place
+    if recruit.latitude is not None and recruit.longitude is not None:
+        location_query = f"{recruit.latitude},{recruit.longitude}"
+    meeting_url = ""
+    if location_query:
+        query = urlencode({"api": 1, "query": location_query})
+        meeting_url = f"https://www.google.com/maps/search/?{query}"
+    response = HttpResponse(render_to_string("videos/recruit_meeting.html", {
+        "place": recruit.place, "meeting_url": meeting_url, "recruit_id": recruit.pk,
+    }))
+    response["Referrer-Policy"] = "no-referrer"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    response["Cross-Origin-Resource-Policy"] = "same-origin"
+    response["Content-Security-Policy"] = (
+        "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'"
     )
+    return response
 
-# =========================
-# 🤝 募集応募
-# =========================
+
+@never_cache
 @login_required
 @require_POST
+@transaction.atomic
+def set_meeting_publication(request, pk):
+    recruit = lock_recruit(Recruit.objects.filter(user=request.user, is_active=True, is_moderated=False), pk=pk)
+    action = request.POST.get("action")
+    if action not in ("publish", "pause"):
+        return JsonResponse({"error": "公開操作を選択してください。"}, status=400)
+    if action == "publish" and not settings.RECRUIT_SHARE_MEETING_DETAILS:
+        return JsonResponse({"error": "参加者への集合場所公開は現在停止中です。"}, status=409)
+    was_released = meeting_is_released(recruit, timezone.now())
+    if action == "publish" and (recruit.meeting_release == "never" or not has_meeting_window(recruit, timezone.now())):
+        return JsonResponse({"error": "公開方法または開催日時を確認してください。"}, status=400)
+    recruit.meeting_paused = action == "pause"
+    recruit.meeting_published = action == "publish" and recruit.meeting_release == "manual"
+    recruit.save(update_fields=["meeting_paused", "meeting_published", "updated_at"])
+    if not was_released:
+        notify_meeting_released(recruit)
+    return redirect("recruit_detail", pk=pk)
+
+
+@login_required
+@require_POST
+@transaction.atomic
 def apply_recruit(request, pk):
-
-    recruit = get_object_or_404(
-        Recruit,
-        pk=pk,
-        is_active=True,
-        status="open",
+    if recruitment_restricted(request.user):
+        return JsonResponse({"error": "現在、新規応募はできません。"}, status=403)
+    if not within_limit("apply", request.user.pk, 25, 3600):
+        return JsonResponse({"error": "応募回数が上限に達しました。"}, status=429)
+    queryset = visible_recruits(Recruit.objects.filter(is_active=True), request.user)
+    recruit = lock_recruit(queryset, pk=pk)
+    detail = redirect("recruit_detail", pk=pk)
+    if recruit.user_id == request.user.pk or not accepting_applications(recruit) or recruit.remaining_count == 0:
+        messages.error(request, "現在、この募集には応募できません。")
+        return detail
+    if not can_apply_with_profile(request.user, recruit):
+        messages.error(request, "この募集の参加条件を満たしていません。")
+        return detail
+    if RecruitParticipant.objects.filter(recruit=recruit, user=request.user).exclude(status="cancelled").exists():
+        messages.warning(request, "この募集にはすでに応募しています。")
+        return detail
+    message = request.POST.get("message", "").strip()
+    if len(message) > 200:
+        messages.error(request, "応募メッセージは200文字以内で入力してください。")
+        return detail
+    RecruitParticipant.objects.update_or_create(
+        recruit=recruit, user=request.user, defaults={"status": "pending", "message": message, "attendance_confirmed": False},
     )
+    RecruitWaitlist.objects.filter(recruit=recruit, user=request.user).delete()
+    notify_users([recruit.user_id], "募集に新しい応募がありました。")
+    messages.success(request, "応募しました。")
+    return detail
 
-    # 自分の募集には応募できない
-    if recruit.user == request.user:
-        messages.error(
-            request,
-            "自分の募集には応募できません。"
-        )
-        return redirect("recruit_detail", pk=recruit.pk)
-    
-    # ==================================================
-    # 🚻 募集対象性別チェック
-    # ==================================================
-
-    if recruit.target_gender == "male":
-
-        # 男性のみ
-        if request.user.gender != "M":
-
-            messages.error(
-                request,
-                "この募集は男性のみ応募できます。"
-            )
-
-            return redirect(
-                "recruit_detail",
-                pk=recruit.pk
-            )
-
-
-    elif recruit.target_gender == "female":
-
-        # 女性のみ
-        if request.user.gender != "F":
-
-            messages.error(
-                            request,
-                            "この募集は女性のみ応募できます。"
-                        )
-
-            return redirect(
-                "recruit_detail",
-                pk=recruit.pk
-            )
-
-
-    # すでに応募済み
-    if RecruitParticipant.objects.filter(
-        recruit=recruit,
-        user=request.user
-    ).exists():
-        messages.warning(
-            request,
-            "すでに応募済みです。"
-        )
-        return redirect("recruit_detail", pk=recruit.pk)
-
-    RecruitParticipant.objects.create(
-        recruit=recruit,
-        user=request.user,
-        status="pending",
-    )
-
-    messages.success(
-        request,
-        "応募しました！"
-    )
-
-    return redirect("recruit_detail", pk=recruit.pk)
 
 # =========================
 # 👥 募集応募者一覧
 # =========================
+@never_cache
 @login_required
 def recruit_participants(request, pk):
 
@@ -1010,7 +1023,8 @@ def recruit_participants(request, pk):
     participants = (
         RecruitParticipant.objects
         .filter(recruit=recruit)
-        .select_related("user")
+        .annotate(viewer_blocked=Q(user_id__in=blocked_ids(request.user.pk)))
+        .select_related("user", "user__profile")
         .order_by("created_at")
     )
 
@@ -1020,6 +1034,8 @@ def recruit_participants(request, pk):
         {
             "recruit": recruit,
             "participants": participants,
+            "hide_external_ads": True,
+            "report_reasons": RecruitReport.REASONS,
         },
     )
 
@@ -1029,167 +1045,271 @@ def recruit_participants(request, pk):
 # =========================
 @login_required
 @require_POST
+@transaction.atomic
 def approve_recruit_participant(request, pk):
-
-    participant = get_object_or_404(
-        RecruitParticipant.objects.select_related(
-            "recruit",
-            "user",
-        ),
-        pk=pk,
-        recruit__user=request.user,
+    owner_recruits = Recruit.objects.filter(
+        user=request.user, pk__in=RecruitParticipant.objects.filter(pk=pk).values("recruit")
     )
+    recruit = lock_recruit(owner_recruits)
+    participant = get_object_or_404(RecruitParticipant.objects.select_related("user"), pk=pk, recruit=recruit)
+    if not participant.user.is_active or is_blocked(request.user.pk, participant.user_id):
+        raise Http404
+    if (
+        participant.status != "pending" or not accepting_applications(recruit)
+        or recruit.remaining_count == 0
+        or recruitment_restricted(participant.user)
+        or not can_apply_with_profile(participant.user, recruit)
+    ):
+        messages.error(request, "現在、この応募は承認できません。")
+    else:
+        participant.status = "approved"
+        participant.save(update_fields=["status", "updated_at"])
+        if recruit.remaining_count == 0:
+            recruit.status = "full"
+            recruit.save(update_fields=["status", "updated_at"])
+            notify_users([recruit.user_id], "作成した募集が満員になりました。")
+        notify_users([participant.user_id], "募集への参加が承認されました。")
+        messages.success(request, "参加を承認しました。")
+    return redirect("recruit_participants", pk=recruit.pk)
 
-    recruit = participant.recruit
 
-    # すでに承認済み
-    if participant.status == "approved":
-        messages.warning(
-            request,
-            "この応募者はすでに承認されています。"
-        )
-        return redirect(
-            "recruit_participants",
-            pk=recruit.pk,
-        )
-
-    # 募集が終了・中止の場合
-    if recruit.status != "open":
-        messages.error(
-            request,
-            "現在、この募集は承認できません。"
-        )
-        return redirect(
-            "recruit_participants",
-            pk=recruit.pk,
-        )
-
-    # 現在の承認人数
-    approved_count = RecruitParticipant.objects.filter(
-        recruit=recruit,
-        status="approved",
-    ).count()
-
-    # 最大人数チェック
-    if approved_count >= recruit.max_people:
-        recruit.status = "full"
-        recruit.save(update_fields=["status"])
-
-        messages.error(
-            request,
-            "募集人数がすでに満員です。"
-        )
-
-        return redirect(
-            "recruit_participants",
-            pk=recruit.pk,
-        )
-
-    # 承認
-    participant.status = "approved"
-    participant.save(update_fields=["status", "updated_at"])
-
-    # 承認後に満員になった場合
-    new_approved_count = approved_count + 1
-
-    if new_approved_count >= recruit.max_people:
-        recruit.status = "full"
-        recruit.save(update_fields=["status"])
-
-    messages.success(
-        request,
-        f"{participant.user.username} さんを承認しました！"
+def notify_waitlist(recruit):
+    if not accepting_applications(recruit):
+        return
+    candidates = RecruitWaitlist.objects.filter(
+        recruit=recruit, notified=False, user__is_active=True,
+    ).exclude(user_id__in=blocked_ids(recruit.user_id)).exclude(
+        user_id__in=RecruitPreference.objects.filter(restricted=True).values("user_id"),
     )
+    eligible = [entry.pk for entry in candidates.select_related("user", "user__profile", "user__profile__job")
+                if can_apply_with_profile(entry.user, recruit)]
+    recipients = list(candidates.filter(pk__in=eligible).values_list("user_id", flat=True))
+    notify_users(recipients, "キャンセル待ちの募集に空きが出ました。募集詳細から応募できます。")
+    candidates.filter(pk__in=eligible).update(notified=True)
 
-    return redirect(
-        "recruit_participants",
-        pk=recruit.pk,
-    )
 
-
-# =========================
-# ❌ 応募者拒否
-# =========================
+@never_cache
 @login_required
 @require_POST
+@transaction.atomic
+def change_waitlist(request, pk):
+    if not within_limit("waitlist", request.user.pk, 30, 3600):
+        return JsonResponse({"error": "操作回数が上限に達しました。"}, status=429)
+    if request.POST.get("action") == "leave":
+        RecruitWaitlist.objects.filter(recruit_id=pk, user=request.user).delete()
+        return redirect("recruit_detail", pk=pk)
+    recruit = lock_recruit(visible_recruits(Recruit.objects.filter(is_active=True), request.user), pk=pk)
+    now = timezone.now()
+    if (request.POST.get("action") != "join" or recruit.status != "full"
+        or recruit.user_id == request.user.pk or recruitment_restricted(request.user)
+        or recruit.deadline_passed(now) or (recruit.start_time and recruit.start_time <= now)
+        or (recruit.expires_at and recruit.expires_at <= now)
+        or recruit.participants.filter(user=request.user).exclude(status="cancelled").exists()
+        or not can_apply_with_profile(request.user, recruit)):
+        raise Http404
+    RecruitWaitlist.objects.get_or_create(recruit=recruit, user=request.user)
+    messages.success(request, "キャンセル待ちに登録しました。")
+    return redirect("recruit_detail", pk=pk)
+
+
+@never_cache
+@login_required
+@require_POST
+@transaction.atomic
+def confirm_attendance(request, pk):
+    recruit = lock_recruit(visible_recruits(Recruit.objects.filter(is_active=True), request.user), pk=pk)
+    participant = get_object_or_404(RecruitParticipant, recruit=recruit, user=request.user, status="approved")
+    if not can_access_private(recruit, request.user, participant):
+        raise Http404
+    action = request.POST.get("action")
+    if action == "attending":
+        if not participant.attendance_confirmed:
+            participant.attendance_confirmed = True
+            participant.save(update_fields=["attendance_confirmed", "updated_at"])
+        return redirect("recruit_detail", pk=pk)
+    if action == "withdraw":
+        end_participation(recruit, participant, "cancelled")
+        notify_users([recruit.user_id], "参加予定者が参加を取り消しました。")
+        return redirect("recruit_management")
+    return JsonResponse({"error": "参加意思を選択してください。"}, status=400)
+
+
+def end_participation(recruit, participant, status):
+    was_approved = participant.status == "approved"
+    participant.status = status
+    participant.attendance_confirmed = False
+    participant.save(update_fields=["status", "attendance_confirmed", "updated_at"])
+    if was_approved:
+        signal_access_change(f"recruit_access_{participant.user_id}")
+    if was_approved and recruit.status == "full" and recruit.remaining_count > 0:
+        recruit.status = "open"
+        recruit.save(update_fields=["status", "updated_at"])
+        notify_waitlist(recruit)
+
+
+@login_required
+@require_POST
+@transaction.atomic
 def reject_recruit_participant(request, pk):
+    owner_recruits = Recruit.objects.filter(
+        user=request.user, pk__in=RecruitParticipant.objects.filter(pk=pk).values("recruit")
+    )
+    recruit = lock_recruit(owner_recruits)
+    participant = get_object_or_404(RecruitParticipant, pk=pk, recruit=recruit)
+    if participant.status in ("pending", "approved"):
+        was_approved = participant.status == "approved"
+        end_participation(recruit, participant, "rejected")
+        if not is_blocked(request.user.pk, participant.user_id):
+            notify_users([participant.user_id], (
+                "募集への参加承認が取り消されました。" if was_approved else "募集への応募が見送られました。"
+            ))
+        messages.success(request, "応募の拒否または参加承認の取り消しが完了しました。")
+    return redirect("recruit_participants", pk=recruit.pk)
 
-    participant = get_object_or_404(
-        RecruitParticipant.objects.select_related(
-            "recruit",
-            "user",
-        ),
+
+@login_required
+@require_POST
+@transaction.atomic
+def withdraw_recruit(request, pk):
+    recruit = lock_recruit(
+        Recruit.objects.filter(pk__in=RecruitParticipant.objects.filter(user=request.user).values("recruit")),
         pk=pk,
-        recruit__user=request.user,
     )
+    participant = get_object_or_404(RecruitParticipant, recruit=recruit, user=request.user)
+    if participant.status in ("pending", "approved"):
+        end_participation(recruit, participant, "cancelled")
+        if not is_blocked(request.user.pk, recruit.user_id):
+            notify_users([recruit.user_id], "募集への応募または参加が取り消されました。")
+        messages.success(request, "応募または参加を取り消しました。")
+    return redirect("recruit_management")
 
-    recruit = participant.recruit
 
-    # すでに拒否済み
-    if participant.status == "rejected":
-        messages.warning(
-            request,
-            "この応募者はすでに拒否されています。"
+@login_required
+@require_POST
+def block_recruit_user(request, pk):
+    recruit = get_object_or_404(Recruit, pk=pk)
+    if recruit.user_id == request.user.pk:
+        participant_id = request.POST.get("participant", "")
+        if not participant_id.isascii() or not participant_id.isdecimal() or len(participant_id) > 18:
+            raise Http404
+        target = get_object_or_404(RecruitParticipant, recruit=recruit, pk=participant_id).user
+    else:
+        if not recruit.is_active:
+            raise Http404
+        target = recruit.user
+    if target.pk == request.user.pk:
+        raise Http404
+    _, created = RecruitBlock.objects.get_or_create(blocker=request.user, blocked=target)
+    if created:
+        signal_access_change(f"recruit_access_{request.user.pk}", f"recruit_access_{target.pk}")
+    messages.success(request, "募集でこのユーザーをブロックしました。")
+    return redirect("recruit_management")
+
+
+@login_required
+@require_POST
+def report_recruit(request, pk, message_id=None, participant_id=None):
+    if not within_limit("report", request.user.pk, 10, 3600):
+        return JsonResponse({"error": "通報回数が上限に達しました。"}, status=429)
+    recruit = get_object_or_404(Recruit, pk=pk)
+    chat_message = applicant = None
+    if message_id is not None:
+        if not recruit.is_active or not can_access_private(recruit, request.user):
+            raise Http404
+        chat_message = get_object_or_404(
+            RecruitChatMessage.objects.exclude(user=request.user).exclude(user_id__in=blocked_ids(request.user.pk)),
+            pk=message_id, room__recruit=recruit,
         )
-        return redirect(
-            "recruit_participants",
-            pk=recruit.pk,
-        )
+    elif participant_id is not None:
+        if recruit.user_id != request.user.pk:
+            raise Http404
+        applicant = get_object_or_404(RecruitParticipant, pk=participant_id, recruit=recruit)
+    elif not recruit.is_active or recruit.user_id == request.user.pk:
+        raise Http404
 
-    participant.status = "rejected"
-    participant.save(update_fields=["status", "updated_at"])
-
-    messages.success(
-        request,
-        f"{participant.user.username} さんの応募を拒否しました。"
+    reason = request.POST.get("reason")
+    if reason not in dict(RecruitReport.REASONS):
+        return JsonResponse({"error": "通報理由を選択してください。"}, status=400)
+    RecruitReport.objects.get_or_create(
+        recruit=recruit, reporter=request.user, chat_message=chat_message, applicant=applicant,
+        defaults={"reason": reason, "detail": request.POST.get("detail", "").strip()[:500]},
     )
+    messages.success(request, "通報を受け付けました。")
+    if chat_message:
+        return redirect("recruit_chat", pk=pk)
+    if applicant:
+        return redirect("recruit_participants", pk=pk)
+    return redirect("feed")
 
-    return redirect(
-        "recruit_participants",
-        pk=recruit.pk,
+
+@login_required
+@require_POST
+def set_recruit_favorite(request, pk):
+    recruit = get_object_or_404(visible_recruits(Recruit.objects.filter(is_active=True), request.user), pk=pk)
+    if request.POST.get("save") == "1":
+        RecruitFavorite.objects.get_or_create(user=request.user, recruit=recruit)
+    else:
+        RecruitFavorite.objects.filter(user=request.user, recruit=recruit).delete()
+    return_to = request.POST.get("return_to", "")
+    try:
+        url = urlsplit(return_to)
+        if not (url.scheme or url.netloc) and resolve(url.path).func is feed:
+            query = f"?{url.query}" if url.query else ""
+            return redirect(f"{url.path}{query}#recruit-{pk}")
+    except (Resolver404, ValueError):
+        pass
+    return redirect("recruit_detail", pk=pk)
+
+
+@login_required
+@require_POST
+def recruit_notification_preference(request):
+    RecruitPreference.objects.update_or_create(
+        user=request.user, defaults={"mute_notifications": request.POST.get("mute") == "1"},
     )
+    return redirect("recruit_management")
+
+
+@login_required
+@require_POST
+def recruit_residence(request):
+    prefecture = request.POST.get("residence_prefecture", "")
+    try:
+        if prefecture and prefecture not in PREFECTURES:
+            raise ValidationError("都道府県を選択してください。")
+        municipality = checked_municipality(request.POST.get("residence_municipality", ""), prefecture)
+    except ValidationError as error:
+        messages.error(request, error.message)
+        return redirect("recruit_management")
+    RecruitPreference.objects.update_or_create(user=request.user, defaults={
+        "residence_prefecture": prefecture, "residence_municipality": municipality,
+    })
+    messages.success(request, "募集用の居住エリアを保存しました。")
+    return redirect("recruit_management")
+
+
+@login_required
+@require_POST
+def unblock_recruit_user(request, user_id):
+    RecruitBlock.objects.filter(blocker=request.user, blocked_id=user_id).delete()
+    return redirect("recruit_management")
+
 
 # =========================
 # 💬 募集チャット
 # =========================
 
+@never_cache
 @login_required
+@transaction.atomic
 def recruit_chat(request, pk):
-
-    recruit = get_object_or_404(
-        Recruit,
-        pk=pk,
-        is_active=True,
+    queryset = Recruit.objects.filter(is_active=True, is_moderated=False, status__in=("open", "full"))
+    recruit = (
+        lock_recruit(queryset, pk=pk) if request.method == "POST"
+        else get_object_or_404(queryset, pk=pk)
     )
-
-    # =========================
-    # 募集主
-    # =========================
-    is_owner = recruit.user == request.user
-
-    # =========================
-    # 承認済み参加者
-    # =========================
-    is_participant = RecruitParticipant.objects.filter(
-        recruit=recruit,
-        user=request.user,
-        status="approved",
-    ).exists()
-
-    # =========================
-    # 🔐 権限チェック
-    # =========================
-    if not is_owner and not is_participant:
-
-        messages.error(
-            request,
-            "この募集チャットに参加する権限がありません。"
-        )
-
-        return redirect(
-            "recruit_detail",
-            pk=recruit.pk
-        )
+    if not can_access_chat(recruit, request.user):
+        raise Http404
 
     # =========================
     # 💬 チャットルーム取得・作成
@@ -1208,12 +1328,11 @@ def recruit_chat(request, pk):
             ""
         ).strip()
 
-        if text:
-
+        if text and within_limit("chat", request.user.pk, 20, 60):
             RecruitChatMessage.objects.create(
                 room=room,
                 user=request.user,
-                text=text,
+                text=text[:2000],
             )
 
         return redirect(
@@ -1224,18 +1343,14 @@ def recruit_chat(request, pk):
     # =========================
     # 💬 メッセージ取得
     # =========================
-    chat_messages = room.messages.select_related(
-        "user"
-    ).all()
+    chat_messages = list(room.messages.exclude(user_id__in=blocked_ids(request.user.pk))
+                         .select_related("user", "user__profile").order_by("-created_at", "-pk")[:100])
+    chat_messages.reverse()
 
     # =========================
     # 🔔 最後のメッセージを取得
     # =========================
-    last_message = (
-        room.messages
-        .order_by("-created_at")
-        .first()
-    )
+    last_message = chat_messages[-1] if chat_messages else None
 
     # =========================
     # 🔥 このユーザーの既読位置を更新
@@ -1257,42 +1372,39 @@ def recruit_chat(request, pk):
             "recruit": recruit,
             "room": room,
             "chat_messages": chat_messages,
+            "hide_external_ads": True,
+            "report_reasons": RecruitReport.REASONS,
         }
     )
 
 
+@never_cache
 @login_required
 def recruit_management(request):
 
-    # =========================
-    # 自分が作成した募集
-    # =========================
+    def unread_counts(recruit_field):
+        return Coalesce(Subquery(
+            unread_recruit_messages(request.user).filter(room__recruit_id=OuterRef(recruit_field))
+            .values("room__recruit_id").annotate(total=Count("pk", distinct=True)).values("total")
+        ), Value(0))
     my_recruits = (
         Recruit.objects
         .filter(
             user=request.user,
         )
+        .annotate(unread_count=unread_counts("pk"))
         .order_by("-created_at")
     )
-
-    # =========================
-    # 🔔 募集チャット未読数を付与
-    # =========================
-    for recruit in my_recruits:
-
-        recruit.unread_count = get_recruit_unread_count(
-            recruit,
-            request.user
-        )
 
     # =========================
     # 自分が応募した募集
     # =========================
     my_applications = (
         RecruitParticipant.objects
-        .filter(
-            user=request.user,
-        )
+        .filter(user=request.user)
+        .filter(recruit__is_moderated=False)
+        .exclude(recruit__user_id__in=blocked_ids(request.user.pk))
+        .annotate(unread_count=unread_counts("recruit_id"))
         .select_related(
             "recruit",
             "recruit__user",
@@ -1306,37 +1418,13 @@ def recruit_management(request):
         {
             "my_recruits": my_recruits,
             "my_applications": my_applications,
+            "has_recruit_draft": bool(request.session.get(f"recruit-draft:{request.user.pk}")),
+            "residence": RecruitPreference.objects.filter(user=request.user).first(),
+            "prefectures": PREFECTURES,
+            "hide_external_ads": True,
+            "mute_notifications": RecruitPreference.objects.filter(
+                user=request.user, mute_notifications=True
+            ).exists(),
+            "recruit_blocks": RecruitBlock.objects.filter(blocker=request.user).select_related("blocked"),
         },
     )
-
-def get_recruit_unread_count(recruit, user):
-
-    if not user.is_authenticated:
-        return 0
-
-    try:
-        room = RecruitChatRoom.objects.get(
-            recruit=recruit
-        )
-    except RecruitChatRoom.DoesNotExist:
-        return 0
-
-    read_state = RecruitChatRead.objects.filter(
-        room=room,
-        user=user,
-    ).first()
-
-    queryset = RecruitChatMessage.objects.filter(
-        room=room,
-    ).exclude(
-        user=user,
-    )
-
-    if read_state and read_state.last_read_message_id:
-
-        queryset = queryset.filter(
-            created_at__gt=
-            read_state.last_read_message.created_at
-        )
-
-    return queryset.count()

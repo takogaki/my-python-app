@@ -37,6 +37,22 @@ urlpatterns = [
     # 🤝 募集応募
     path("recruit/<int:pk>/apply/", views.apply_recruit, name="apply_recruit"),
 
+    path("recruit/<int:pk>/share/", views.share_recruit, name="share_recruit"),
+    path("recruit/<int:pk>/waitlist/", views.change_waitlist, name="change_waitlist"),
+    path("recruit/<int:pk>/attendance/", views.confirm_attendance, name="confirm_attendance"),
+    path("recruit/<int:pk>/meeting/publication/", views.set_meeting_publication, name="set_meeting_publication"),
+    path("recruit/<int:pk>/meeting/", views.recruit_meeting, name="recruit_meeting"),
+    path("recruit/<int:pk>/withdraw/", views.withdraw_recruit, name="withdraw_recruit"),
+    path("recruit/<int:pk>/block/", views.block_recruit_user, name="block_recruit_user"),
+    path("recruit/<int:pk>/report/", views.report_recruit, name="report_recruit"),
+
+    path("recruit/<int:pk>/favorite/", views.set_recruit_favorite, name="set_recruit_favorite"),
+    path("recruit/<int:pk>/chat/<int:message_id>/report/", views.report_recruit, name="report_recruit_message"),
+    path("recruit/<int:pk>/participants/<int:participant_id>/report/", views.report_recruit, name="report_recruit_applicant"),
+    path("recruit-management/residence/", views.recruit_residence, name="recruit_residence"),
+    path("recruit-management/notifications/", views.recruit_notification_preference, name="recruit_notification_preference"),
+    path("recruit-management/unblock/<int:user_id>/", views.unblock_recruit_user, name="unblock_recruit_user"),
+
     # =========================
     # 🤝 募集応募者管理
     # =========================

@@ -1,5 +1,9 @@
 from django.contrib import admin
-from .models import PostVideo, PostVideoLike, PostVideoComment, PostVideoSave, Recruit, RecruitParticipant
+from django.db import transaction
+from django.db.models import Q
+
+from .recruit_access import PREFECTURES, signal_access_change
+from .models import PostVideo, PostVideoLike, PostVideoComment, PostVideoSave, Recruit, RecruitParticipant, RecruitPreference, RecruitReport
 
 
 # =========================
@@ -52,26 +56,79 @@ class PostVideoSaveAdmin(admin.ModelAdmin):
 # =========================
 # 🤝 募集
 # =========================
+class RecruitPublicReviewFilter(admin.SimpleListFilter):
+    title = "公開内容の確認"
+    parameter_name = "public_review"
+
+    def lookups(self, request, model_admin):
+        return (("image", "公開写真あり"), ("area", "公開都道府県の再設定候補"))
+
+    def queryset(self, request, queryset):
+        if self.value() == "image":
+            return queryset.exclude(Q(image="") | Q(image__isnull=True))
+        if self.value() == "area":
+            return queryset.exclude(prefecture__in=("", *PREFECTURES))
+        return queryset
+
+
 @admin.register(Recruit)
 class RecruitAdmin(admin.ModelAdmin):
+
+    actions = ("hide_recruits", "restore_recruits")
+    readonly_fields = ("max_people", "status", "is_active", "is_moderated", "place", "latitude", "longitude")
+
+    def has_add_permission(self, request):
+        return False
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        private = self.get_exclude(request, obj)
+        return tuple(field for field in fields if field not in private)
+
+    def get_exclude(self, request, obj=None):
+        private = ("place", "latitude", "longitude")
+        return private if not request.user.is_superuser else ()
+
+    @admin.action(description="選択した募集をモデレーションで非公開にする")
+    def hide_recruits(self, request, queryset):
+        with transaction.atomic():
+            targets = list(queryset.exclude(is_moderated=True).select_for_update())
+            if targets:
+                queryset.filter(pk__in=[recruit.pk for recruit in targets]).update(
+                    is_moderated=True, meeting_paused=True, meeting_published=False,
+                )
+                for recruit in targets:
+                    self.log_change(request, recruit, "募集を非公開にし、集合場所の公開を停止")
+                signal_access_change(*(f"recruit_chat_{recruit.pk}" for recruit in targets))
+
+    @admin.action(description="選択した募集のモデレーション非公開を解除する")
+    def restore_recruits(self, request, queryset):
+        with transaction.atomic():
+            targets = list(queryset.filter(is_moderated=True).select_for_update())
+            if targets:
+                queryset.filter(pk__in=[recruit.pk for recruit in targets]).update(is_moderated=False)
+                for recruit in targets:
+                    self.log_change(request, recruit, "募集のモデレーション非公開を解除")
 
     list_display = (
         "id",
         "user",
         "title",
         "category",
-        "place",
         "start_time",
         "max_people",
         "status",
         "is_active",
+        "is_moderated",
         "created_at",
     )
 
     list_filter = (
+        RecruitPublicReviewFilter,
         "category",
         "status",
         "is_active",
+        "is_moderated",
         "created_at",
     )
 
@@ -79,7 +136,6 @@ class RecruitAdmin(admin.ModelAdmin):
         "title",
         "description",
         "user__username",
-        "place",
     )
 
     ordering = (
@@ -92,6 +148,14 @@ class RecruitAdmin(admin.ModelAdmin):
 # =========================
 @admin.register(RecruitParticipant)
 class RecruitParticipantAdmin(admin.ModelAdmin):
+
+    readonly_fields = ("recruit", "user", "status", "message", "reminder_sent_for")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     list_display = (
         "id",
@@ -114,3 +178,21 @@ class RecruitParticipantAdmin(admin.ModelAdmin):
     ordering = (
         "-created_at",
     )
+
+@admin.register(RecruitReport)
+class RecruitReportAdmin(admin.ModelAdmin):
+    list_display = ("id", "recruit_id", "reason", "created_at")
+    list_filter = ("reason", "created_at")
+    readonly_fields = ("recruit", "reporter", "chat_message", "applicant", "reason", "detail", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(RecruitPreference)
+class RecruitPreferenceAdmin(admin.ModelAdmin):
+    search_fields = ("user__username",)
+    list_display = ("user", "restricted")
+    list_filter = ("restricted",)
+    raw_id_fields = ("user",)
+    readonly_fields = ("mute_notifications",)

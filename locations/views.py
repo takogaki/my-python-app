@@ -2,14 +2,13 @@ import json
 
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
-from django.views.decorators.http import require_POST
-from django.db.models import Q
-from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
 
 from .models import UserLocation
-from .utils import calculate_distance_km
-
-from videos.models import Recruit
+from videos.recruit_areas import municipality_label
+from videos.recruit_access import PREFECTURES
+from videos.recruit_discovery import discover_recruits
 
 
 # ==================================================
@@ -95,124 +94,27 @@ def update_location(request):
 # 📍 近くの募集
 # ==================================================
 
-@login_required
+@never_cache
+@require_GET
 def nearby_recruits(request):
+    prefecture = request.GET.get("prefecture")
+    if prefecture not in PREFECTURES:
+        return JsonResponse({"success": False, "message": "都道府県を選択してください。"}, status=400)
 
-    try:
-
-        user_location = UserLocation.objects.get(
-            user=request.user,
-            is_active=True,
-        )
-
-    except UserLocation.DoesNotExist:
-
-        return JsonResponse(
-            {
-                "success": False,
-                "message": "現在地が登録されていません。",
-            },
-            status=400,
-        )
-
-
-    # ==================================================
-    # 🤝 募集中の募集を取得
-    # ==================================================
-
+    municipality = request.GET.get("municipality", "")
+    if municipality and not municipality_label(municipality, prefecture):
+        return JsonResponse({"success": False, "message": "市区町村を確認してください。"}, status=400)
+    queryset = discover_recruits(request.user)
+    if municipality:
+        queryset = queryset.filter(municipality=municipality)
     recruits = (
-        Recruit.objects
-        .filter(
-            is_active=True,
-            status="open",
-            latitude__isnull=False,
-            longitude__isnull=False,
-        )
-        .filter(
-            Q(expires_at__isnull=True) |
-            Q(expires_at__gt=timezone.now())
-        )
-        .select_related("user")
+        queryset
+        .filter(prefecture=prefecture, status="open")
+        .order_by("-created_at", "-pk")
+        .values("id", "title", "prefecture")[:30]
     )
-
-
-    nearby = []
-
-
-    # ==================================================
-    # 📏 距離計算
-    # ==================================================
-
-    for recruit in recruits:
-
-        # ==================================================
-        # 🚻 募集対象性別チェック
-        # ==================================================
-
-        if recruit.target_gender == "male":
-
-            # 男性のみ → M のユーザーだけ
-            if request.user.gender != "M":
-                continue
-
-
-        elif recruit.target_gender == "female":
-
-            # 女性のみ → F のユーザーだけ
-            if request.user.gender != "F":
-                continue
-
-        # ==================================================
-        # 📏 距離計算
-        # ==================================================
-        distance = calculate_distance_km(
-
-            user_location.latitude,
-            user_location.longitude,
-
-            recruit.latitude,
-            recruit.longitude,
-
-        )
-
-        # 50kmを超える募集は表示しない
-        if distance > 30:
-            continue
-
-
-        nearby.append(
-        {
-            "id": recruit.id,
-            "title": recruit.title,
-            "place": recruit.place,
-            "distance": round(distance, 1),
-
-            # 👤 ユーザー情報
-            "username": recruit.user.username,
-            "profile_image": recruit.user.get_profile_image(),
-
-            # 🚻 性別
-            "gender": recruit.user.gender,
-            
-            # 画像
-            "image": recruit.image.url if recruit.image else None,
-        }
-    )
-
-
-    # ==================================================
-    # 📍 近い順
-    # ==================================================
-
-    nearby.sort(
-        key=lambda item: item["distance"]
-    )
-
-
-    return JsonResponse(
-        {
-            "success": True,
-            "results": nearby,
-        }
-    )
-
+    results = list(recruits)
+    if municipality:
+        for result in results:
+            result["municipality"] = municipality
+    return JsonResponse({"success": True, "results": results})

@@ -11,7 +11,7 @@ recruit-detail-body
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'videos/css/recruit_detail.css' %}">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
 {% endblock %}
 
 
@@ -61,18 +61,82 @@ recruit-detail-body
 
         <h3>📋 募集情報</h3>
 
-        {% if recruit.place %}
+        {% if recruit.public_area %}
         <div class="recruit-info-row">
-            <span>📍 場所</span>
-            <strong>{{ recruit.place }}</strong>
+            <span>開催エリア</span>
+            <strong>{{ recruit.public_area }} {{ recruit.public_municipality }}</strong>
         </div>
         {% endif %}
 
-        {% if recruit.prefecture %}
-        <div class="recruit-info-row">
-            <span>🗾 都道府県</span>
-            <strong>{{ recruit.prefecture }}</strong>
-        </div>
+        <p>{{ recruit.lifecycle_display }}</p>
+        {% if share_available %}
+        <a href="{% url 'share_recruit' recruit.pk %}">共有用ページを開く</a>
+        {% endif %}
+        {% if is_waiting or can_wait %}
+        <form method="post" action="{% url 'change_waitlist' recruit.pk %}">
+            {% csrf_token %}
+            {% if is_waiting %}<button name="action" value="leave">キャンセル待ちを解除する</button>
+            {% else %}<button name="action" value="join">キャンセル待ちに登録する</button>{% endif %}
+        </form>
+        {% endif %}
+        {% if can_confirm_attendance %}
+        <form method="post" action="{% url 'confirm_attendance' recruit.pk %}">
+            {% csrf_token %}
+            <button name="action" value="attending">{% if my_participation.attendance_confirmed %}参加予定・回答済み{% else %}参加予定と回答する{% endif %}</button>
+        </form>
+        {% endif %}
+
+        {% if not meeting_sharing_enabled and meeting_override_allowed %}
+        <p role="status">参加者への集合場所公開は現在停止中です。詳細は募集者本人だけが確認できます。</p>
+        {% elif not meeting_sharing_enabled and my_participation.status == "approved" %}
+        <p role="status">参加者への集合場所公開は現在停止中です。</p>
+        {% endif %}
+
+        {% if meeting_override_allowed %}
+        <form method="post" action="{% url 'set_meeting_publication' recruit.pk %}">
+            {% csrf_token %}
+            <p>参加者への公開方法 {{ recruit.get_meeting_release_display }}</p>
+            <button name="action" value="pause">公開を停止する</button>
+            {% if meeting_sharing_enabled and recruit.meeting_release != "never" %}
+                {% if meeting_window_ready %}
+                <button name="action" value="publish">{% if recruit.meeting_release == "manual" %}公開する{% else %}設定に従って再開する{% endif %}</button>
+                {% else %}
+                <p>公開するには、開始日時と終了日時を設定してください。</p>
+                {% endif %}
+            {% endif %}
+        </form>
+        {% endif %}
+
+        {% if meeting_available %}
+        <p><a href="{% url 'recruit_meeting' recruit.id %}">集合場所を確認する</a></p>
+        {% endif %}
+
+        {% if request.user.is_authenticated and recruit.is_active and not recruit.is_moderated %}
+        <form method="post" action="{% url 'set_recruit_favorite' recruit.id %}">
+            {% csrf_token %}
+            <button type="submit" name="save" value="{% if is_favorite %}0{% else %}1{% endif %}">
+                {% if is_favorite %}お気に入りから外す{% else %}お気に入りに追加{% endif %}
+            </button>
+        </form>
+        {% endif %}
+        {% if required_categories or required_jobs or required_tags %}
+        <details>
+            <summary>職業・趣味の必須条件</summary>
+            {% if required_categories or required_jobs %}
+            <p>職業・業種
+                {% for category in required_categories %}<span>{{ category.name }}</span>{% endfor %}
+                {% for job in required_jobs %}<span>{{ job.name }}</span>{% endfor %}
+            </p>
+            {% endif %}
+            {% if required_tags %}
+            <p>趣味・興味
+                {% for tag in required_tags %}<span>{{ tag.name }}</span>{% endfor %}
+            </p>
+            {% endif %}
+        </details>
+        {% endif %}
+        {% if recruit.requires_verification %}
+        <p>応募にはアカウントの本人確認が必要です。</p>
         {% endif %}
 
         {% if recruit.start_time %}
@@ -125,17 +189,7 @@ recruit-detail-body
                  🗺️ 募集地点
             ================================================== -->
         
-        {% if recruit.latitude and recruit.longitude %}
-        
-        <div class="recruit-map-section">
-        
-            <h3>🗺️ 募集地点</h3>
-        
-            <div id="recruitDetailMap"></div>
-        
-        </div>
-        
-        {% endif %}
+
 
     <!-- ==================================================
          募集状況
@@ -294,7 +348,7 @@ recruit-detail-body
 
                     <label class="cancel-option">
 
-                        <input type="radio" name="reset_participants" value="0" checked>
+                        <input type="radio" name="participant_action" value="keep" checked>
 
                         <div>
 
@@ -314,7 +368,7 @@ recruit-detail-body
 
                     <label class="cancel-option">
 
-                        <input type="radio" name="reset_participants" value="1">
+                        <input type="radio" name="participant_action" value="reset">
 
                         <div>
 
@@ -387,7 +441,7 @@ recruit-detail-body
 
                     <label class="cancel-option">
 
-                        <input type="radio" name="reset_participants" value="0" checked>
+                        <input type="radio" name="participant_action" value="keep" checked>
 
                         <div>
                             <strong>
@@ -404,7 +458,7 @@ recruit-detail-body
 
                     <label class="cancel-option">
 
-                        <input type="radio" name="reset_participants" value="1">
+                        <input type="radio" name="participant_action" value="reset">
 
                         <div>
                             <strong>
@@ -565,11 +619,20 @@ recruit-detail-body
         </div>
 
         {% endif %}
+        {% if my_participation.status == "pending" or my_participation.status == "approved" %}
+        <form method="post" action="{% url 'withdraw_recruit' recruit.id %}">
+            {% csrf_token %}
+            <button type="submit">応募・参加を取り消す</button>
+        </form>
+        {% endif %}
 
 
-        {% else %}
 
-        {% if recruit.status == "open" and recruit.remaining_count > 0 %}
+        {% endif %}
+
+        {% if not my_participation or my_participation.status == "cancelled" %}
+
+        {% if can_apply and recruit.remaining_count > 0 %}
 
         <div class="apply-area">
 
@@ -581,6 +644,8 @@ recruit-detail-body
 
                 {% csrf_token %}
 
+                <label for="application-message">応募メッセージ（任意）</label>
+                <textarea id="application-message" name="message" maxlength="200"></textarea>
                 <button type="submit" class="apply-button">
                     🙋 応募する
                 </button>
@@ -589,6 +654,10 @@ recruit-detail-body
 
         </div>
 
+        {% elif not request.user.is_authenticated %}
+        <p>応募するにはログインしてください。</p>
+        {% elif recruit.status == "open" %}
+        <p>応募条件または応募期限をご確認ください。</p>
         {% elif recruit.status == "full" %}
 
         <div class="closed-message">
@@ -630,6 +699,26 @@ recruit-detail-body
          募集主のみ
     ================================================== -->
 
+    {% if request.user.is_authenticated and request.user != recruit.user %}
+    <details class="recruit-info-card">
+        <summary>通報・ブロック</summary>
+        <form method="post" action="{% url 'report_recruit' recruit.id %}">
+            {% csrf_token %}
+            <label for="report-reason">通報理由</label>
+            <select name="reason" id="report-reason" required>
+                {% for value, label in report_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <label for="report-detail">補足（任意）</label>
+            <textarea name="detail" id="report-detail" maxlength="500"></textarea>
+            <button type="submit">通報する</button>
+        </form>
+        <form method="post" action="{% url 'block_recruit_user' recruit.id %}">
+            {% csrf_token %}
+            <button type="submit">募集主を募集機能でブロックする</button>
+        </form>
+    </details>
+    {% endif %}
+
     {% if request.user == recruit.user %}
 
     <div class="applicant-card">
@@ -647,7 +736,7 @@ recruit-detail-body
         </h3>
 
 
-        {% for participant in recruit.participants.all %}
+        {% for participant in owner_participants %}
 
         <div class="applicant-row">
 
@@ -744,50 +833,11 @@ recruit-detail-body
 
 {% block extra_js %}
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-{% if recruit.latitude and recruit.longitude %}
-
-<script>
-    document.addEventListener("DOMContentLoaded", function () {
-
-        const latitude = Number("{{ recruit.latitude }}");
-        const longitude = Number("{{ recruit.longitude }}");
-
-        const mapElement = document.getElementById("recruitDetailMap");
-
-        if (!mapElement) {
-            console.error("募集地点マップの要素が見つかりません。");
-            return;
-        }
-
-        const map = L.map("recruitDetailMap").setView(
-            [latitude, longitude],
-            15
-        );
-
-        L.tileLayer(
-            "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-            {
-                maxZoom: 19,
-                attribution: "&copy; OpenStreetMap contributors"
-            }
-        ).addTo(map);
-
-        L.marker([latitude, longitude])
-            .addTo(map);
-
-    });
-</script>
-
-{% endif %}
-
-
 <script>
     function confirmCancelRecruit() {
 
         const selected = document.querySelector(
-            'input[name="reset_participants"]:checked'
+            'input[name="participant_action"]:checked'
         );
 
         if (!selected) {
@@ -799,7 +849,7 @@ recruit-detail-body
             return false;
         }
 
-        if (selected.value === "1") {
+        if (selected.value === "reset") {
 
             return confirm(
                 "応募者をすべてリセットして募集を中止します。\n\n" +

@@ -32,6 +32,13 @@
 
     </div>
 
+    {% if has_recruit_draft %}
+    <p><a href="{% url 'recruit_create' %}">下書きから再開する</a></p>
+    <form method="post" action="{% url 'recruit_create' %}">
+        {% csrf_token %}
+        <button name="action" value="discard_draft">下書きを削除する</button>
+    </form>
+    {% endif %}
     <div class="recruit-management-header">
 
         <h2>
@@ -45,6 +52,38 @@
     </div>
 
 
+    <details class="recruit-management-header" id="recruit-residence">
+        <summary>募集用の居住エリア（非公開）</summary>
+        <form method="post" action="{% url 'recruit_residence' %}">
+            {% csrf_token %}
+            <label>都道府県 <select name="residence_prefecture">
+                <option value="">指定なし</option>
+                {% for area in prefectures %}<option {% if area == residence.residence_prefecture %}selected{% endif %}>{{ area }}</option>{% endfor %}
+            </select></label>
+            <label>市区町村 <select name="residence_municipality" data-prefecture="residence_prefecture"
+                data-municipalities="{% static 'videos/data/municipalities.json' %}" data-selected="{{ residence.residence_municipality }}">
+                <option value="{{ residence.residence_municipality }}">指定なし／読み込み中</option>
+            </select></label>
+            <button type="submit">居住エリアを保存</button>
+        </form>
+    </details>
+    <details class="recruit-management-header">
+        <summary>募集通知とブロック設定</summary>
+        <form method="post" action="{% url 'recruit_notification_preference' %}">
+            {% csrf_token %}
+            <label><input type="checkbox" name="mute" value="1" {% if mute_notifications %}checked{% endif %}>募集のお知らせとチャットのメール通知を停止</label>
+            <button type="submit">通知設定を保存</button>
+        </form>
+        {% for block in recruit_blocks %}
+        <form method="post" action="{% url 'unblock_recruit_user' block.blocked_id %}">
+            {% csrf_token %}
+            <span>{{ block.blocked.username }}</span>
+            <button type="submit">ブロックを解除</button>
+        </form>
+        {% endfor %}
+    </details>
+    <p><a href="{% url 'feed' %}?mode=recruits&amp;favorites=1">お気に入りの募集を見る</a></p>
+
     <!-- ==================================================
      自分が作成した募集
 ================================================== -->
@@ -57,6 +96,7 @@
 
 
         {% for recruit in my_recruits %}
+        <p><a href="{% url 'recruit_create' %}?copy={{ recruit.pk }}">この募集をコピーして作成</a></p>
 
         <div class="management-recruit-card">
 
@@ -144,7 +184,7 @@
                 </div>
 
 
-                {% if recruit.place %}
+                {% if recruit.public_area %}
 
                 <div class="management-info-item">
 
@@ -153,7 +193,7 @@
                     </span>
 
                     <span class="management-info-value">
-                        {{ recruit.place }}
+                        {{ recruit.public_area }} {{ recruit.public_municipality }}
                     </span>
 
                 </div>
@@ -337,10 +377,12 @@
                         {{ application.recruit.user.username }}
                     </div>
         
-                    {% if application.recruit.place %}
+                    {% if application.recruit.status == "cancel" %}<strong>開催中止</strong>{% endif %}
+                    {% if application.recruit.status == "closed" %}<strong>募集終了</strong>{% endif %}
+                    {% if application.recruit.public_area %}
         
                     <div>
-                        📍 {{ application.recruit.place }}
+                        📍 {{ application.recruit.public_area }}
                     </div>
         
                     {% endif %}
@@ -373,6 +415,13 @@
             </div>
         
         </a>
+        {% if application.status == "approved" or application.status == "pending" %}
+        <form method="post" action="{% url 'withdraw_recruit' application.recruit_id %}">
+            {% csrf_token %}
+            <button type="submit">応募・参加を取り消す</button>
+        </form>
+        {% endif %}
+
         
         {% empty %}
         
@@ -387,3 +436,4 @@
 </div>
 
 {% endblock %}
+{% block extra_js %}<script src="{% static 'videos/js/recruit_areas.js' %}"></script>{% endblock %}

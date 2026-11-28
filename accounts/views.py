@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 from django.shortcuts import render, redirect, get_object_or_404, redirect
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import DetailView, ListView
+from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy, reverse
 from django.views import generic
@@ -709,17 +710,13 @@ def admin_kyc_list(request):
     if not request.user.is_superuser:
         return redirect("/")
 
-    kycs = KYCSubmission.objects.select_related("user").order_by("-created_at")
-
-    return render(request, "accounts/admin_kyc_list.html", {
-        "kycs": kycs
-    })
-
+    return redirect("admin:accounts_kycsubmission_changelist")
 
 # =========================
 # ★ 承認
 # =========================
 @login_required
+@require_POST
 def admin_kyc_approve(request, kyc_id):
     if not request.user.is_superuser:
         return redirect("/")
@@ -742,6 +739,7 @@ def admin_kyc_approve(request, kyc_id):
 # ★ 却下
 # =========================
 @login_required
+@require_POST
 def admin_kyc_reject(request, kyc_id):
     if not request.user.is_superuser:
         return redirect("/")
@@ -1053,6 +1051,7 @@ def profile_edit(request):
                 # profile保存
                 # =========================
                 profile.bio = profile_form.cleaned_data.get("bio")
+                profile.job = profile_form.cleaned_data.get("job")
 
                 image = profile_form.cleaned_data.get("profile_image")
 

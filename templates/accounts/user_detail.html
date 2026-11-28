@@ -217,7 +217,7 @@
             {% for post_image in images %}
         
             <button type="button" class="user-detail-media-stack-card {% if forloop.first %}is-front{% endif %}"
-                data-full-image="{{ post_image.image.url }}" data-post-url="{% url 'feed' %}#post-{{ post.id }}"
+                data-full-image="{{ post_image.image.url }}" data-post-url="{% url 'feed' %}?post={{ post.id }}#post-{{ post.id }}"
                 aria-label="Feed投稿画像を拡大">
         
                 <img src="{{ post_image.image.url }}" alt="Feed投稿画像" loading="lazy">
@@ -254,7 +254,7 @@
                 ========================= -->
         
         <button type="button" class="user-detail-media-item media-image" data-full-image="{{ post.image.url }}"
-            data-post-url="{% url 'feed' %}#post-{{ post.id }}" aria-label="画像を拡大">
+            data-post-url="{% url 'feed' %}?post={{ post.id }}#post-{{ post.id }}" aria-label="画像を拡大">
         
             <img src="{{ post.image.url }}" alt="Feed投稿画像" loading="lazy">
         

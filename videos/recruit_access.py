@@ -1,0 +1,125 @@
+from django.db import connection
+from django.db.models import Exists, F, Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+from .models import RecruitBlock, RecruitParticipant, RecruitPreference
+
+
+PREFECTURES = tuple("""
+北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県
+新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県
+奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県
+長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県
+""".split())
+
+
+def blocked_ids(user_id):
+    blocks = RecruitBlock.objects.filter(blocker_id=user_id).values_list("blocked_id")
+    reverse_blocks = RecruitBlock.objects.filter(blocked_id=user_id).values_list("blocker_id")
+    return blocks.union(reverse_blocks)
+
+
+def is_blocked(user_id, other_id):
+    return RecruitBlock.objects.filter(
+        Q(blocker_id=user_id, blocked_id=other_id)
+        | Q(blocker_id=other_id, blocked_id=user_id)
+    ).exists()
+
+
+def visible_recruits(queryset, user):
+    queryset = queryset.filter(is_moderated=False, user__is_active=True).exclude(
+        user_id__in=RecruitPreference.objects.filter(restricted=True).values("user_id"),
+    )
+    if user.is_authenticated:
+        # Use separate subqueries to keep the SQL portable across backends.
+        return queryset.exclude(
+            user_id__in=RecruitBlock.objects.filter(blocker=user).values("blocked_id")
+        ).exclude(
+            user_id__in=RecruitBlock.objects.filter(blocked=user).values("blocker_id")
+        )
+    return queryset
+
+
+def can_access_private(recruit, user, participation=None):
+    if not user.is_authenticated or not user.is_active:
+        return False
+    if recruit.user_id == user.pk:
+        return True
+    if recruit.is_moderated or not recruit.is_active or recruit.status not in ("open", "full"):
+        return False
+    if recruit.deadline_passed(timezone.now()) or not recruit.user.is_active:
+        return False
+    if RecruitPreference.objects.filter(user_id__in=(user.pk, recruit.user_id), restricted=True).exists():
+        return False
+    if is_blocked(user.pk, recruit.user_id):
+        return False
+    if participation is not None:
+        return participation.status == "approved"
+    return RecruitParticipant.objects.filter(
+        recruit=recruit, user=user, status="approved"
+    ).exists()
+
+
+def accepting_applications(recruit):
+    now = timezone.now()
+    return (
+        recruit.is_active and not recruit.is_moderated and recruit.status == "open"
+        and (recruit.expires_at is None or recruit.expires_at > now)
+        and not recruit.deadline_passed(now)
+        and (recruit.start_time is None or recruit.start_time > now)
+    )
+
+
+def lock_recruit(queryset, **lookup):
+    # A real write acquires the SQLite write lock before any capacity reads.
+    # PostgreSQL uses a row lock so unrelated recruitments can proceed.
+    if not connection.features.has_select_for_update:
+        if not queryset.filter(**lookup).update(status=F("status")):
+            raise Http404
+    options = {"of": ("self",)} if connection.features.has_select_for_update_of else {}
+    return get_object_or_404(queryset.select_for_update(**options), **lookup)
+
+
+def signal_access_change(*groups):
+    from asgiref.sync import async_to_sync
+    from channels.layers import get_channel_layer
+    from django.db import transaction
+
+    def send():
+        layer = get_channel_layer()
+        if layer is not None:
+            for group in groups:
+                async_to_sync(layer.group_send)(group, {"type": "access.changed"})
+
+    # The periodic permission check remains in place if delivery fails.
+    transaction.on_commit(send, robust=True)
+
+
+def meeting_candidates(queryset, user):
+    """Read membership, moderation and the meeting fields from one DB snapshot."""
+    from django.conf import settings
+
+    if not user.is_authenticated or not user.is_active:
+        return queryset.none()
+    if not settings.RECRUIT_SHARE_MEETING_DETAILS:
+        return queryset.filter(user=user, user__is_active=True)
+
+    approved = RecruitParticipant.objects.filter(user=user, status="approved").values("recruit_id")
+    participants = visible_recruits(queryset, user).filter(
+        is_active=True, status__in=("open", "full"), pk__in=approved,
+    )
+    restricted = RecruitPreference.objects.filter(user=user, restricted=True)
+    return queryset.filter(
+        Q(user=user, user__is_active=True)
+        | (Q(pk__in=participants.values("pk")) & ~Q(Exists(restricted)))
+    )
+
+
+def can_access_chat(recruit, user):
+    if recruit.deadline_passed(timezone.now()):
+        return False
+    if RecruitPreference.objects.filter(user=user, restricted=True).exists():
+        return False
+    return can_access_private(recruit, user)

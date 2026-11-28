@@ -60,6 +60,7 @@ class PostVideo(models.Model):
         return self.comments.count()
     
 
+from .recruit_publication import MEETING_RELEASE_CHOICES, MEETING_WITHOUT_END_DURATION
 
 class PostVideoImage(models.Model):
     post = models.ForeignKey(
@@ -192,6 +193,9 @@ class PostVideoSave(models.Model):
 # =========================
 # 🤝 募集
 # =========================
+from .recruit_publication import MEETING_RELEASE_CHOICES, MEETING_WITHOUT_END_DURATION
+
+
 class Recruit(models.Model):
 
     CATEGORY_CHOICES = [
@@ -283,10 +287,49 @@ class Recruit(models.Model):
         default="all"
     )
 
+    requires_verification = models.BooleanField(default=False)
+
     # 業界（例：建設業、看護師など）
     industry = models.CharField(
         max_length=50,
         blank=True
+    )
+
+
+    # =========================
+    # 募集条件：職業・趣味
+    # =========================
+
+    # 職業の大分類（例：建築・建設）
+    required_job_categories = models.ManyToManyField(
+        "accounts.JobCategory",
+        blank=True,
+        related_name="recruit_requirements",
+        verbose_name="募集対象の職業大分類",
+    )
+
+    # 個別の職業（例：施工管理・大工）
+    required_jobs = models.ManyToManyField(
+        "accounts.Job",
+        blank=True,
+        related_name="recruit_requirements",
+        verbose_name="募集対象の職業",
+    )
+
+    # 趣味・タグ（既存のTagモデルを利用）
+    required_tags = models.ManyToManyField(
+        "accounts.Tag",
+        blank=True,
+        related_name="recruit_requirements",
+        verbose_name="募集条件の趣味・タグ",
+    )
+
+
+    preferred_tags = models.ManyToManyField(
+        "accounts.Tag", blank=True, related_name="preferred_recruits"
+    )
+    preferred_job_categories = models.ManyToManyField(
+        "accounts.JobCategory", blank=True, related_name="preferred_recruits"
     )
 
     # 募集状態
@@ -300,6 +343,8 @@ class Recruit(models.Model):
     is_active = models.BooleanField(
         default=True
     )
+
+    is_moderated = models.BooleanField(default=False)
 
     # 中止時に応募者を保持したか
     cancel_keep_participants = models.BooleanField(
@@ -335,15 +380,66 @@ class Recruit(models.Model):
         verbose_name="募集地点経度"
     )
 
+    creation_token = models.UUIDField(null=True, blank=True, editable=False)
+    municipality = models.CharField(max_length=6, blank=True, db_index=True)
+    required_residence_prefecture = models.CharField(max_length=30, blank=True)
+    required_residence_municipality = models.CharField(max_length=6, blank=True)
+    required_age_bands = models.PositiveSmallIntegerField(default=0)
+
+    @property
+    def public_municipality(self):
+        from .recruit_areas import municipality_label
+        return municipality_label(self.municipality, self.public_area)
+
+    meeting_release = models.CharField(max_length=8, choices=MEETING_RELEASE_CHOICES, default="manual")
+    meeting_published = models.BooleanField(default=False)
+    meeting_paused = models.BooleanField(default=False)
+    meeting_notification_sent = models.BooleanField(default=False)
+
+    @property
+    def lifecycle_display(self):
+        from django.utils import timezone
+        now = timezone.now()
+        if self.is_moderated:
+            return "管理者による非公開"
+        if self.status == "cancel":
+            return "開催中止"
+        if self.deadline_passed(now):
+            return "開催終了"
+        if self.start_time and self.start_time <= now:
+            return "開催中"
+        if self.status == "closed" or (self.expires_at and self.expires_at <= now) or (self.start_time and self.start_time <= now):
+            return "募集終了"
+        return self.get_status_display()
+
+    def deadline_passed(self, now):
+        cutoff = self.end_time or (self.start_time and self.start_time + MEETING_WITHOUT_END_DURATION)
+        return cutoff is not None and cutoff <= now
+
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "creation_token"], name="unique_recruit_creation_token"),
+        ]
+        indexes = [
+            models.Index(fields=["is_moderated", "is_active", "status", "-created_at"], name="recruit_discovery_idx"),
+            models.Index(fields=["is_moderated", "is_active", "start_time"], name="recruit_upcoming_idx"),
+        ]
 
     def __str__(self):
         return f"{self.user} - {self.title}"
 
 
     @property
+    def public_area(self):
+        from .recruit_access import PREFECTURES
+
+        return self.prefecture if self.prefecture in PREFECTURES else ""
+
+    @property
     def approved_count(self):
+        if hasattr(self, "approved_total"):
+            return self.approved_total
         return self.participants.filter(
             status="approved"
         ).count()
@@ -398,6 +494,9 @@ class RecruitParticipant(models.Model):
         max_length=200,
         blank=True
     )
+
+    attendance_confirmed = models.BooleanField(default=False)
+    reminder_sent_for = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(
         auto_now_add=True
@@ -516,3 +615,78 @@ class RecruitChatRead(models.Model):
             f"{self.user.username} - "
             f"{self.room.recruit.title}"
         )
+
+class RecruitBlock(models.Model):
+    blocker = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    blocked = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["blocker", "blocked"], name="unique_recruit_block"),
+        ]
+
+
+class RecruitReport(models.Model):
+    REASONS = [
+        ("spam", "スパム・勧誘"),
+        ("fraud", "詐欺・不審なリンク"),
+        ("harassment", "迷惑行為・嫌がらせ"),
+        ("privacy", "集合場所・個人情報の公開"),
+        ("other", "その他"),
+    ]
+
+    recruit = models.ForeignKey(Recruit, on_delete=models.CASCADE)
+    chat_message = models.ForeignKey(
+        RecruitChatMessage, on_delete=models.CASCADE, null=True, blank=True
+    )
+    applicant = models.ForeignKey(
+        RecruitParticipant, on_delete=models.CASCADE, null=True, blank=True
+    )
+    reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    reason = models.CharField(max_length=20, choices=REASONS)
+    detail = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recruit", "reporter"],
+                condition=models.Q(chat_message__isnull=True, applicant__isnull=True),
+                name="unique_recruit_report",
+            ),
+            models.UniqueConstraint(fields=["chat_message", "reporter"], name="unique_recruit_chat_report"),
+            models.UniqueConstraint(fields=["applicant", "reporter"], name="unique_recruit_applicant_report"),
+        ]
+
+
+class RecruitFavorite(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    recruit = models.ForeignKey(Recruit, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "recruit"], name="unique_recruit_favorite"),
+        ]
+
+
+class RecruitPreference(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    mute_notifications = models.BooleanField(default=False)
+    residence_prefecture = models.CharField(max_length=30, blank=True)
+    residence_municipality = models.CharField(max_length=6, blank=True)
+    restricted = models.BooleanField(default=False)
+
+
+class RecruitWaitlist(models.Model):
+    recruit = models.ForeignKey(Recruit, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    notified = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["recruit", "user"], name="unique_recruit_waitlist"),
+        ]

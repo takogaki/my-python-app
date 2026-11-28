@@ -7,7 +7,8 @@
 
 {% block extra_css %}
 
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="{% static 'videos/css/recruit_form.css' %}">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
 
 <link rel="stylesheet" href="{% static 'videos/css/recruit_create.css' %}">
 
@@ -28,7 +29,7 @@
         </p>
 
 
-        <form method="post" enctype="multipart/form-data">
+        <form class="recruit-form" method="post" enctype="multipart/form-data">
 
             {% csrf_token %}
 
@@ -38,7 +39,7 @@
             <div class="recruit-field">
 
                 <label for="title">
-                    募集タイトル
+                    募集タイトル（必須）
                 </label>
 
                 <input type="text" id="title" name="title" maxlength="100" placeholder="例：今日一緒に飲める人募集！" required>
@@ -86,52 +87,21 @@
             </div>
 
 
-            <!-- 都道府県 -->
-
-            <div class="recruit-field">
-
-                <label for="prefecture">
-                    都道府県
-                </label>
-
-                <input type="text" id="prefecture" name="prefecture" maxlength="30" placeholder="例：東京都">
-
+            <div class="recruit-field recruit-edit-field">
+                <label for="prefecture">公開する都道府県（任意）</label>
+                <select id="prefecture" name="prefecture">
+                    <option value="">指定なし</option>
+                    {% for prefecture in prefectures %}
+                    <option value="{{ prefecture }}" {% if recruit.public_area == prefecture %}selected{% endif %}>{{ prefecture }}</option>
+                    {% endfor %}
+                </select>
             </div>
-
-
-            <!-- 場所 -->
-
-            <!-- =========================
-                 📍 募集場所
-            ========================= -->
-            
-            <div class="recruit-field">
-            
-                <label for="place">
-                    場所
-                </label>
-            
-                <input type="text" id="place" name="place" maxlength="100" placeholder="例：新宿駅周辺">
-            
-                <button type="button" id="setRecruitLocationButton" class="recruit-location-button">
-                    📍 この場所を募集地点に設定
-                </button>
-            
-                <div id="recruitLocationStatus" class="recruit-location-status">
-                    募集地点はまだ設定されていません。
-                </div>
-            
-                <!-- 地図 -->
-            
-                <div id="recruitLocationMap" class="recruit-location-map"></div>
-            
-                <!-- 地点確定 -->
-            
-                <button type="button" id="confirmRecruitLocation" class="recruit-location-confirm" disabled>
-                    ✅ この地点に決定
-                </button>
-            
-            </div>
+            <label for="municipality">公開する市区町村（任意）</label>
+            <select id="municipality" name="municipality" data-prefecture="prefecture"
+                    data-municipalities="{% static 'videos/data/municipalities.json' %}" data-selected="{{ recruit.municipality }}">
+                {% if recruit.public_municipality %}<option value="{{ recruit.municipality }}">{{ recruit.public_municipality }}</option>{% else %}<option value="">指定なし</option>{% endif %}
+            </select>
+            <small>市区町村は<a href="https://www.digital.go.jp/policies/base_registry_address" rel="noreferrer">デジタル庁の市区町村マスター</a>を加工して使用しています。</small>
 
             <!-- 開始 -->
 
@@ -170,7 +140,7 @@
                 <input type="datetime-local" id="expires_at" name="expires_at">
 
                 <small>
-                    この日時を過ぎても自動終了処理は別途実装できます。
+                    この日時以降は新規応募を受け付けません。
                 </small>
 
             </div>
@@ -189,6 +159,9 @@
             </div>
 
 
+            <details class="recruit-form-options" {% if draft_fields %}open{% endif %}>
+                <summary>任意の設定・集合場所</summary>
+            {% include "videos/recruit_location_fields.html" %}
             <!-- 性別 -->
 
             <div class="recruit-field">
@@ -211,22 +184,7 @@
 
             </div>
 
-
-            <!-- 業界 -->
-
-            <div class="recruit-field">
-
-                <label for="industry">
-                    業界
-                </label>
-
-                <input type="text" id="industry" name="industry" maxlength="50" placeholder="例：建設業">
-
-                <small>
-                    特定の業界・職種の人を募集する場合に入力してください。
-                </small>
-
-            </div>
+            {% include "videos/recruit_conditions.html" %}
 
             <!-- =========================
                  📷 募集写真
@@ -254,11 +212,17 @@
             
             </div>
 
-            <!-- 緯度経度 -->
-            <input type="hidden" name="latitude" id="recruitLatitude">
-            <input type="hidden" name="longitude" id="recruitLongitude">
-
             <!-- 作成 -->
+            <div class="recruit-field recruit-edit-field">
+                <label>
+                    <input type="checkbox" name="requires_verification" value="1" {% if recruit.requires_verification %}checked{% endif %}>
+                    本人確認済みのユーザーだけが応募可能
+                </label>
+                <small>本人確認は、相手の安全性を保証するものではありません。</small>
+            </div>
+            </details>
+            {% include "videos/recruit_preview_fields.html" %}
+            <button type="submit" name="action" value="draft" formnovalidate>下書き保存</button>
             <button type="submit" class="recruit-submit">
                 🤝 募集を作成する
             </button>
@@ -278,246 +242,8 @@
 
 {% block extra_js %}
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-<script>
-
-    document.addEventListener("DOMContentLoaded", () => {
-
-        console.log("📍 募集地点MAP START");
-
-
-        const placeInput =
-            document.getElementById("place");
-
-        const mapElement =
-            document.getElementById("recruitLocationMap");
-
-        const openButton =
-            document.getElementById("setRecruitLocationButton");
-
-        const confirmButton =
-            document.getElementById("confirmRecruitLocation");
-
-        const status =
-            document.getElementById("recruitLocationStatus");
-
-        const latitudeInput =
-            document.getElementById("recruitLatitude");
-
-        const longitudeInput =
-            document.getElementById("recruitLongitude");
-
-
-        if (
-            !placeInput ||
-            !mapElement ||
-            !openButton ||
-            !confirmButton ||
-            !status ||
-            !latitudeInput ||
-            !longitudeInput
-        ) {
-
-            console.error(
-                "📍 募集地点MAP 必要要素がありません"
-            );
-
-            return;
-        }
-
-
-        let map = null;
-        let marker = null;
-
-
-        /*
-         * ==========================================
-         * 📍 地図を開く
-         * ==========================================
-         */
-
-        openButton.addEventListener(
-            "click",
-            () => {
-
-                console.log(
-                    "📍 募集地点設定開始"
-                );
-
-
-                mapElement.classList.add(
-                    "is-visible"
-                );
-
-
-                if (!map) {
-
-                    /*
-                     * 東京を初期位置にする
-                     */
-
-                    map = L.map(
-                        "recruitLocationMap"
-                    ).setView(
-                        [35.681236, 139.767125],
-                        13
-                    );
-
-
-                    /*
-                     * OpenStreetMap
-                     */
-
-                    L.tileLayer(
-                        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-                        {
-                            maxZoom: 19,
-
-                            attribution:
-                                '&copy; OpenStreetMap contributors'
-                        }
-                    ).addTo(map);
-
-
-                    /*
-                     * 初期ピン
-                     */
-
-                    marker = L.marker(
-                        [35.681236, 139.767125],
-                        {
-                            draggable: true
-                        }
-                    ).addTo(map);
-
-
-                    /*
-                     * ピンをドラッグ
-                     */
-
-                    marker.on(
-                        "dragend",
-                        () => {
-
-                            const position =
-                                marker.getLatLng();
-
-
-                            console.log(
-                                "📍 ピン移動",
-                                position.lat,
-                                position.lng
-                            );
-
-
-                            status.textContent =
-                                "📍 ピンを移動しました。場所を確認してください。";
-
-                        }
-                    );
-
-
-                    /*
-                     * 地図をクリック
-                     */
-
-                    map.on(
-                        "click",
-                        (event) => {
-
-                            marker.setLatLng(
-                                event.latlng
-                            );
-
-
-                            console.log(
-                                "📍 地図クリック",
-                                event.latlng.lat,
-                                event.latlng.lng
-                            );
-
-
-                            status.textContent =
-                                "📍 この場所を募集地点として選択しています。";
-
-                        }
-                    );
-
-
-                    /*
-                     * 地図サイズ調整
-                     */
-
-                    setTimeout(
-                        () => {
-
-                            map.invalidateSize();
-
-                        },
-                        100
-                    );
-
-                }
-
-
-                confirmButton.disabled = false;
-
-
-                status.textContent =
-                    "📍 地図上で募集地点を選択してください。";
-
-            }
-        );
-
-
-        /*
-         * ==========================================
-         * ✅ 募集地点を確定
-         * ==========================================
-         */
-
-        confirmButton.addEventListener(
-            "click",
-            () => {
-
-                if (!map || !marker) {
-
-                    return;
-                }
-
-
-                const position =
-                    marker.getLatLng();
-
-
-                latitudeInput.value =
-                    position.lat;
-
-                longitudeInput.value =
-                    position.lng;
-
-
-                console.log(
-                    "✅ 募集地点確定",
-                    position.lat,
-                    position.lng
-                );
-
-
-                status.textContent =
-                    "✅ 募集地点を設定しました。";
-
-
-                confirmButton.disabled =
-                    true;
-
-            }
-        );
-
-    });
-
-</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script src="{% static 'videos/js/recruit_location.js' %}"></script>
 
 <script>
 
@@ -595,5 +321,9 @@
     });
 
 </script>
+
+<script src="{% static 'videos/js/recruit_preview.js' %}"></script>
+<script src="{% static 'videos/js/recruit_conditions.js' %}"></script>
+<script src="{% static 'videos/js/recruit_areas.js' %}"></script>
 
 {% endblock %}

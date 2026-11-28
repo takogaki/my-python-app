@@ -1,0 +1,71 @@
+{% load static %}
+<details id="recruitConditions" class="recruit-field recruit-edit-field">
+    <summary>職業・趣味の詳細条件</summary>
+    <p>すべて未選択なら、職業・趣味による制限はありません。職業は大分類か個別職のいずれか、趣味は選んだタグのいずれかに一致する必要があります。</p>
+    <label>条件を検索 <input id="recruit-condition-search" type="search"></label>
+    <h3>必須条件</h3>
+    <details>
+        <summary>年齢層・居住エリア</summary>
+        {% for bit, label, checked in age_bands %}
+            <label><input type="checkbox" name="required_age_bands" value="{{ bit }}" data-condition="{{ label }}" {% if checked %}checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+        <label>居住都道府県 <select name="required_residence_prefecture">
+            <option value="">指定なし</option>
+            {% for area in prefectures %}<option {% if area == recruit.required_residence_prefecture %}selected{% endif %}>{{ area }}</option>{% endfor %}
+        </select></label>
+        <label>居住市区町村 <select name="required_residence_municipality" data-prefecture="required_residence_prefecture"
+            data-municipalities="{% static 'videos/data/municipalities.json' %}" data-selected="{{ recruit.required_residence_municipality }}">
+            <option value="{{ recruit.required_residence_municipality }}">指定なし／読み込み中</option>
+        </select></label>
+    </details>
+    <details>
+        <summary>職業・業種</summary>
+        {% for category in job_categories %}
+        <fieldset>
+            <legend>{{ category.name }}</legend>
+            <label><input type="checkbox" name="required_job_categories" value="{{ category.pk }}"
+                data-condition="必須・{{ category.name }}（全体）" {% if category.pk in required_category_ids %}checked{% endif %}> 分類全体</label>
+            {% for job in category.jobs.all %}
+            <label><input type="checkbox" name="required_jobs" value="{{ job.pk }}"
+                data-condition="必須・{{ job.name }}" {% if job.pk in required_job_ids %}checked{% endif %}> {{ job.name }}</label>
+            {% endfor %}
+        </fieldset>
+        {% endfor %}
+    </details>
+    {% for category in tag_categories %}
+    <details>
+        <summary>必須の趣味・興味 （{{ category.name }}）</summary>
+        <div>
+            {% for tag in category.tags.all %}
+            <label><input type="checkbox" name="required_tags" value="{{ tag.pk }}"
+                data-condition="必須・{{ tag.name }}" {% if tag.pk in required_tag_ids %}checked{% endif %}> {{ tag.name }}</label>
+            {% endfor %}
+        </div>
+    </details>
+    {% endfor %}
+
+    <h3>希望条件</h3>
+    <p>一致する人のおすすめ順に反映します。誰でも応募できます（必須条件がある場合は、その条件を満たす必要があります）。</p>
+    <details>
+        <summary>希望する職業分類</summary>
+        {% for category in job_categories %}
+        <label><input type="checkbox" name="preferred_job_categories" value="{{ category.pk }}"
+            data-condition="希望・{{ category.name }}" {% if category.pk in preferred_category_ids %}checked{% endif %}> {{ category.name }}</label>
+        {% endfor %}
+    </details>
+    {% for category in tag_categories %}
+    <details>
+        <summary>希望する趣味・興味 （{{ category.name }}）</summary>
+        {% for tag in category.tags.all %}
+        <label><input type="checkbox" name="preferred_tags" value="{{ tag.pk }}"
+            data-condition="希望・{{ tag.name }}" {% if tag.pk in preferred_tag_ids %}checked{% endif %}> {{ tag.name }}</label>
+        {% endfor %}
+    </details>
+    {% endfor %}
+    <p>プロフィール項目が未設定の場合は、該当する必須条件を満たしません。必須条件は応募時と承認時に確認します。</p>
+</details>
+<div id="recruitConditionPreview" class="recruit-field recruit-edit-field" hidden>
+    <p>選択した募集条件（<span id="recruit-condition-count">0</span>件）</p>
+    <ul id="recruitConditionSummary" aria-live="polite"></ul>
+    <button type="button" id="clearRecruitConditions">すべての条件を解除</button>
+</div>

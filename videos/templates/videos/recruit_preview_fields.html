@@ -1,0 +1,8 @@
+{{ draft_fields|json_script:"recruitDraft" }}
+{% if creation_token %}<input type="hidden" name="creation_token" value="{{ creation_token }}">{% endif %}
+<details id="recruitPublicPreview">
+    <summary>一般ユーザーに見える内容を確認</summary>
+    <p>タイトル・本文・写真から場所を特定できる情報を取り除いてください。住所や集合時の目印は集合場所欄に入力してください。</p>
+    <dl></dl>
+    <img hidden alt="公開する写真のプレビュー">
+</details>

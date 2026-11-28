@@ -262,6 +262,8 @@
     
     </section>
 
+    <p><a href="{% url 'recruit_management' %}#recruit-residence">募集用の居住エリアを設定する（非公開）</a></p>
+
     <!-- 🔔 通知 -->
     <section class="content-card">
         <h3 class="section-title">🔔 通知</h3>
@@ -425,7 +427,7 @@
             {% for post_image in images %}
         
             <button type="button" class="mypage-media-stack-card {% if forloop.first %}is-front{% endif %}"
-                data-full-image="{{ post_image.image.url }}" data-post-url="/feed/#post-{{ post.id }}" aria-label="Feed投稿画像を拡大">
+                data-full-image="{{ post_image.image.url }}" data-post-url="/feed/?post={{ post.id }}#post-{{ post.id }}" aria-label="Feed投稿画像を拡大">
         
                 <img src="{{ post_image.image.url }}" alt="Feed投稿画像" loading="lazy">
         
@@ -461,7 +463,7 @@
                 ========================= -->
         
         <button type="button" class="mypage-media-item media-image" data-full-image="{{ post.image.url }}"
-            data-post-url="/feed/#post-{{ post.id }}" aria-label="画像を拡大">
+            data-post-url="/feed/?post={{ post.id }}#post-{{ post.id }}" aria-label="画像を拡大">
         
             <img src="{{ post.image.url }}" alt="Feed投稿画像" loading="lazy">
         

@@ -1,578 +1,181 @@
+import asyncio
 import json
+from contextlib import suppress
+from urllib.parse import urlsplit
 
-from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
-
-from django.core.mail import send_mail
+from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
+from django.core.cache import cache
+from django.core.mail import EmailMessage
+from django.contrib.auth import get_user_model
+from django.db import DatabaseError, transaction
+from django.contrib.sessions.models import Session
+from redis.exceptions import RedisError
+from django_redis.exceptions import ConnectionInterrupted
+from django.http import Http404
+from django.urls import reverse
+from django.utils import timezone
 
-from .models import (
-    Recruit,
-    RecruitParticipant,
-    RecruitChatRoom,
-    RecruitChatMessage,
-)
+from .models import Recruit, RecruitChatMessage, RecruitChatRoom, RecruitPreference
+from .recruit_safety import within_limit
+from .recruit_access import blocked_ids, can_access_chat, is_blocked, lock_recruit
 
 
 class RecruitChatConsumer(AsyncWebsocketConsumer):
-
-    # ==================================================
-    # 🔌 WebSocket接続
-    # ==================================================
+    permission_interval = 30
 
     async def connect(self):
-
-        self.recruit_id = (
-            self.scope["url_route"]["kwargs"]["recruit_id"]
-        )
-
-        self.room_group_name = (
-            f"recruit_chat_{self.recruit_id}"
-        )
-
-        user = self.scope["user"]
-
-        # ==================================================
-        # 🔐 ログイン確認
-        # ==================================================
-
-        if user.is_anonymous:
-
-            await self.close(code=4001)
-
-            return
-
-        # ==================================================
-        # 🔐 チャット参加権限確認
-        # ==================================================
-
-        has_permission = (
-            await self.check_permission()
-        )
-
-        if not has_permission:
-
+        self.recruit_id = int(self.scope["url_route"]["kwargs"]["recruit_id"])
+        self.group_name = f"recruit_chat_{self.recruit_id}"
+        self.viewer_group = f"recruit_access_{self.scope['user'].pk}"
+        if not self.same_origin() or not await self.allowed():
             await self.close(code=4003)
-
             return
-
-        # ==================================================
-        # 👥 グループ参加
-        # ==================================================
-
-        await self.channel_layer.group_add(
-            self.room_group_name,
-            self.channel_name,
-        )
-
-        # ==================================================
-        # 🟢 接続許可
-        # ==================================================
-
+        self.joined_groups = []
+        try:
+            for group in (self.group_name, self.viewer_group):
+                await self.channel_layer.group_add(group, self.channel_name)
+                self.joined_groups.append(group)
+        except (RedisError, OSError):
+            await self.close(code=1013)
+            return
         await self.accept()
+        self.permission_task = asyncio.create_task(self.watch_permission())
 
-    # ==================================================
-    # 🔌 WebSocket切断
-    # ==================================================
-
-    async def disconnect(self, close_code):
-
-        if hasattr(
-            self,
-            "room_group_name"
-        ):
-
-            await self.channel_layer.group_discard(
-                self.room_group_name,
-                self.channel_name,
-            )
-
-    # ==================================================
-    # 💬 メッセージ受信
-    # ==================================================
-
-    async def receive(self, text_data):
-
-        # ==================================================
-        # JSON解析
-        # ==================================================
-
+    def same_origin(self):
+        headers = dict(self.scope["headers"])
         try:
-
-            data = json.loads(text_data)
-
-        except json.JSONDecodeError:
-
-            return
-
-        # ==================================================
-        # メッセージ取得
-        # ==================================================
-
-        text = data.get(
-            "text",
-            ""
-        )
-
-        if not isinstance(
-            text,
-            str
-        ):
-
-            return
-
-        text = text.strip()
-
-        # ==================================================
-        # 空メッセージ
-        # ==================================================
-
-        if not text:
-
-            return
-
-        # ==================================================
-        # 🛡 メッセージ長制限
-        # ==================================================
-
-        text = text[:2000]
-
-        # ==================================================
-        # 👤 送信ユーザー
-        # ==================================================
-
-        user = self.scope["user"]
-
-        # ==================================================
-        # 💾 DB保存
-        # ==================================================
-
-        message = await self.save_message(
-            user,
-            text,
-        )
-
-        if not message:
-
-            return
-
-        # ==================================================
-        # 📧 メール通知
-        #
-        # チャットへの配信とは独立して処理
-        # ==================================================
-
-        await self.send_email_notification(
-            user,
-            message,
-        )
-
-        # ==================================================
-        # 👤 プロフィール画像取得
-        # ==================================================
-
-        profile_image = (
-            await self.get_profile_image(
-                user
-            )
-        )
-
-        # ==================================================
-        # 📡 チャット参加者全員へ配信
-        # ==================================================
-
-        await self.channel_layer.group_send(
-
-            self.room_group_name,
-
-            {
-
-                "type": "chat_message",
-
-                "username": user.username,
-
-                "user_id": user.id,
-
-                "profile_image": profile_image,
-
-                "is_superuser": user.is_superuser,
-
-                "text": message.text,
-
-                "created_at": (
-                    message.created_at.strftime(
-                        "%Y/%m/%d %H:%M"
-                    )
-                ),
-
-            }
-
-        )
-
-    # ==================================================
-    # 📩 グループメッセージ
-    # → クライアント
-    # ==================================================
-
-    async def chat_message(
-        self,
-        event
-    ):
-
-        await self.send(
-
-            text_data=json.dumps(
-
-                {
-
-                    "username": (
-                        event["username"]
-                    ),
-
-                    "user_id": (
-                        event["user_id"]
-                    ),
-
-                    "profile_image": (
-                        event.get(
-                            "profile_image",
-                            ""
-                        )
-                    ),
-
-                    "is_superuser": (
-                        event.get(
-                            "is_superuser",
-                            False
-                        )
-                    ),
-
-                    "text": (
-                        event["text"]
-                    ),
-
-                    "created_at": (
-                        event["created_at"]
-                    ),
-
-                },
-
-                ensure_ascii=False,
-
-            )
-
-        )
-
-    # ==================================================
-    # 📧 メール通知
-    # ==================================================
-
-    @database_sync_to_async
-    def send_email_notification(
-        self,
-        sender,
-        message,
-    ):
-
-        try:
-
-            # ==================================================
-            # 募集取得
-            # ==================================================
-
-            recruit = (
-                Recruit.objects.select_related(
-                    "user"
-                ).get(
-                    pk=self.recruit_id
-                )
-            )
-
-            # ==================================================
-            # 通知先
-            # ==================================================
-
-            recipients = []
-
-            # ==================================================
-            # 募集主から送信
-            #
-            # → 承認済み応募者全員
-            # ==================================================
-
-            if recruit.user_id == sender.id:
-
-                participants = (
-                    RecruitParticipant.objects
-                    .filter(
-                        recruit=recruit,
-                        status="approved",
-                    )
-                    .select_related("user")
-                )
-
-                for participant in participants:
-
-                    user = participant.user
-
-                    if user.id == sender.id:
-                        continue
-
-                    if not user.email:
-                        continue
-
-                    recipients.append(
-                        user.email
-                    )
-
-            # ==================================================
-            # 応募者から送信
-            #
-            # → 募集主
-            # ==================================================
-
-            else:
-
-                if (
-                    recruit.user.email
-                    and recruit.user_id != sender.id
-                ):
-
-                    recipients.append(
-                        recruit.user.email
-                    )
-
-            # ==================================================
-            # 通知先なし
-            # ==================================================
-
-            if not recipients:
-
-                return
-
-            # ==================================================
-            # 重複削除
-            # ==================================================
-
-            recipients = list(
-                dict.fromkeys(
-                    recipients
-                )
-            )
-
-            # ==================================================
-            # チャットURL
-            #
-            # 現在のURL構成に合わせる
-            # ==================================================
-
-            site_url = getattr(
-                settings,
-                "SITE_URL",
-                ""
-            ).rstrip("/")
-
-            chat_url = (
-                f"{site_url}"
-                f"/videos/recruit/"
-                f"{self.recruit_id}/chat/"
-            )
-
-            # ==================================================
-            # メール件名
-            # ==================================================
-
-            subject = (
-                f"【SPIRYTUS】"
-                f"{recruit.title}"
-                f"に新しいメッセージがあります"
-            )
-
-            # ==================================================
-            # メール本文
-            # ==================================================
-
-            body = (
-                f"{sender.username} さんから"
-                f"募集チャットに新しいメッセージがあります。\n\n"
-
-                f"募集：\n"
-                f"{recruit.title}\n\n"
-
-                f"送信者：\n"
-                f"{sender.username}\n\n"
-
-                f"メッセージ：\n"
-                f"{message.text}\n\n"
-            )
-
-            if chat_url:
-
-                body += (
-                    "チャットを確認する：\n"
-                    f"{chat_url}\n\n"
-                )
-
-            body += (
-                "※このメールはSPIRYTUSの"
-                "募集チャット通知です。"
-            )
-
-            # ==================================================
-            # 送信
-            # ==================================================
-
-            send_mail(
-
-                subject=subject,
-
-                message=body,
-
-                from_email=getattr(
-                    settings,
-                    "DEFAULT_FROM_EMAIL",
-                    None
-                ),
-
-                recipient_list=recipients,
-
-                fail_silently=True,
-
-            )
-
-        except Exception:
-
-            # ==================================================
-            # メールエラーで
-            # チャットを止めない
-            # ==================================================
-
-            return
-
-    # ==================================================
-    # 👤 プロフィール画像取得
-    # ==================================================
-
-    @database_sync_to_async
-    def get_profile_image(
-        self,
-        user
-    ):
-
-        try:
-
-            image = (
-                user.get_profile_image()
-            )
-
-        except Exception:
-
-            return ""
-
-        if not image:
-
-            return ""
-
-        return str(image)
-
-    # ==================================================
-    # 🔐 チャット参加権限
-    # ==================================================
-
-    @database_sync_to_async
-    def check_permission(self):
-
-        user = self.scope["user"]
-
-        # ==================================================
-        # 募集取得
-        # ==================================================
-
-        try:
-
-            recruit = (
-                Recruit.objects.get(
-                    pk=self.recruit_id
-                )
-            )
-
-        except Recruit.DoesNotExist:
-
+            origin = urlsplit(headers.get(b"origin", b"").decode("ascii"))
+            host = headers.get(b"host", b"").decode("ascii")
+            return origin.scheme in ("http", "https") and bool(host) and origin.netloc.lower() == host.lower()
+        except (ValueError, UnicodeDecodeError):
             return False
 
-        # ==================================================
-        # 🏆 募集主
-        # ==================================================
+    async def disconnect(self, close_code):
+        task = getattr(self, "permission_task", None)
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        for group in getattr(self, "joined_groups", ()):
+            with suppress(RedisError, OSError):
+                await self.channel_layer.group_discard(group, self.channel_name)
 
-        if recruit.user_id == user.id:
+    async def access_changed(self, event):
+        if not await self.allowed():
+            await self.close(code=4003)
 
-            return True
+    async def watch_permission(self):
+        while True:
+            await asyncio.sleep(self.permission_interval)
+            if not await self.allowed():
+                await self.close(code=4003)
+                return
 
-        # ==================================================
-        # 👥 承認済み参加者
-        # ==================================================
+    async def receive(self, text_data=None, bytes_data=None):
+        if not await self.allowed():
+            await self.close(code=4003)
+            return
+        if not text_data or len(text_data) > 16000:
+            return
+        try:
+            data = json.loads(text_data)
+        except ValueError:
+            return
+        text = data.get("text") if isinstance(data, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            return
 
-        return (
-            RecruitParticipant.objects.filter(
+        if not await database_sync_to_async(within_limit)("chat", self.scope["user"].pk, 20, 60):
+            return
+        event = await self.save_message(text.strip()[:2000])
+        if not event:
+            await self.close(code=4003)
+            return
+        try:
+            await self.channel_layer.group_send(self.group_name, {"type": "chat.message", **event})
+        except (RedisError, OSError):
+            await self.close(code=1013)
+            return
+        with suppress(ConnectionInterrupted, RedisError, OSError):
+            await self.notify_by_email()
 
-                recruit=recruit,
-
-                user=user,
-
-                status="approved",
-
-            ).exists()
-        )
-
-    # ==================================================
-    # 💾 メッセージ保存
-    # ==================================================
+    async def chat_message(self, event):
+        if not await self.allowed():
+            await self.close(code=4003)
+            return
+        if await database_sync_to_async(is_blocked)(self.scope["user"].pk, event["user_id"]):
+            return
+        payload = {key: value for key, value in event.items() if key != "type"}
+        await self.send(text_data=json.dumps(payload, ensure_ascii=False))
 
     @database_sync_to_async
-    def save_message(
-        self,
-        user,
-        text
-    ):
-
-        # ==================================================
-        # 募集取得
-        # ==================================================
-
+    def allowed(self):
         try:
+            user = self.scope["user"]
+            if not user.is_authenticated or not get_user_model().objects.filter(pk=user.pk, is_active=True).exists():
+                return False
+            session = self.scope.get("session")
+            if session is not None and not Session.objects.filter(
+                session_key=session.session_key, expire_date__gt=timezone.now(),
+            ).exists():
+                return False
+            recruit = Recruit.objects.select_related("user").filter(
+                pk=self.recruit_id, is_active=True, is_moderated=False, status__in=("open", "full"),
+            ).first()
+            return bool(recruit and can_access_chat(recruit, user))
+        except DatabaseError:
+            return False
 
-            recruit = (
-                Recruit.objects.get(
-                    pk=self.recruit_id
+    @database_sync_to_async
+    def save_message(self, text):
+        user = self.scope["user"]
+        with transaction.atomic():
+            try:
+                recruit = lock_recruit(
+                    Recruit.objects.filter(is_active=True, is_moderated=False, status__in=("open", "full")), pk=self.recruit_id,
                 )
-            )
+            except Http404:
+                return None
+            if not can_access_chat(recruit, user):
+                return None
+            room, _ = RecruitChatRoom.objects.get_or_create(recruit=recruit)
+            message = RecruitChatMessage.objects.create(room=room, user=user, text=text)
+        return {
+            "id": message.pk,
+            "username": user.username,
+            "user_id": user.pk,
+            "profile_image": user.get_profile_image(),
+            "is_superuser": user.is_superuser,
+            "text": message.text,
+            "created_at": timezone.localtime(message.created_at).strftime("%Y/%m/%d %H:%M"),
+        }
 
-        except Recruit.DoesNotExist:
-
-            return None
-
-        # ==================================================
-        # チャットルーム取得 / 作成
-        # ==================================================
-
-        room, created = (
-            RecruitChatRoom.objects.get_or_create(
-                recruit=recruit,
-            )
-        )
-
-        # ==================================================
-        # メッセージ保存
-        # ==================================================
-
-        return (
-            RecruitChatMessage.objects.create(
-
-                room=room,
-
-                user=user,
-
-                text=text,
-
-            )
-        )
+    @database_sync_to_async
+    def notify_by_email(self):
+        user = self.scope["user"]
+        recruit = Recruit.objects.select_related("user").filter(
+            pk=self.recruit_id, is_active=True, is_moderated=False, status__in=("open", "full")
+        ).first()
+        if not recruit or not can_access_chat(recruit, user):
+            return
+        if recruit.user_id == user.pk:
+            recipients = recruit.participants.filter(status="approved", user__is_active=True).exclude(
+                user_id__in=blocked_ids(user.pk)
+            ).values_list("user_id", "user__email")
+        else:
+            recipients = [(recruit.user_id, recruit.user.email)]
+        muted = set(RecruitPreference.objects.filter(mute_notifications=True, user_id__in=[pk for pk, _ in recipients]).values_list("user_id", flat=True))
+        emails = {
+            email for recipient_id, email in recipients
+            if email and recipient_id not in muted and cache.add(f"recruit-chat-email:{recruit.pk}:{recipient_id}", 1, timeout=600)
+        }
+        if not emails:
+            return
+        path = reverse("recruit_chat", kwargs={"pk": recruit.pk})
+        site_url = getattr(settings, "SITE_URL", "").rstrip("/")
+        body = "募集チャットに新着メッセージがあります。"
+        if site_url:
+            body += f"\n\n{site_url}{path}"
+        EmailMessage("【SPIRYTUS】募集チャットのお知らせ", body, bcc=sorted(emails)).send(fail_silently=True)

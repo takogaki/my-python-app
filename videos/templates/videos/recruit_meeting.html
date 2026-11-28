@@ -1,0 +1,28 @@
+{% load static %}
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>集合場所｜SPIRYTUS</title>
+    <link rel="stylesheet" href="{% static 'videos/css/recruit_detail.css' %}">
+</head>
+<body class="recruit-detail-body">
+    <main class="recruit-detail-container" id="private-meeting">
+        <section class="recruit-info-card">
+            <h1>集合場所</h1>
+            <p id="private-meeting-status" role="status" hidden>閲覧権限を確認しています…</p>
+            <div id="private-meeting-details">
+            {% if place %}<p>{{ place }}</p>{% endif %}
+            {% if meeting_url %}
+                <p><a href="{{ meeting_url }}" rel="noreferrer">Google マップで開く</a></p>
+            {% endif %}
+            {% if not place and not meeting_url %}<p>集合場所はまだ登録されていません。</p>{% endif %}
+            </div>
+            <p>集合場所の情報は外部に共有しないでください。</p>
+            <a href="{% url 'recruit_detail' recruit_id %}">募集詳細へ戻る</a>
+        </section>
+    </main>
+    <script src="{% static 'videos/js/recruit_meeting.js' %}"></script>
+</body>
+</html>

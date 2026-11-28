@@ -137,6 +137,47 @@ document.addEventListener("DOMContentLoaded", () => {
         }, 100);
     });
 
+    function commentHttpUrl(value) {
+        if (typeof value !== "string" || !value.trim()) return null;
+
+        try {
+            const url = new URL(value, window.location.href);
+            return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function createCommentElement(comment) {
+        const element = document.createElement("div");
+        element.className = "comment";
+
+        const profile = document.createElement("a");
+        profile.className = "comment-user";
+        const profileUrl = commentHttpUrl(comment.profile_url);
+        if (profileUrl?.origin === window.location.origin) {
+            profile.href = profileUrl.href;
+        }
+
+        const avatar = document.createElement("img");
+        avatar.className = "comment-avatar";
+        avatar.alt = "";
+        const avatarUrl = commentHttpUrl(comment.icon);
+        if (avatarUrl) {
+            avatar.src = avatarUrl.href;
+        }
+
+        const username = document.createElement("b");
+        username.textContent = comment.user;
+
+        const body = document.createElement("p");
+        body.textContent = comment.text;
+
+        profile.append(avatar, username);
+        element.append(profile, body);
+        return element;
+    }
+
     /* =========================
     💬 コメント取得
     ========================= */
@@ -147,18 +188,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const res = await fetch(`/videos/comments/${postId}/`);
         const data = await res.json();
 
-        commentList.innerHTML = data.comments.map(c => `
-            <div class="comment">
-
-                <a href="${c.profile_url}" class="comment-user">
-                    <img src="${c.icon}" class="comment-avatar">
-                    <b>${c.user}</b>
-                </a>
-
-                <p>${c.text}</p>
-
-            </div>
-        `).join("");
+        commentList.replaceChildren(...data.comments.map(createCommentElement));
     }
 
     /* =========================
@@ -190,18 +220,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const data = await res.json();
 
-            commentList.insertAdjacentHTML("afterbegin", `
-                <div class="comment">
-
-                    <a href="${data.profile_url}" class="comment-user">
-                        <img src="${data.icon}" class="comment-avatar">
-                        <b>${data.user}</b>
-                    </a>
-
-                    <p>${data.text}</p>
-
-                </div>
-            `);
+            commentList.prepend(createCommentElement(data));
 
             input.value = "";
 
@@ -496,99 +515,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 });
 
-async function loadNearbyRecruits() {
 
-    const container =
-        document.getElementById(
-            "nearbyRecruitList"
-        );
-
-    if (!container) return;
-
-    try {
-
-        const response =
-            await fetch(
-                "/locations/nearby-recruits/"
-            );
-
-        const data =
-            await response.json();
-
-        if (!response.ok || !data.success) {
-
-            container.innerHTML =
-                "<p>近くの募集を取得できませんでした。</p>";
-
-            return;
-        }
-
-        if (!data.results.length) {
-
-            container.innerHTML =
-                "<p>近くに募集はありません。</p>";
-
-            return;
-        }
-
-        container.innerHTML =
-            data.results.map(recruit => {
-
-                return `
-                    <a
-                        href="/videos/recruit/${recruit.id}/"
-                        class="nearby-recruit-card"
-                    >
-
-                        <div class="nearby-recruit-title">
-                            ${escapeHtml(recruit.title)}
-                        </div>
-
-                        <div class="nearby-recruit-place">
-                            📍 ${escapeHtml(recruit.place || "")}
-                        </div>
-
-                        <div class="nearby-recruit-distance">
-                            📏 ${recruit.distance} km
-                        </div>
-
-                    </a>
-                `;
-
-            }).join("");
-
-    } catch (error) {
-
-        console.error(
-            "近くの募集取得エラー",
-            error
-        );
-
-        container.innerHTML =
-            "<p>読み込みに失敗しました。</p>";
-    }
-}
-
-
-function escapeHtml(value) {
-
-    const div =
-        document.createElement("div");
-
-    div.textContent = value;
-
-    return div.innerHTML;
-}
-
-
-document.addEventListener(
-    "DOMContentLoaded",
-    () => {
-
-        loadNearbyRecruits();
-
-    }
-);
 
 /* ==================================================
 📷 Feed投稿画像 全画面表示
@@ -957,3 +884,27 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 });
+
+(() => {
+    const loading = document.getElementById("feedModeLoading");
+    if (!loading) return;
+    const feed = document.querySelector(".video-feed");
+    function showLoading(show) {
+        loading.hidden = !show;
+        feed?.setAttribute("aria-busy", String(show));
+    }
+    for (const link of document.querySelectorAll(".recruit-filter-bar a, .feed-pagination a")) {
+        link.addEventListener("click", (event) => {
+            if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) showLoading(true);
+        });
+    }
+    document.querySelector(".feed-search form")?.addEventListener("submit", () => showLoading(true));
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+            showLoading(true);
+            window.location.reload();
+        } else {
+            showLoading(false);
+        }
+    });
+})();

@@ -1,0 +1,37 @@
+"""Render staging settings. Use only with dedicated synthetic data stores."""
+
+import os
+import re
+
+from django.core.exceptions import ImproperlyConfigured
+
+
+def required(name):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise ImproperlyConfigured(f"Missing staging setting {name}")
+    return value
+
+
+host = required("STAGING_HOST")
+if not re.fullmatch(r"[a-z0-9-]+\.onrender\.com", host):
+    raise ImproperlyConfigured("STAGING_HOST must be the dedicated Render service hostname.")
+if os.environ.get("DJANGO_ENV") != "production" or os.environ.get("DJANGO_DEBUG") != "False":
+    raise ImproperlyConfigured("Staging requires production security settings with DEBUG disabled.")
+for name in ("DJANGO_SECRET_KEY", "DATABASE_URL", "REDIS_URL", "CLOUDINARY_CLOUD_NAME",
+             "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"):
+    required(name)
+if os.environ.get("CLOUDINARY_URL"):
+    raise ImproperlyConfigured("Use dedicated, explicit Cloudinary variables for staging.")
+
+# A local standalone candidate may be nested under a checkout with a .env file.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+from .settings import *  # noqa: E402,F403
+
+ALLOWED_HOSTS = [host]
+CSRF_TRUSTED_ORIGINS = [f"https://{host}"]
+SITE_URL = f"https://{host}"
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = f"no-reply@{host}"
+STRIPE_SECRET_KEY = None
+STRIPE_WEBHOOK_SECRET = None

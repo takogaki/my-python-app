@@ -75,6 +75,9 @@
 
         <!-- ユーザー情報 -->
 
+        {% if participant.viewer_blocked %}
+        <p>ブロック状態の応募者（{{ participant.get_status_display }}）</p>
+        {% else %}
         <div class="participant-header">
 
             <div class="participant-user">
@@ -119,7 +122,7 @@
             {% elif participant.status == "approved" %}
 
             <span class="participant-status status-approved">
-                ✅ 参加確定
+                ✅ 参加確定・{% if participant.attendance_confirmed %}参加予定と回答済み{% else %}意思確認は未回答{% endif %}
             </span>
 
             {% elif participant.status == "rejected" %}
@@ -156,49 +159,33 @@
              承認 / 拒否
         ========================== -->
 
-        {% if participant.status == "pending" %}
-
-        {% if recruit.status == "open" %}
+        {% endif %}
 
         <div class="participant-actions">
-
-            <!-- 承認 -->
-
+            {% if participant.status == "pending" and recruit.status == "open" and not participant.viewer_blocked %}
             <form method="post" action="{% url 'approve_recruit_participant' participant.id %}">
-
                 {% csrf_token %}
-
-                <button type="submit" class="approve-button">
-                    ✅ 承認する
-                </button>
-
+                <button type="submit" class="approve-button">承認する</button>
             </form>
-
-
-            <!-- 拒否 -->
-
+            {% endif %}
+            {% if participant.status == "pending" or participant.status == "approved" %}
             <form method="post" action="{% url 'reject_recruit_participant' participant.id %}">
-
                 {% csrf_token %}
-
                 <button type="submit" class="reject-button">
-                    ❌ 拒否する
+                    {% if participant.status == "approved" %}承認を取り消す{% else %}拒否する{% endif %}
                 </button>
-
             </form>
-
+            {% endif %}
+            {% if not participant.viewer_blocked %}
+            <form method="post" action="{% url 'block_recruit_user' recruit.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="participant" value="{{ participant.id }}">
+                <button type="submit" class="reject-button">募集機能でブロック</button>
+            </form>
+            {% url 'report_recruit_applicant' recruit.id participant.id as report_url %}
+            {% include "videos/recruit_report_form.html" %}
+            {% endif %}
         </div>
-
-        {% else %}
-
-        <div class="participant-full-notice">
-            🔒 募集が満員または終了しているため、現在承認できません。
-        </div>
-
-        {% endif %}
-
-        {% endif %}
-
 
     </div>
 

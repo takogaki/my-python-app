@@ -1,0 +1,44 @@
+#recruitLocationMap {
+    display: none;
+    height: clamp(240px, 45vh, 350px);
+    border-radius: 12px;
+}
+#recruitLocationMap.is-visible { display: block; }
+#confirmRecruitLocation:not(.is-visible) { display: none; }
+#recruitLocationStatus { min-height: 1.5em; }
+#recruitConditions details { margin: .6rem 0; }
+#recruitConditions label { display: inline-flex; align-items: center; gap: .35rem; padding: .35rem; }
+#recruitConditions input[type="checkbox"] { width: auto; margin: 0; }
+#recruitConditionSummary { display: flex; gap: .5rem; flex-wrap: wrap; padding: 0; list-style: none; }
+#recruitConditionSummary li { padding: .35rem .65rem; background: #e9e8fa; color: #29224c; border-radius: 1rem; }
+
+#recruitConditions label[hidden] { display: none; }
+#recruitConditions label { min-height: 44px; }
+#recruitConditionSummary button { min-width: 36px; min-height: 36px; }
+#recruitPublicPreview dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+#recruitPublicPreview img { max-width: 100%; max-height: 280px; }
+
+.recruit-form { min-width: 0; }
+.recruit-form-options {
+    margin-block: 1.2rem;
+    padding: .75rem;
+    border: 1px solid #8c8498;
+    border-radius: .75rem;
+}
+.recruit-form-options > summary,
+.recruit-form #recruitPublicPreview > summary {
+    padding-block: .75rem;
+    min-height: 44px;
+    cursor: pointer;
+    font-weight: 700;
+}
+.recruit-form select, .recruit-form textarea { max-width: 100%; }
+.recruit-form button[type="submit"] { min-height: 44px; }
+@media (max-width: 600px) {
+    .recruit-form input:not([type="checkbox"]):not([type="radio"]),
+    .recruit-form select, .recruit-form textarea { font-size: 16px; }
+}
+
+.recruit-create-container, .recruit-edit-container {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+}

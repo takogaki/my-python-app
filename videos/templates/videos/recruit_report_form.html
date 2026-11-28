@@ -1,0 +1,13 @@
+<details>
+    <summary>通報する</summary>
+    <form method="post" action="{{ report_url }}">
+        {% csrf_token %}
+        <label>通報理由
+            <select name="reason" required>
+                {% for value, label in report_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>補足（任意）<input name="detail" maxlength="500"></label>
+        <button type="submit">通報を送信</button>
+    </form>
+</details>

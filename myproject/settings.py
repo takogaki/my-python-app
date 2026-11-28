@@ -372,6 +372,7 @@ CONTENT_SECURITY_POLICY = {
             "'self'", "data:",
             "https://res.cloudinary.com",
             "https://*.a8.net",
+            "https://tile.openstreetmap.org",
             "https://*.tile.openstreetmap.org",
             "https://unpkg.com",
         ),
@@ -410,3 +411,5 @@ WHITENOISE_USE_FINDERS = True
 AUTHENTICATION_BACKENDS = [
     "accounts.backends.EmailOrUsernameBackend",
 ]
+
+RECRUIT_SHARE_MEETING_DETAILS = os.environ.get("RECRUIT_SHARE_MEETING_DETAILS") == "1"
