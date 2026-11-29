@@ -186,9 +186,13 @@ def feed(request):
             "place", "latitude", "longitude",
         ).annotate(approved_total=Coalesce(Subquery(approved), Value(0)))
         if request.user.is_authenticated:
+            gender = {"M": "male", "F": "female"}.get(request.user.gender)
+            recruits = recruits.filter(target_gender__in=("all", gender) if gender else ("all",))
             recruits = with_viewer_state(recruits, request.user)
             if recruit_only:
                 recruits = with_profile_matches(recruits, request.user)
+        else:
+            recruits = recruits.filter(status="open", target_gender="all")
         if recruit_only:
             recruits = filter_recruits(recruits, filters, request.user)
             if request.GET.get("eligible") == "1":
@@ -915,6 +919,7 @@ def reopen_recruit(request, pk):
 # 🤝 募集詳細
 # =========================
 @never_cache
+@login_required
 def recruit_detail(request, pk):
     user = request.user
     queryset = Recruit.objects.defer("place", "latitude", "longitude")
@@ -967,6 +972,8 @@ def recruit_detail(request, pk):
 @require_safe
 def share_recruit(request, pk):
     queryset = visible_recruits(Recruit.objects.filter(is_active=True, status__in=("open", "full")), request.user)
+    if not request.user.is_authenticated:
+        queryset = queryset.filter(status="open", target_gender="all")
     recruit = queryset.filter(pk=pk).only("category", "prefecture", "municipality", "start_time", "end_time").first()
     if not recruit or recruit.deadline_passed(timezone.now()):
         return HttpResponseNotFound()

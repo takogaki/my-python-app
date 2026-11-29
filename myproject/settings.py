@@ -415,4 +415,6 @@ AUTHENTICATION_BACKENDS = [
     "accounts.backends.EmailOrUsernameBackend",
 ]
 
+# Production intake stays closed pending private document storage.
+KYC_SUBMISSIONS_ENABLED = DJANGO_ENV != "production"
 RECRUIT_SHARE_MEETING_DETAILS = os.environ.get("RECRUIT_SHARE_MEETING_DETAILS") == "1"

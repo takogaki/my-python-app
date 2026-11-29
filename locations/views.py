@@ -95,6 +95,7 @@ def update_location(request):
 # ==================================================
 
 @never_cache
+@login_required
 @require_GET
 def nearby_recruits(request):
     prefecture = request.GET.get("prefecture")

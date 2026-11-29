@@ -9,7 +9,7 @@ from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy, reverse
 from django.views import generic
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
@@ -623,6 +623,9 @@ def app_entry(request):
 # ========================
 @login_required
 def kyc_submit(request):
+    if not settings.KYC_SUBMISSIONS_ENABLED:
+        raise Http404
+
     user = request.user
 
     uid = request.GET.get("uid")

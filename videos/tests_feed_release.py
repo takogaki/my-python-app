@@ -39,3 +39,21 @@ class FeedReleaseTests(TestCase):
         self.assertEqual(PostVideoLike.objects.filter(post=self.post).count(), 1)
         RecruitBlock.objects.create(blocker=self.author, blocked=self.reader)
         self.assertEqual(self.client.post(url).status_code, 404)
+
+
+class LegacyRecruitVisibilityTests(TestCase):
+    def test_anonymous_feed_and_share_keep_previous_public_audience(self):
+        owner = make_user("legacy_owner")
+        restricted = make_recruit(owner, target_gender="female")
+        full = make_recruit(owner, status="full")
+        public = make_recruit(owner, title="public legacy fixture")
+        response = self.client.get(reverse("feed"), {"mode": "recruits"})
+        self.assertEqual(
+            [item["data"].pk for item in response.context["feed_items"] if item["type"] == "recruit"],
+            [public.pk],
+        )
+        for recruit in (restricted, full):
+            self.assertEqual(self.client.get(reverse("share_recruit", args=[recruit.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("recruit_detail", args=[public.pk])).status_code, 302)
+        share = self.client.get(reverse("share_recruit", args=[public.pk]))
+        self.assertNotContains(share, public.title)
