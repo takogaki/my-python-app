@@ -19,12 +19,13 @@ from django.utils.http import urlencode, urlsafe_base64_encode, urlsafe_base64_d
 from django.utils import timezone
 from datetime import date, timedelta
 
-from diary.models import Page, LikeRecord          # 日記
-from blog.models import Post, Comment, PostLike      # ブログ投稿
-from videos.models import PostVideo, PostVideoLike
+from diary.models import Page          # 日記
+from blog.models import Post, Comment      # ブログ投稿
+from videos.models import PostVideo
 from accounts.models import SavedPost, JobCategory      # 保存した投稿
 from user_messages.models import Message   # メッセージ（※名前は実物に合わせて）
-from django.db.models import Count, Q, F, Exists, OuterRef, Sum
+from django.db.models import Count, Q, F, Exists, OuterRef
+from .spirit import received_spirit
 from django.utils.encoding import force_str, force_bytes
 from django.utils.decorators import method_decorator
 from .forms import ActivateProfileImageForm, CustomUserCreationForm, UserForm, ProfileForm, KYCForm, SpiritTitleForm
@@ -794,34 +795,8 @@ def mypage(request):
         .distinct()
         .order_by("-posted_date")
     )
-    # =========================
-    # 🌟 SPIRIT集計
-    # =========================
-
-    # Feed：ログインユーザー・ゲストから受け取ったいいね
-    feed_spirit = PostVideoLike.objects.filter(
-        post__user=user
-    ).count()
-
-    # Blog：受け取ったいいね
-    blog_spirit = PostLike.objects.filter(
-        post__author=user
-    ).count()
-
-    # Diary：受け取ったいいね回数
-    diary_spirit = LikeRecord.objects.filter(
-        page__author=user
-    ).aggregate(
-        total=Sum("like_count")
-    )["total"] or 0
-
-
-    # 合計SPIRIT
-    total_spirit = (
-        feed_spirit
-        + blog_spirit
-        + diary_spirit
-    )
+    feed_spirit, blog_spirit, diary_spirit = received_spirit(user)
+    total_spirit = feed_spirit + blog_spirit + diary_spirit
 
     # =========================
     # 🌟 SPIRIT特典進行状況
@@ -1821,28 +1796,7 @@ def spirit_title_edit(request):
 
     user = request.user
 
-    # =========================
-    # 🌟 SPIRIT集計
-    # =========================
-    feed_spirit = PostVideoLike.objects.filter(
-        post__user=user
-    ).count()
-
-    blog_spirit = PostLike.objects.filter(
-        post__author=user
-    ).count()
-
-    diary_spirit = LikeRecord.objects.filter(
-        page__author=user
-    ).aggregate(
-        total=Sum("like_count")
-    )["total"] or 0
-
-    total_spirit = (
-        feed_spirit
-        + blog_spirit
-        + diary_spirit
-    )
+    total_spirit = sum(received_spirit(user))
 
     # =========================
     # 🌟 500 SPIRIT未満は利用不可

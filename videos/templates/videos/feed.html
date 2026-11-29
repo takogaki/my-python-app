@@ -26,8 +26,10 @@ Spirytus動画｜SPIRYTUS
     <nav class="feed-create-links" aria-label="新規作成">
         <a href="{% url 'video_upload' %}">通常投稿を作成</a>
         <a href="{% url 'recruit_create' %}">募集を作成</a>
+        <a href="{% url 'accounts:mypage' %}#spirit">SPIRIT</a>
     </nav>
     {% endif %}
+    <p id="feedLikeStatus" class="feed-mode-loading" role="status" hidden></p>
     <p id="feedModeLoading" class="feed-mode-loading" role="status" hidden>読み込み中…</p>
 
     {% if recruit_only %}
@@ -161,7 +163,7 @@ Spirytus動画｜SPIRYTUS
                     <!-- ❤️ Like -->
                     <button type="button" class="action-btn like-btn" aria-label="いいね" aria-pressed="{% if post.id in liked_ids %}true{% else %}false{% endif %}" data-id="{{ post.id }}"
                         data-liked="{% if post.id in liked_ids %}1{% else %}0{% endif %}">
-                        <span class="icon">❤️</span>
+                        <span class="icon feed-like-symbol" aria-hidden="true"></span>
                         <span class="count">{{ post.likes_total }}</span>
                     </button>
             
@@ -180,7 +182,7 @@ Spirytus動画｜SPIRYTUS
                 {% if post.media_type == "video" %}
                 
                 <video muted playsinline preload="metadata">
-                    <source src="{{ post.video.url }}">
+                    <source src="{% if staging_feed_media %}{% url 'stage_feed_original' 'video' post.pk %}{% else %}{{ post.video.url }}{% endif %}">
                 </video>
                 
                 {% elif post.media_type == "image" %}
@@ -196,7 +198,7 @@ Spirytus動画｜SPIRYTUS
                         {% for post_image in images %}
                 
                         <div class="feed-image-slide">
-                            <img src="{{ post_image.image.url }}" class="feed-post-image" alt="">
+                            <img src="{% if staging_feed_media %}{% url 'stage_feed_original' 'image' post_image.pk %}{% else %}{{ post_image.image.url }}{% endif %}" class="feed-post-image" alt="">
                         </div>
                 
                         {% endfor %}
@@ -227,7 +229,7 @@ Spirytus動画｜SPIRYTUS
                 
                 </div>
                 
-                {% elif post.image %}
+                {% elif post.image and not staging_feed_media %}
                 
                 {# 旧仕様の1枚画像 #}
                 

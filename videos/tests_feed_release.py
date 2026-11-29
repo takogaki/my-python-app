@@ -32,7 +32,7 @@ class FeedReleaseTests(TestCase):
 
     def test_like_is_idempotent_and_blocked_contact_is_rejected(self):
         url = reverse("toggle_like", args=[self.post.pk])
-        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertFalse(self.client.get(url).json()["liked"])
         self.assertEqual(self.client.post(url).json()["count"], 1)
         repeated = self.client.post(url).json()
         self.assertTrue(repeated["already_liked"])

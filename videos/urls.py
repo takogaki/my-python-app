@@ -1,10 +1,12 @@
 from django.urls import path
-from . import views
+from . import staging_media, views
 
 urlpatterns = [
     # 動画フィードとアップロード
     path("feed/", views.feed, name="feed"),
     path("upload/", views.upload, name="video_upload"),
+
+    path("stage-media/<str:kind>/<int:pk>/", staging_media.feed_original, name="stage_feed_original"),
 
     # 🔥 いいねAPI
     path("like/<int:post_id>/", views.toggle_like, name="toggle_like"),

@@ -17,12 +17,13 @@ from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from accounts.models import Job, JobCategory, Profile, Tag, TagCategory
 from accounts.utils import save_page_log
 from advertisements.utils import get_random_advertisements
 
+from . import staging_media
 from .context_processors import unread_recruit_messages
 from .models import (
     PostVideo, PostVideoComment, PostVideoImage, PostVideoLike, Recruit, RecruitBlock,
@@ -251,6 +252,7 @@ def feed(request):
 
     return render(request, "videos/feed.html", {
         "feed_items": feed_items,
+        "staging_feed_media": staging_media.enabled(),
         "liked_ids": liked_ids,
         "is_feed": True,
         "feed_mode": mode,
@@ -297,6 +299,32 @@ def upload(request):
             return render(request, "videos/upload.html", {
                 "error": "ファイルを選択してください"
             })
+
+        protected_media = staging_media.enabled()
+        if protected_media and any(item.size > staging_media.MAX_BYTES for item in media_list):
+            return render(request, "videos/upload.html", {"error": "検証環境では1ファイル20 MBまでです。"})
+        if protected_media and (
+            (media_type == "image" and len(media_list) <= 6)
+            or (media_type == "video" and len(media_list) == 1)
+        ):
+            from cloudinary.exceptions import Error as CloudinaryError
+
+            try:
+                assets = [staging_media.save_original(item, media_type) for item in media_list]
+            except CloudinaryError:
+                return render(request, "videos/upload.html", {"error": "検証用ストレージへの保存に失敗しました。"}, status=502)
+            with transaction.atomic():
+                post = PostVideo.objects.create(
+                    user=request.user, media_type=media_type, caption=caption,
+                    video=f"{assets[0].public_id}.{assets[0].format}" if media_type == "video" else "",
+                )
+                if media_type == "image":
+                    PostVideoImage.objects.bulk_create(
+                        [PostVideoImage(post=post, image=asset) for asset in assets]
+                    )
+            return redirect("feed")
+        if protected_media:
+            return render(request, "videos/upload.html", {"error": "画像は6枚、動画は1本までです。"})
 
         # =========================
         # 🖼️ 画像投稿
@@ -360,30 +388,44 @@ def upload(request):
 # =========================
 # ❤️ Feedいいね
 # =========================
-@require_POST
+@never_cache
+@require_http_methods(["GET", "POST"])
 def toggle_like(request, post_id):
-
-    # 未ログインの場合
     if not request.user.is_authenticated:
         return JsonResponse({
             "authenticated": False,
             "login_url": reverse("accounts:login"),
         }, status=401)
 
-    post = get_object_or_404(PostVideo.objects.filter(user__is_active=True), pk=post_id)
-    if is_blocked(request.user.pk, post.user_id):
-        raise Http404
-    if not within_limit("feed-like", request.user.pk, 60, 60):
-        return JsonResponse({"error": "時間をおいて再度お試しください。"}, status=429)
-
-    _, created = PostVideoLike.objects.get_or_create(user=request.user, post=post)
-
-    return JsonResponse({
-        "authenticated": True,
-        "liked": True,
-        "already_liked": not created,
-        "count": post.likes.count(),
-    })
+    desired = request.POST.get("liked", "1")
+    if request.method == "POST" and desired not in ("0", "1"):
+        return JsonResponse({"error": "いいねの状態を確認してください。"}, status=400)
+    try:
+        with transaction.atomic():
+            posts = PostVideo.objects.filter(user__is_active=True)
+            if request.method == "POST":
+                posts = posts.select_for_update(of=("self",))
+            post = get_object_or_404(posts, pk=post_id)
+            if is_blocked(request.user.pk, post.user_id):
+                raise Http404
+            likes = post.likes.filter(user=request.user)
+            created = False
+            if request.method == "POST":
+                if not within_limit("feed-like", request.user.pk, 60, 60):
+                    return JsonResponse({"error": "時間をおいて再度お試しください。"}, status=429)
+                if desired == "1":
+                    _, created = post.likes.get_or_create(user=request.user)
+                else:
+                    likes.delete()
+            payload = {
+                "authenticated": True,
+                "liked": likes.exists(),
+                "already_liked": not created and desired == "1",
+                "count": post.likes.count(),
+            }
+    except DatabaseError:
+        return JsonResponse({"error": "いいねの状態を確認できませんでした。"}, status=503)
+    return JsonResponse(payload)
 
 
 # =========================
@@ -451,6 +493,7 @@ def user_video_feed(request, username):
     start = int(request.GET.get("start", 0))
 
     return render(request, "videos/feed.html", {
+        "staging_feed_media": staging_media.enabled(),
         "posts": posts,
         "start_index": start
     })

@@ -2260,3 +2260,9 @@ body.comment-keyboard-open .video-card {
     flex: none;
     font-size: .8rem;
 }
+
+.feed-like-symbol::before { content: "♡"; }
+.like-btn[data-liked="1"] .feed-like-symbol::before {
+    content: "♥";
+    color: #ff709a;
+}

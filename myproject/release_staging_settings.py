@@ -30,12 +30,14 @@ from .settings import *  # noqa: E402,F403
 
 STAGING_ACCESS_PASSWORD = required("STAGE_ACCESS_PASSWORD")
 EXTERNAL_ADS_ENABLED = False
+STAGING_FEED_MEDIA = True
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
         directive: tuple(
             source for source in sources
             if not any(domain in source for domain in (
                 "googlesyndication.com", "adtrafficquality.google", "a8.net", "the-spirytus-sns.com",
+                "res.cloudinary.com",
             ))
         )
         for directive, sources in CONTENT_SECURITY_POLICY["DIRECTIVES"].items()

@@ -1,0 +1,118 @@
+"""Authenticated Cloudinary originals for synthetic Feed uploads on staging."""
+
+import re
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+import cloudinary
+import cloudinary.uploader
+import requests
+from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponse, StreamingHttpResponse
+from django.shortcuts import get_object_or_404
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
+
+from .models import PostVideo, PostVideoImage
+from .recruit_access import is_blocked
+from .recruit_safety import within_limit
+
+MAX_BYTES = 20 * 1024 * 1024
+ASSET = re.compile(r"spirytus-stage-feed/[a-zA-Z0-9_-]+\.(?:jpg|png|webp|gif|mp4|webm)\Z")
+TYPES = {
+    "jpg": "image/jpeg", "png": "image/png", "webp": "image/webp",
+    "gif": "image/gif", "mp4": "video/mp4", "webm": "video/webm",
+}
+
+
+def enabled():
+    return getattr(settings, "STAGING_FEED_MEDIA", False)
+
+
+def save_original(upload, resource_type):
+    resource = cloudinary.uploader.upload_resource(
+        upload, type="authenticated", resource_type=resource_type,
+        public_id=f"spirytus-stage-feed/{uuid4().hex}", overwrite=False,
+        allowed_formats=["jpg", "png", "webp", "gif"] if resource_type == "image" else ["mp4", "webm"],
+    )
+    return resource
+
+
+def cloud_original(name, resource_type, range_header=None, head=False):
+    url = cloudinary.CloudinaryResource(
+        public_id=name, type="authenticated", resource_type=resource_type,
+    ).build_url(sign_url=True, secure=True, cloud_name=settings.CLOUDINARY_PUBLIC_CLOUD_NAME,
+                private_cdn=False, secure_distribution=None, cname=None)
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.netloc != "res.cloudinary.com":
+        raise ValueError("Unexpected media origin")
+    return requests.request(
+        "HEAD" if head else "GET", url, stream=True, timeout=(3, 8), allow_redirects=False,
+        headers={"Range": range_header} if range_header else {},
+    )
+
+
+@login_required
+@never_cache
+@require_safe
+def feed_original(request, kind, pk):
+    if not enabled() or kind not in ("image", "video"):
+        raise Http404
+    if kind == "image":
+        image = get_object_or_404(PostVideoImage.objects.select_related("post"), pk=pk)
+        post, resource = image.post, image.image
+        if not resource or resource.type != "authenticated" or resource.resource_type != "image":
+            raise Http404
+        name = f"{resource.public_id}.{resource.format}"
+    else:
+        post = get_object_or_404(PostVideo, pk=pk, media_type="video")
+        name = post.video.name or ""
+    if not ASSET.fullmatch(name) or not post.user.is_active or is_blocked(request.user.pk, post.user_id):
+        raise Http404
+    if not within_limit("stage-feed-media", request.user.pk, 90, 60):
+        return HttpResponse(status=429)
+    range_header = request.headers.get("Range")
+    if range_header and not re.fullmatch(r"bytes=(?:[0-9]{1,9}-[0-9]{0,9}|-[0-9]{1,9})", range_header):
+        return HttpResponse(status=416)
+    try:
+        upstream = cloud_original(name, kind, range_header, request.method == "HEAD")
+        length = int(upstream.headers.get("Content-Length", "0"))
+        if upstream.status_code == 416:
+            upstream.close()
+            return HttpResponse(status=416)
+        if upstream.status_code not in (200, 206) or not 0 < length <= MAX_BYTES:
+            upstream.close()
+            return HttpResponse(status=502)
+    except (requests.RequestException, ValueError):
+        return HttpResponse(status=502)
+
+    async def chunks():
+        remaining = length
+        source = iter(upstream.iter_content(65536))
+        try:
+            while remaining:
+                chunk = await sync_to_async(next, thread_sensitive=False)(source, b"")
+                if not chunk or len(chunk) > remaining:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+        except requests.RequestException:
+            return
+        finally:
+            upstream.close()
+
+    if request.method == "HEAD":
+        upstream.close()
+        response = HttpResponse(status=upstream.status_code)
+    else:
+        response = StreamingHttpResponse(chunks(), status=upstream.status_code)
+        response._resource_closers.append(upstream.close)
+    response["Content-Type"] = TYPES[name.rsplit(".", 1)[1]]
+    response["Content-Length"] = str(length)
+    response["X-Content-Type-Options"] = "nosniff"
+    for header in ("Accept-Ranges", "Content-Range"):
+        if header in upstream.headers:
+            response[header] = upstream.headers[header]
+    return response

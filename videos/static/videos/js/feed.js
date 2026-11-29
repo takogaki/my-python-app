@@ -54,61 +54,46 @@ document.addEventListener("DOMContentLoaded", () => {
 
         e.stopPropagation();
 
-        // いいね済みなら何もしない
-        if (btn.dataset.liked === "1") {
-            return;
+        if (btn.disabled) return;
+        const card = getCard(btn);
+        const desired = btn.dataset.liked === "1" ? "0" : "1";
+        const url = `/videos/like/${btn.dataset.id}/`;
+        const status = document.getElementById("feedLikeStatus");
+        btn.disabled = true;
+        if (status) status.hidden = true;
+
+        function renderLike(data) {
+            btn.querySelector(".count").textContent = data.count;
+            btn.classList.toggle("liked", data.liked);
+            btn.dataset.liked = data.liked ? "1" : "0";
+            btn.setAttribute("aria-pressed", String(data.liked));
         }
 
-        const card = getCard(btn);
-        const postId = btn.dataset.id;
-
-        // 連打防止
-        if (btn.disabled) return;
-        btn.disabled = true;
-
         try {
-            const res = await fetch(`/videos/like/${postId}/`, {
+            const res = await fetch(url, {
                 method: "POST",
-                headers: {
-                    "X-CSRFToken": getCSRFToken(),
-                    "X-Requested-With": "XMLHttpRequest",
-                }
+                headers: {"X-CSRFToken": getCSRFToken()},
+                body: new URLSearchParams({liked: desired}),
             });
-
-            // 未ログインの場合
             if (res.status === 401) {
-                const data = await res.json();
-
-                if (data.login_url) {
-                    window.location.href = data.login_url;
-                }
-
+                window.location.href = (await res.json()).login_url;
                 return;
             }
-
-            if (!res.ok) {
-                console.error("like request failed:", res.status);
-                return;
-            }
-
+            if (!res.ok) throw new Error("Like request failed");
             const data = await res.json();
-
-            btn.querySelector(".count").textContent = data.count;
-
-            if (data.liked) {
-                btn.classList.add("liked");
-                btn.dataset.liked = "1";
-                btn.setAttribute("aria-pressed", "true");
-
-                // 新規いいねのときだけ演出
-                if (!data.already_liked) {
-                    spawnHearts(card);
-                }
+            renderLike(data);
+            if (data.liked && !data.already_liked) spawnHearts(card);
+        } catch {
+            try {
+                const current = await fetch(url, {cache: "no-store"});
+                if (current.ok) renderLike(await current.json());
+            } catch {
+                // Keep the last confirmed state while offline.
             }
-
-        } catch (err) {
-            console.error("like error", err);
-
+            if (status) {
+                status.textContent = "いいねの更新を確認できませんでした。再度お試しください。";
+                status.hidden = false;
+            }
         } finally {
             btn.disabled = false;
         }
