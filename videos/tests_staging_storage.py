@@ -46,3 +46,16 @@ class StagingStorageTests(TestCase):
         ):
             with self.assertRaises(ValueError):
                 default_storage.save("kyc/id/fixture.jpg", ContentFile(b"fixture"))
+
+
+    def test_storage_quota_fails_without_persisting_overflow(self):
+        from myproject.staging_storage import StagingQuotaExceeded
+
+        with tempfile.TemporaryDirectory() as root, self.settings(
+            STAGING_MEDIA_ROOT=root, STAGING_MEDIA_QUOTA_BYTES=8,
+            STORAGES={**settings.STORAGES, "default": {"BACKEND": "myproject.staging_storage.StagingStorage"}},
+        ):
+            default_storage.save("videos/first.mp4", ContentFile(b"123456"))
+            with self.assertRaises(StagingQuotaExceeded):
+                default_storage.save("videos/second.mp4", ContentFile(b"789"))
+            self.assertFalse(default_storage.exists("videos/second.mp4"))

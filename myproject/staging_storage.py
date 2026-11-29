@@ -1,6 +1,8 @@
 """Ephemeral, private storage for synthetic staging media."""
 
+import fcntl
 import mimetypes
+import shutil
 import re
 from pathlib import Path
 from uuid import uuid4
@@ -10,6 +12,10 @@ from django.conf import settings
 from django.core.files.storage import FileSystemStorage, default_storage
 from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.urls import reverse
+
+
+class StagingQuotaExceeded(Exception):
+    pass
 
 
 class StagingStorage(FileSystemStorage):
@@ -27,7 +33,17 @@ class StagingStorage(FileSystemStorage):
     def _save(self, name, content):
         if not name.startswith(("videos/", "recruits/")):
             raise ValueError("This upload is disabled on staging.")
-        return super()._save(name, content)
+        root = Path(self.location)
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        lock_path = root / ".quota.lock"
+        with lock_path.open("a") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            used = sum(entry.stat().st_size for entry in root.rglob("*") if entry.is_file())
+            limit = getattr(settings, "STAGING_MEDIA_QUOTA_BYTES", 128 * 1024 * 1024)
+            if (content.size > 20 * 1024 * 1024 or used + content.size > limit
+                    or shutil.disk_usage(root).free - content.size < 32 * 1024 * 1024):
+                raise StagingQuotaExceeded
+            return super()._save(name, content)
 
 
 def local_response(request, name):
@@ -83,6 +99,10 @@ class StagingUploadScope:
 
     def __call__(self, request):
         return self.get_response(request)
+
+    def process_exception(self, request, exception):
+        if isinstance(exception, StagingQuotaExceeded):
+            return HttpResponse("検証用メディアの容量上限に達しました。", status=507)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
         match = request.resolver_match
