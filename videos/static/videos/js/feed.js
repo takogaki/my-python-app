@@ -98,6 +98,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (data.liked) {
                 btn.classList.add("liked");
                 btn.dataset.liked = "1";
+                btn.setAttribute("aria-pressed", "true");
 
                 // 新規いいねのときだけ演出
                 if (!data.already_liked) {

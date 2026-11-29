@@ -144,13 +144,25 @@ def feed(request):
     mode = request.GET.get("mode", request.session.get("feed_mode", "all"))
     if target_post_id:
         mode = "posts"
-    if mode not in ("all", "posts", "recruits"):
+    if mode not in ("all", "posts", "recruits", "nearby"):
         mode = "all"
     if "mode" in request.GET and request.session.get("feed_mode") != mode:
         request.session["feed_mode"] = mode
 
+    recruit_only = mode in ("recruits", "nearby")
+    filters = request.GET.copy()
+    filters.pop("residence", None)
+    if mode == "nearby" and request.GET.get("residence") == "1" and request.user.is_authenticated:
+        residence = RecruitPreference.objects.filter(user=request.user).values(
+            "residence_prefecture", "residence_municipality",
+        ).first()
+        if residence and residence["residence_prefecture"] in PREFECTURES:
+            filters["prefecture"] = residence["residence_prefecture"]
+            filters["municipality"] = residence["residence_municipality"]
+    needs_area = mode == "nearby" and filters.get("prefecture") not in PREFECTURES
+
     posts = PostVideo.objects.none()
-    if mode != "recruits":
+    if not recruit_only:
         post_likes = PostVideoLike.objects.filter(post_id=OuterRef("pk")).order_by().values("post_id")
         user_likes = User.objects.filter(pk=OuterRef("user_id")).order_by().values("pk")
         posts = (
@@ -163,7 +175,7 @@ def feed(request):
             .order_by("-created_at", "-pk")
         )
     recruits = Recruit.objects.none()
-    if mode != "posts":
+    if mode != "posts" and not needs_area:
         approved = RecruitParticipant.objects.filter(
             recruit_id=OuterRef("pk"), status="approved",
         ).order_by().values("recruit_id").annotate(total=Count("pk")).values("total")
@@ -174,21 +186,21 @@ def feed(request):
         ).annotate(approved_total=Coalesce(Subquery(approved), Value(0)))
         if request.user.is_authenticated:
             recruits = with_viewer_state(recruits, request.user)
-            if mode == "recruits":
+            if recruit_only:
                 recruits = with_profile_matches(recruits, request.user)
-        if mode == "recruits":
-            recruits = filter_recruits(recruits, request.GET, request.user)
+        if recruit_only:
+            recruits = filter_recruits(recruits, filters, request.user)
             if request.GET.get("eligible") == "1":
                 recruits = eligible_recruits(recruits, request.user)
 
-    params = request.GET.copy()
+    params = filters.copy()
     params.pop("page", None)
     params.pop("post", None)
     params["mode"] = mode
     recruit_order = ["-created_at", "-pk"]
-    if mode == "recruits" and request.GET.get("sort") == "event":
+    if recruit_only and request.GET.get("sort") == "event":
         recruit_order = [F("start_time").asc(nulls_last=True), "pk"]
-    elif mode == "recruits" and request.GET.get("sort") == "match" and request.user.is_authenticated:
+    elif recruit_only and request.GET.get("sort") == "match" and request.user.is_authenticated:
         recruit_order = ["-tag_match", "-job_match", *recruit_order]
     try:
         requested_page = max(int(request.GET.get("page", 1)), 1)
@@ -248,9 +260,11 @@ def feed(request):
         "next_page": page_number + 1 if page_number < page_count else None,
         "prefectures": PREFECTURES,
         "category_choices": Recruit.CATEGORY_CHOICES,
-        "filters": request.GET,
-        "filter_jobs": JobCategory.objects.order_by("order", "pk") if mode == "recruits" else (),
-        "filter_tags": TagCategory.objects.prefetch_related("tags").order_by("order", "pk") if mode == "recruits" else (),
+        "filters": filters,
+        "recruit_only": recruit_only,
+        "needs_area": needs_area,
+        "filter_jobs": JobCategory.objects.order_by("order", "pk") if recruit_only else (),
+        "filter_tags": TagCategory.objects.prefetch_related("tags").order_by("order", "pk") if recruit_only else (),
     })
 
 
@@ -356,16 +370,13 @@ def toggle_like(request, post_id):
             "login_url": reverse("accounts:login"),
         }, status=401)
 
-    post = get_object_or_404(
-        PostVideo,
-        id=post_id
-    )
+    post = get_object_or_404(PostVideo.objects.filter(user__is_active=True), pk=post_id)
+    if is_blocked(request.user.pk, post.user_id):
+        raise Http404
+    if not within_limit("feed-like", request.user.pk, 60, 60):
+        return JsonResponse({"error": "時間をおいて再度お試しください。"}, status=429)
 
-    # すでにいいね済みか確認
-    like, created = PostVideoLike.objects.get_or_create(
-        user=request.user,
-        post=post
-    )
+    _, created = PostVideoLike.objects.get_or_create(user=request.user, post=post)
 
     return JsonResponse({
         "authenticated": True,

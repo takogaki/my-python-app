@@ -15,19 +15,28 @@ Spirytus動画｜SPIRYTUS
 <div id="tiktok-root"{% if is_feed %} class="main-feed"{% endif %}>
 
     {% if is_feed %}
+    <div class="feed-controls">
     <nav class="recruit-filter-bar" aria-label="Feedの表示">
         <a class="recruit-filter-btn" href="?mode=all" {% if feed_mode == "all" %}aria-current="page"{% endif %}>すべて</a>
-        <a class="recruit-filter-btn" href="?mode=posts" {% if feed_mode == "posts" %}aria-current="page"{% endif %}>通常投稿</a>
-        <a class="recruit-filter-btn" href="?mode=recruits" {% if feed_mode == "recruits" %}aria-current="page"{% endif %}>募集</a>
+        <a class="recruit-filter-btn" href="?mode=posts" {% if feed_mode == "posts" %}aria-current="page"{% endif %}>Feedのみ</a>
+        <a class="recruit-filter-btn" href="?mode=recruits" {% if feed_mode == "recruits" %}aria-current="page"{% endif %}>募集のみ</a>
+        <a class="recruit-filter-btn" href="?mode=nearby" {% if feed_mode == "nearby" %}aria-current="page"{% endif %}>近くの募集</a>
     </nav>
+    {% if request.user.is_authenticated %}
+    <nav class="feed-create-links" aria-label="新規作成">
+        <a href="{% url 'video_upload' %}">通常投稿を作成</a>
+        <a href="{% url 'recruit_create' %}">募集を作成</a>
+    </nav>
+    {% endif %}
     <p id="feedModeLoading" class="feed-mode-loading" role="status" hidden>読み込み中…</p>
 
+    {% if recruit_only %}
     {% if feed_mode == "recruits" %}
     <nav class="recruit-quick-filters" aria-label="募集の主要な絞り込み">
         <a href="?mode=recruits&amp;sort=match">おすすめ</a><a href="?mode=recruits">新着</a>
         <a href="?mode=recruits&amp;day=today">今日</a><a href="?mode=recruits&amp;day=now">今から</a>
         <a href="?mode=recruits&amp;day=tomorrow">明日</a><a href="?mode=recruits&amp;day=week">今週</a>
-        <a href="#feed-area-filter" onclick="document.querySelector('.feed-search').open = true">近くの募集</a>
+        <a href="?mode=nearby">近くの募集</a>
         <a href="?mode=recruits&amp;available=1">空き枠あり</a>
         {% if request.user.is_authenticated %}
         <a href="?mode=recruits&amp;tag_match=1">趣味が一致</a><a href="?mode=recruits&amp;job_match=1">職業・業種が一致</a>
@@ -35,10 +44,14 @@ Spirytus動画｜SPIRYTUS
         <a href="?mode=recruits&amp;favorites=1">お気に入り</a>
         {% endif %}
     </nav>
-    <details class="feed-search">
+    {% endif %}
+    {% if feed_mode == "nearby" and request.user.is_authenticated %}
+    <p class="feed-area-info"><a href="?mode=nearby&amp;residence=1">保存済みの居住エリアで探す</a></p>
+    {% endif %}
+    <details class="feed-search"{% if feed_mode == "nearby" %} open{% endif %}>
         <summary>募集を絞り込む{% if filters.prefecture %}（{{ filters.prefecture }}）{% endif %}</summary>
         <form method="get">
-            <input type="hidden" name="mode" value="recruits">
+            <input type="hidden" name="mode" value="{{ feed_mode }}">
             <label>開催エリア
                 <select name="prefecture" id="feed-area-filter">
                     <option value="">全国</option>
@@ -96,10 +109,11 @@ Spirytus動画｜SPIRYTUS
             <label><input type="checkbox" name="favorites" value="1" {% if filters.favorites == "1" %}checked{% endif %}>お気に入りのみ</label>
             {% endif %}
             <button type="submit">絞り込む</button>
-            <a href="?mode=recruits">絞り込みを解除</a>
+            <a href="?mode={{ feed_mode }}">絞り込みを解除</a>
         </form>
     </details>
     {% endif %}
+    </div>
     {% endif %}
 
     <!-- =========================
@@ -115,7 +129,11 @@ Spirytus動画｜SPIRYTUS
             {% with post=item.data %}
             <div id="post-{{ post.id }}" class="video-card snap-item">
             
-                <div class="double-heart">❤️</div>
+                <header class="feed-post-meta">
+                    <span>{{ post.user.username }}</span>
+                    <time datetime="{{ post.created_at|date:'c' }}">{{ post.created_at|date:"n月j日 H:i" }}</time>
+                </header>
+                <div class="double-heart" aria-hidden="true">❤️</div>
             
                 <div class="actions">
             
@@ -141,14 +159,14 @@ Spirytus動画｜SPIRYTUS
                     {% endif %}
             
                     <!-- ❤️ Like -->
-                    <button class="action-btn like-btn" data-id="{{ post.id }}"
+                    <button type="button" class="action-btn like-btn" aria-label="いいね" aria-pressed="{% if post.id in liked_ids %}true{% else %}false{% endif %}" data-id="{{ post.id }}"
                         data-liked="{% if post.id in liked_ids %}1{% else %}0{% endif %}">
                         <span class="icon">❤️</span>
                         <span class="count">{{ post.likes_total }}</span>
                     </button>
             
                     <!-- 💬 コメント -->
-                    <button class="action-btn comment-btn">
+                    <button type="button" class="action-btn comment-btn" aria-label="コメント">
                         <span class="icon">💬</span>
                         <span class="count">{{ post.comment_count }}</span>
                     </button>
@@ -213,7 +231,7 @@ Spirytus動画｜SPIRYTUS
                 
                 {# 旧仕様の1枚画像 #}
                 
-                <img src="{{ post.image.url }}" class="feed-post-image" alt="">
+                <img src="{{ post.image.url }}" class="feed-post-image" alt="" loading="lazy">
                 
                 {% endif %}
                 
@@ -427,7 +445,7 @@ Spirytus動画｜SPIRYTUS
             
             {% empty %}
             <div class="feed-empty">
-                {% if feed_mode == "recruits" %}条件に合う募集はありません。{% else %}表示できる投稿がありません。{% endif %}
+                {% if needs_area %}都道府県を選択すると、公開開催エリアで募集を探せます。{% elif recruit_only %}条件に合う募集はありません。{% else %}表示できる投稿がありません。{% endif %}
             </div>
             {% endfor %}
 

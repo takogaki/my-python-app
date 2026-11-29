@@ -2168,3 +2168,95 @@ body.comment-keyboard-open .video-card {
 }
 .feed-search summary { min-height: 36px; }
 .feed-search input[type="number"] { max-width: 8em; }
+
+.feed-create-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .5rem;
+    padding: .5rem 1rem;
+}
+
+.feed-create-links a, .feed-area-info a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    padding: .25rem .85rem;
+    border-radius: .65rem;
+    background: #352744;
+    color: #fff;
+}
+
+.feed-area-info {
+    text-align: center;
+}
+
+#tiktok-root.main-feed {
+    display: flex;
+    flex-direction: column;
+}
+
+.feed-controls {
+    flex: none;
+    position: relative;
+    z-index: 9001;
+    max-height: 52%;
+    overflow: auto;
+    color: #fff;
+    background: #15141c;
+}
+
+#tiktok-root.main-feed .feed-controls .recruit-filter-bar,
+.feed-controls .recruit-quick-filters,
+.feed-controls .feed-search,
+.feed-controls .feed-mode-loading {
+    position: static;
+}
+
+#tiktok-root.main-feed .feed-controls .recruit-filter-bar {
+    min-height: 48px;
+    height: auto;
+    flex-wrap: wrap;
+}
+
+.feed-controls .recruit-filter-btn {
+    min-height: 44px;
+    flex: 1 0 auto;
+    padding-inline: .45rem;
+}
+
+.feed-controls .feed-search {
+    margin: .4rem .7rem;
+}
+
+.feed-controls .feed-area-info {
+    margin: .25rem;
+}
+
+#tiktok-root.main-feed .video-feed {
+    position: relative !important;
+    inset: auto !important;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.feed-post-meta {
+    position: absolute;
+    z-index: 2;
+    top: .75rem;
+    left: .75rem;
+    display: flex;
+    gap: .5rem;
+    align-items: baseline;
+    max-width: calc(100% - 5rem);
+    overflow-wrap: anywhere;
+    padding: .38rem .6rem;
+    border-radius: .5rem;
+    color: #fff;
+    background: rgba(21, 20, 28, .85);
+}
+
+.feed-post-meta time {
+    flex: none;
+    font-size: .8rem;
+}

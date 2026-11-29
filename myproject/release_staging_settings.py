@@ -28,6 +28,21 @@ if os.environ.get("CLOUDINARY_URL"):
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 from .settings import *  # noqa: E402,F403
 
+STAGING_ACCESS_PASSWORD = required("STAGE_ACCESS_PASSWORD")
+EXTERNAL_ADS_ENABLED = False
+CONTENT_SECURITY_POLICY = {
+    "DIRECTIVES": {
+        directive: tuple(
+            source for source in sources
+            if not any(domain in source for domain in (
+                "googlesyndication.com", "adtrafficquality.google", "a8.net", "the-spirytus-sns.com",
+            ))
+        )
+        for directive, sources in CONTENT_SECURITY_POLICY["DIRECTIVES"].items()
+    }
+}
+CONTENT_SECURITY_POLICY["DIRECTIVES"]["connect-src"] += (f"wss://{host}",)
+
 ALLOWED_HOSTS = [host]
 CSRF_TRUSTED_ORIGINS = [f"https://{host}"]
 SITE_URL = f"https://{host}"

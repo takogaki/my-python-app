@@ -213,6 +213,7 @@ TEMPLATES = [
                 "accounts.context_processors.user_count",
                 "accounts.context_processors.visitor_counts",
                 "videos.context_processors.recruit_unread_count",
+                "advertisements.context_processors.external_ads",
                 "accounts.context_processors.notification_unread_count",
             ],
         },
@@ -357,6 +358,8 @@ LOGGING = {
 # ==============================
 # 🛡️ CSP（セキュリティ）
 # ==============================
+EXTERNAL_ADS_ENABLED = True
+
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
         "default-src": ("'self'",),

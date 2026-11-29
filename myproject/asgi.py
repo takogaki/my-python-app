@@ -1,6 +1,8 @@
 import os
 import django
 
+from django.conf import settings
+
 from channels.routing import ProtocolTypeRouter, URLRouter
 from channels.auth import AuthMiddlewareStack
 from django.core.asgi import get_asgi_application
@@ -55,3 +57,8 @@ application = ProtocolTypeRouter({
         )
     ),
 })
+
+if getattr(settings, "STAGING_ACCESS_PASSWORD", None):
+    from .staging_access import StagingAccess
+
+    application = StagingAccess(application, settings.ALLOWED_HOSTS[0], settings.STAGING_ACCESS_PASSWORD)
