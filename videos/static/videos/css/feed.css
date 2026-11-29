@@ -2302,10 +2302,34 @@ body:has(.feed-post-image.image-fullscreen) .site-footer {
         max-height: calc(100% - 1rem);
     }
 
+    #tiktok-root .video-card:not(.recruit-card) > .caption {
+        bottom: .25rem;
+        max-height: 2.75rem;
+        overflow-y: auto;
+    }
+
     #tiktok-root .video-card .actions {
-        bottom: 3rem !important;
+        bottom: .25rem !important;
         flex-direction: row !important;
         width: auto !important;
         gap: .75rem;
+    }
+}
+
+/* Put Feed modes and creation links on one row when landscape space allows. */
+@media (min-width: 720px) and (max-height: 520px) and (orientation: landscape) {
+    #tiktok-root.main-feed .feed-controls:has(.feed-create-links) {
+        display: flex;
+        flex-wrap: wrap;
+    }
+
+    #tiktok-root.main-feed .feed-controls:has(.feed-create-links) .recruit-filter-bar {
+        flex: 1 0 auto;
+        width: auto;
+    }
+
+    .feed-controls .feed-create-links {
+        align-items: center;
+        padding: .15rem .5rem;
     }
 }
