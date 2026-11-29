@@ -1,0 +1,48 @@
+import asyncio
+import tempfile
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.test import TestCase
+from django.urls import reverse
+
+from .models import PostVideo, RecruitBlock
+from .tests import make_recruit, make_user
+
+
+class StagingStorageTests(TestCase):
+    def test_private_recruit_image_and_feed_video(self):
+        with tempfile.TemporaryDirectory() as root, self.settings(
+            STAGING_LOCAL_MEDIA=True, STAGING_FEED_MEDIA=True, STAGING_MEDIA_ROOT=root,
+            STORAGES={**settings.STORAGES, "default": {"BACKEND": "myproject.staging_storage.StagingStorage"}},
+        ):
+            owner, viewer = make_user("storage_owner"), make_user("storage_viewer")
+            name = "recruits/" + "a" * 32 + ".jpg"
+            default_storage.save(name, ContentFile(b"fixture"))
+            make_recruit(owner, image=name)
+            url = reverse("stage_local_media", kwargs={"name": name})
+            self.assertEqual(self.client.get(url).status_code, 302)
+            self.client.force_login(viewer)
+            response = self.client.get(url, HTTP_RANGE="bytes=1-3")
+            self.assertEqual(response.status_code, 206)
+            self.assertIn("no-store", response["Cache-Control"])
+            async def read():
+                return b"".join([chunk async for chunk in response.streaming_content])
+            self.assertEqual(asyncio.run(read()), b"ixt")
+            RecruitBlock.objects.create(blocker=owner, blocked=viewer)
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.client.force_login(owner)
+            video = "videos/" + "b" * 32 + ".mp4"
+            default_storage.save(video, ContentFile(b"video"))
+            post = PostVideo.objects.create(user=owner, media_type="video", video=video)
+            self.assertEqual(self.client.head(reverse("stage_feed_original", args=["video", post.pk])).status_code, 200)
+            self.assertEqual(self.client.get(default_storage.url(video)).status_code, 404)
+
+    def test_sensitive_folders_reject_writes(self):
+        with tempfile.TemporaryDirectory() as root, self.settings(
+            STAGING_MEDIA_ROOT=root,
+            STORAGES={**settings.STORAGES, "default": {"BACKEND": "myproject.staging_storage.StagingStorage"}},
+        ):
+            with self.assertRaises(ValueError):
+                default_storage.save("kyc/id/fixture.jpg", ContentFile(b"fixture"))

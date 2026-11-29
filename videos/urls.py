@@ -8,6 +8,8 @@ urlpatterns = [
 
     path("stage-media/<str:kind>/<int:pk>/", staging_media.feed_original, name="stage_feed_original"),
 
+    path("stage-local/<path:name>", staging_media.staging_local_media, name="stage_local_media"),
+
     # 🔥 いいねAPI
     path("like/<int:post_id>/", views.toggle_like, name="toggle_like"),
 

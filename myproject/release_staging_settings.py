@@ -2,6 +2,7 @@
 
 import os
 import re
+import tempfile
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -31,6 +32,11 @@ from .settings import *  # noqa: E402,F403
 STAGING_ACCESS_PASSWORD = required("STAGE_ACCESS_PASSWORD")
 EXTERNAL_ADS_ENABLED = False
 STAGING_FEED_MEDIA = True
+STAGING_LOCAL_MEDIA = True
+STAGING_MEDIA_ROOT = tempfile.mkdtemp(prefix="spirytus-private-media-")
+STORAGES = {**STORAGES, "default": {"BACKEND": "myproject.staging_storage.StagingStorage"}}
+MIDDLEWARE = [*MIDDLEWARE, "myproject.staging_storage.StagingUploadScope"]
+RECRUIT_SHARE_MEETING_DETAILS = False
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
         directive: tuple(

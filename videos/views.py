@@ -311,6 +311,8 @@ def upload(request):
 
             try:
                 assets = [staging_media.save_original(item, media_type) for item in media_list]
+            except ValidationError as exc:
+                return render(request, "videos/upload.html", {"error": exc.message}, status=400)
             except CloudinaryError:
                 return render(request, "videos/upload.html", {"error": "検証用ストレージへの保存に失敗しました。"}, status=502)
             with transaction.atomic():

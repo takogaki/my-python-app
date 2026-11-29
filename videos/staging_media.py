@@ -6,6 +6,11 @@ from uuid import uuid4
 
 import cloudinary
 import cloudinary.uploader
+from pathlib import Path
+from django.core.files.storage import default_storage
+from PIL import Image, UnidentifiedImageError
+from django.core.exceptions import ValidationError
+from myproject.staging_storage import local_response
 import requests
 from asgiref.sync import sync_to_async
 from django.conf import settings
@@ -15,8 +20,8 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from .models import PostVideo, PostVideoImage
-from .recruit_access import is_blocked
+from .models import PostVideo, PostVideoImage, Recruit
+from .recruit_access import is_blocked, visible_recruits
 from .recruit_safety import within_limit
 
 MAX_BYTES = 20 * 1024 * 1024
@@ -32,6 +37,23 @@ def enabled():
 
 
 def save_original(upload, resource_type):
+    if getattr(settings, "STAGING_LOCAL_MEDIA", False):
+        extension = Path(upload.name).suffix.lower()
+        if resource_type == "image":
+            try:
+                with Image.open(upload) as image:
+                    extension = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "GIF": ".gif"}[image.format]
+                    image.verify()
+            except (OSError, KeyError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
+                raise ValidationError("画像形式を確認してください。") from exc
+        elif extension not in {".mp4", ".webm"}:
+            raise ValidationError("動画はMP4またはWebMを指定してください。")
+        upload.seek(0)
+        name = default_storage.save(f"videos/{uuid4().hex}{extension}", upload)
+        stem, _, media_format = name.rpartition(".")
+        return cloudinary.CloudinaryResource(
+            public_id=stem, format=media_format, type="authenticated", resource_type=resource_type,
+        )
     resource = cloudinary.uploader.upload_resource(
         upload, type="authenticated", resource_type=resource_type,
         public_id=f"spirytus-stage-feed/{uuid4().hex}", overwrite=False,
@@ -69,10 +91,16 @@ def feed_original(request, kind, pk):
     else:
         post = get_object_or_404(PostVideo, pk=pk, media_type="video")
         name = post.video.name or ""
-    if not ASSET.fullmatch(name) or not post.user.is_active or is_blocked(request.user.pk, post.user_id):
+    if not post.user.is_active or is_blocked(request.user.pk, post.user_id):
         raise Http404
     if not within_limit("stage-feed-media", request.user.pk, 90, 60):
         return HttpResponse(status=429)
+    if getattr(settings, "STAGING_LOCAL_MEDIA", False):
+        if not re.fullmatch(r"videos/[a-f0-9]{32}\.(?:jpg|png|webp|gif|mp4|webm)", name):
+            raise Http404
+        return local_response(request, name)
+    if not ASSET.fullmatch(name):
+        raise Http404
     range_header = request.headers.get("Range")
     if range_header and not re.fullmatch(r"bytes=(?:[0-9]{1,9}-[0-9]{0,9}|-[0-9]{1,9})", range_header):
         return HttpResponse(status=416)
@@ -116,3 +144,21 @@ def feed_original(request, kind, pk):
         if header in upstream.headers:
             response[header] = upstream.headers[header]
     return response
+
+
+@login_required
+@never_cache
+@require_safe
+def staging_local_media(request, name):
+    if not getattr(settings, "STAGING_LOCAL_MEDIA", False):
+        raise Http404
+    if not re.fullmatch(r"recruits/[a-f0-9]{32}\.jpg", name):
+        raise Http404
+    recruit = get_object_or_404(Recruit, image=name)
+    if recruit.user_id != request.user.pk and not visible_recruits(
+        Recruit.objects.filter(is_active=True, pk=recruit.pk), request.user,
+    ).exists():
+        raise Http404
+    if not within_limit("stage-feed-media", request.user.pk, 90, 60):
+        return HttpResponse(status=429)
+    return local_response(request, name)
