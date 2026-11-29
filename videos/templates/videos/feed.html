@@ -181,7 +181,7 @@ Spirytus動画｜SPIRYTUS
                 
                 {% if post.media_type == "video" %}
                 
-                <video muted playsinline preload="metadata">
+                <video controls muted playsinline preload="metadata">
                     <source src="{% if staging_feed_media %}{% url 'stage_feed_original' 'video' post.pk %}{% else %}{{ post.video.url }}{% endif %}">
                 </video>
                 

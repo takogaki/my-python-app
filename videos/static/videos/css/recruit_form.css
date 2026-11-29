@@ -42,3 +42,90 @@
 .recruit-create-container, .recruit-edit-container {
     padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
 }
+
+.recruit-category-picker, .recruit-form-group {
+    min-width: 0;
+    margin: 0 0 1.25rem;
+    padding: .8rem;
+    border: 1px solid #d6cedf;
+    border-radius: .75rem;
+}
+.recruit-category-picker legend, .recruit-form-group legend {
+    padding-inline: .35rem;
+    font-weight: 700;
+}
+.recruit-category-grid, .recruit-input-pair, .recruit-create-actions {
+    display: grid;
+    gap: .55rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.recruit-category-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.recruit-category-option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    min-height: 48px;
+    padding: .25rem;
+    border: 1px solid #d6cedf;
+    border-radius: .6rem;
+    cursor: pointer;
+}
+.recruit-category-option input {
+    accent-color: #685080;
+    flex: none;
+}
+.recruit-category-option:has(:checked) {
+    border-color: #685080;
+    background: #eee6f5;
+    color: #332447;
+    font-weight: 700;
+}
+.recruit-required {
+    font-size: .75rem;
+    color: #5e3872;
+}
+.recruit-form-shortcuts:not([hidden]), .recruit-quantity {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    align-items: center;
+    margin-block: .6rem;
+}
+.recruit-form-shortcuts button, .recruit-quantity button, .recruit-create-actions button,
+#recruit-photo-remove {
+    min-height: 44px;
+    padding: .4rem .7rem;
+    border: 1px solid #bfb1c9;
+    border-radius: .65rem;
+    cursor: pointer;
+}
+.recruit-quantity input { max-width: 7rem; }
+.recruit-input-pair input { min-width: 0; }
+#recruit-photo-preview-image {
+    display: block;
+    max-width: 100%;
+    max-height: 13rem;
+    margin-block: .45rem;
+}
+#recruitPublicPreview {
+    margin-block: 1.15rem;
+    padding-inline: .75rem;
+    border: 1px solid #d6cedf;
+    border-radius: .75rem;
+}
+#recruitPublicPreview dt { font-weight: 700; }
+#recruitPublicPreview dd { margin: .2rem 0 .65rem; }
+.recruit-create-actions { margin-top: 1rem; }
+#recruitConditions label:has(input[data-condition]) {
+    border: 1px solid #d6cedf;
+    border-radius: .65rem;
+    margin: .2rem;
+}
+#recruitConditions label:has(input[data-condition]:checked) { background: #eee6f5; color: #332447; }
+@media (max-width: 400px) {
+    .recruit-input-pair { grid-template-columns: 1fr; }
+    .recruit-category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -60,7 +60,7 @@ test("comment loading and posting keep API text out of HTML and validate URLs", 
     const requests = [];
     runInNewContext(feedScript, {
         document,
-        window: { location: new URL("https://feed.example.test/feed/") },
+        window: { location: new URL("https://feed.example.test/feed/"), addEventListener() {} },
         URL,
         IntersectionObserver: class {},
         setTimeout() {},

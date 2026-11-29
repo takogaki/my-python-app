@@ -1,0 +1,12 @@
+<fieldset class="recruit-category-picker">
+    <legend>募集カテゴリー <span class="recruit-required">必須</span></legend>
+    <div class="recruit-category-grid">
+        {% for value, label in category_choices %}
+        <label class="recruit-category-option">
+            <input type="radio" name="category" value="{{ value }}" data-label="{{ label }}" required{% if recruit.category == value %} checked{% endif %}>
+            <span aria-hidden="true">{% if value == 'drink' %}🍻{% elif value == 'food' %}🍽️{% elif value == 'karaoke' %}🎤{% elif value == 'cafe' %}☕{% elif value == 'sports' %}⚽{% elif value == 'game' %}🎮{% elif value == 'drive' %}🚗{% elif value == 'study' %}📚{% else %}◇{% endif %}</span>
+            {{ label }}
+        </label>
+        {% endfor %}
+    </div>
+</fieldset>

@@ -445,11 +445,22 @@ document.addEventListener("DOMContentLoaded", () => {
     /* =========================
     🎬 動画制御（完全安定版）
     ========================= */
-    const cards = document.querySelectorAll(".video-card:not(.ad-card)");
-    const videos = document.querySelectorAll(".video-card:not(.ad-card) video");
+    const root = document.getElementById("tiktok-root");
+    const footer = document.querySelector(".feed-footer");
+    function measureViewport() {
+        if (!root) return;
+        if (footer) root.style.setProperty("--feed-footer-size", `${footer.getBoundingClientRect().height}px`);
+        const viewport = window.visualViewport;
+        const covered = viewport ? window.innerHeight - viewport.height - viewport.offsetTop : 0;
+        root.style.setProperty("--feed-keyboard-inset", `${Math.max(0, covered)}px`);
+    }
+    measureViewport();
+    if (footer && typeof ResizeObserver !== "undefined") new ResizeObserver(measureViewport).observe(footer);
+    window.addEventListener("resize", measureViewport);
+    window.visualViewport?.addEventListener("resize", measureViewport);
+    window.visualViewport?.addEventListener("scroll", measureViewport);
+    const cards = document.querySelectorAll(".video-card");
 
-    // 高さ（fallback付き）
-    const cardHeight = feed.clientHeight || window.innerHeight;
 
     // =========================
     // 🎯 IntersectionObserver
@@ -462,17 +473,15 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!video) return;
 
             if (entry.isIntersecting) {
-                video.play().catch(() => {});
-                video.muted = false;
+                if (!video.currentTime) video.play().catch(() => {});
             } else {
                 video.pause();
-                video.currentTime = 0;
-                video.muted = true;
+
             }
 
         });
 
-    }, { threshold: 0.6 });
+    }, { root: feed, threshold: 0.6 });
 
     cards.forEach(card => observer.observe(card));
 
@@ -482,21 +491,19 @@ document.addEventListener("DOMContentLoaded", () => {
     // =========================
     feed.addEventListener("scroll", () => {
 
-        const index = Math.round(feed.scrollTop / cardHeight);
+        const index = Math.round(feed.scrollTop / (feed.clientHeight || window.innerHeight));
 
-        const next = videos[index + 1];
-        const prev = videos[index - 1];
+        const next = cards[index + 1]?.querySelector("video");
+        const prev = cards[index - 1]?.querySelector("video");
 
         // 🔥 次動画
         if (next && next.preload !== "auto") {
             next.preload = "auto";
-            next.load();
         }
 
         // 🔥 前動画
         if (prev && prev.preload !== "auto") {
             prev.preload = "auto";
-            prev.load();
         }
     });
 });

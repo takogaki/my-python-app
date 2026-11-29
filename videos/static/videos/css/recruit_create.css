@@ -147,3 +147,19 @@
 
         object-fit: cover;
     }
+/* The shared body reserves space for the fixed Footer. */
+.recruit-create-container {
+    padding-bottom: 1.25rem;
+}
+
+.recruit-create-form .recruit-input-pair .recruit-field {
+    margin-bottom: .5rem;
+}
+
+.recruit-create-form .recruit-field input[type="datetime-local"] {
+    max-width: 100%;
+}
+
+.recruit-create-form #target_gender {
+    margin-bottom: .5rem;
+}

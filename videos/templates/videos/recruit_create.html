@@ -17,225 +17,106 @@
 {% block body %}
 
 <div class="recruit-create-container">
-
     <div class="recruit-create-card">
-
-        <h2 class="recruit-create-title">
-            🤝 新しい募集を作成
-        </h2>
-
-        <p class="recruit-create-description">
-            一緒に遊ぶ人・食事する人・趣味仲間などを募集できます。
-        </p>
-
-
-        <form class="recruit-form" method="post" enctype="multipart/form-data">
-
+        <h1 class="recruit-create-title">募集を作成</h1>
+        <form class="recruit-form recruit-create-form" method="post" enctype="multipart/form-data">
             {% csrf_token %}
-
-
-            <!-- タイトル -->
+            {% include "videos/recruit_category_choices.html" %}
 
             <div class="recruit-field">
-
-                <label for="title">
-                    募集タイトル（必須）
-                </label>
-
-                <input type="text" id="title" name="title" maxlength="100" placeholder="例：今日一緒に飲める人募集！" required>
-
+                <label for="title">募集タイトル <span class="recruit-required">必須</span></label>
+                <input type="text" id="title" name="title" maxlength="100" placeholder="例：土曜日にカフェで話しませんか？" required>
             </div>
-
-
-            <!-- カテゴリ -->
-
             <div class="recruit-field">
-
-                <label for="category">
-                    カテゴリ
-                </label>
-
-                <select id="category" name="category" required>
-
-                    <option value="">
-                        選択してください
-                    </option>
-
-                    {% for value, label in category_choices %}
-
-                    <option value="{{ value }}">
-                        {{ label }}
-                    </option>
-
-                    {% endfor %}
-
-                </select>
-
+                <label for="description">募集内容</label>
+                <textarea id="description" name="description" placeholder="予定や、どんな人と参加したいかを書けます。"></textarea>
             </div>
 
-
-            <!-- 募集内容 -->
-
-            <div class="recruit-field">
-
-                <label for="description">
-                    募集内容
-                </label>
-
-                <textarea id="description" name="description" placeholder="どんな人を募集しているか、自由に書いてください。"></textarea>
-
-            </div>
-
-
-            <div class="recruit-field recruit-edit-field">
-                <label for="prefecture">公開する都道府県（任意）</label>
-                <select id="prefecture" name="prefecture">
-                    <option value="">指定なし</option>
-                    {% for prefecture in prefectures %}
-                    <option value="{{ prefecture }}" {% if recruit.public_area == prefecture %}selected{% endif %}>{{ prefecture }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <label for="municipality">公開する市区町村（任意）</label>
-            <select id="municipality" name="municipality" data-prefecture="prefecture"
-                    data-municipalities="{% static 'videos/data/municipalities.json' %}" data-selected="{{ recruit.municipality }}">
-                {% if recruit.public_municipality %}<option value="{{ recruit.municipality }}">{{ recruit.public_municipality }}</option>{% else %}<option value="">指定なし</option>{% endif %}
-            </select>
-            <small>市区町村は<a href="https://www.digital.go.jp/policies/base_registry_address" rel="noreferrer">デジタル庁の市区町村マスター</a>を加工して使用しています。</small>
-
-            <!-- 開始 -->
-
-            <div class="recruit-field">
-
-                <label for="start_time">
-                    開始日時
-                </label>
-
-                <input type="datetime-local" id="start_time" name="start_time">
-
-            </div>
-
-
-            <!-- 終了 -->
-
-            <div class="recruit-field">
-
-                <label for="end_time">
-                    終了日時
-                </label>
-
-                <input type="datetime-local" id="end_time" name="end_time">
-
-            </div>
-
-
-            <!-- 募集期限 -->
-
-            <div class="recruit-field">
-
-                <label for="expires_at">
-                    募集受付期限
-                </label>
-
-                <input type="datetime-local" id="expires_at" name="expires_at">
-
-                <small>
-                    この日時以降は新規応募を受け付けません。
-                </small>
-
-            </div>
-
-
-            <!-- 人数 -->
-
-            <div class="recruit-field">
-
-                <label for="max_people">
-                    募集人数
-                </label>
-
-                <input type="number" id="max_people" name="max_people" min="1" max="100" value="2" required>
-
-            </div>
-
-
-            <details class="recruit-form-options" {% if draft_fields %}open{% endif %}>
-                <summary>任意の設定・集合場所</summary>
-            {% include "videos/recruit_location_fields.html" %}
-            <!-- 性別 -->
-
-            <div class="recruit-field">
-
-                <label for="target_gender">
-                    募集対象
-                </label>
-
-                <select id="target_gender" name="target_gender">
-
-                    {% for value, label in gender_choices %}
-
-                    <option value="{{ value }}">
-                        {{ label }}
-                    </option>
-
-                    {% endfor %}
-
-                </select>
-
-            </div>
-
-            {% include "videos/recruit_conditions.html" %}
-
-            <!-- =========================
-                 📷 募集写真
-            ========================= -->
-            
-            <div class="recruit-field recruit-photo-field">
-            
-                <label for="recruit_image">
-                    📷 募集写真
-                </label>
-            
-                <p class="recruit-photo-help">
-                    今撮影した写真を1枚追加できます。
-                </p>
-            
-                <input type="file" id="recruit_image" name="image" accept="image/*" capture="environment">
-            
-                <small>
-                    写真を撮らなくても、そのまま募集を作成できます。
-                </small>
-            
-                <div id="recruit-photo-preview" class="recruit-photo-preview">
-                    <img id="recruit-photo-preview-image" src="" alt="撮影した写真">
+            <fieldset class="recruit-form-group">
+                <legend>開催日時 <small>任意</small></legend>
+                <div class="recruit-form-shortcuts" data-date-shortcuts hidden>
+                    <button type="button" data-recruit-day="0">今日</button>
+                    <button type="button" data-recruit-day="1">明日</button>
+                    <button type="button" data-recruit-day="custom">日付を指定</button>
+                    <button type="button" data-recruit-day="unset">日時未定</button>
                 </div>
-            
+                <div class="recruit-input-pair">
+                    <div class="recruit-field"><label for="start_time">開始日時</label><input type="datetime-local" id="start_time" name="start_time"></div>
+                    <div class="recruit-field"><label for="end_time">終了日時</label><input type="datetime-local" id="end_time" name="end_time"></div>
+                </div>
+            </fieldset>
+
+            <fieldset class="recruit-form-group">
+                <legend>公開開催エリア <small>任意</small></legend>
+                <p>募集一覧には、ここで選んだ地域が表示されます。</p>
+                <div class="recruit-input-pair">
+                    <div class="recruit-field"><label for="prefecture">都道府県</label>
+                        <select id="prefecture" name="prefecture">
+                            <option value="">指定なし</option>
+                            {% for prefecture in prefectures %}<option value="{{ prefecture }}">{{ prefecture }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="recruit-field"><label for="municipality">市区町村</label>
+                        <select id="municipality" name="municipality" data-prefecture="prefecture" data-municipalities="{% static 'videos/data/municipalities.json' %}">
+                            <option value="">指定なし</option>
+                        </select>
+                    </div>
+                </div>
+                <small>出典 <a href="https://www.digital.go.jp/policies/base_registry_address" rel="noreferrer">デジタル庁の市区町村マスター</a></small>
+            </fieldset>
+
+            <div class="recruit-field">
+                <label for="max_people">募集人数 <span class="recruit-required">必須</span></label>
+                <div class="recruit-quantity">
+                    <button type="button" data-people-step="-1" aria-label="人数を1人減らす" hidden>−</button>
+                    <input type="number" id="max_people" name="max_people" min="1" max="100" value="2" required inputmode="numeric">
+                    <button type="button" data-people-step="1" aria-label="人数を1人増やす" hidden>＋</button>
+                </div>
             </div>
 
-            <!-- 作成 -->
-            <div class="recruit-field recruit-edit-field">
-                <label>
-                    <input type="checkbox" name="requires_verification" value="1" {% if recruit.requires_verification %}checked{% endif %}>
-                    本人確認済みのユーザーだけが応募可能
-                </label>
+            <div class="recruit-field recruit-photo-field">
+                <label for="recruit_image">募集画像 <small>任意</small></label>
+                <input type="file" id="recruit_image" name="image" accept="image/*">
+                <p id="recruit-photo-status" role="status" aria-live="polite">画像を1枚選べます（10 MBまで）。</p>
+                <div id="recruit-photo-preview" hidden>
+                    <img id="recruit-photo-preview-image" alt="選択した募集画像">
+                    <button type="button" id="recruit-photo-remove">画像を取り外す</button>
+                </div>
+            </div>
+
+            <details class="recruit-form-options">
+                <summary>募集対象・応募条件</summary>
+                <p>条件を指定しなければ、対象を限定しません。</p>
+                <div class="recruit-field">
+                    <label for="target_gender">性別</label>
+                    <select id="target_gender" name="target_gender">
+                        {% for value, label in gender_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <label><input type="checkbox" name="requires_verification" value="1"> 本人確認済みのユーザーだけが応募可能</label>
                 <small>本人確認は、相手の安全性を保証するものではありません。</small>
-            </div>
+                {% include "videos/recruit_conditions.html" %}
             </details>
+
+            <details class="recruit-form-options">
+                <summary>詳細な集合場所・応募受付期限</summary>
+                {% include "videos/recruit_location_fields.html" %}
+                <div class="recruit-field">
+                    <label for="expires_at">募集受付期限</label>
+                    <input type="datetime-local" id="expires_at" name="expires_at">
+                    <small>この日時以降は新規応募を受け付けません。</small>
+                </div>
+            </details>
+
             {% include "videos/recruit_preview_fields.html" %}
-            <button type="submit" name="action" value="draft" formnovalidate>下書き保存</button>
-            <button type="submit" class="recruit-submit">
-                🤝 募集を作成する
-            </button>
-
-
-            <a href="{% url 'feed' %}" class="recruit-cancel">
-                キャンセル
-            </a>
-
+            <div class="recruit-create-actions">
+                <button type="submit" name="action" value="draft" formnovalidate>下書き保存</button>
+                <button type="submit" class="recruit-submit">募集を公開</button>
+            </div>
+            <p id="recruit-submit-status" role="status" aria-live="polite" hidden></p>
+            <a href="{% url 'feed' %}" class="recruit-cancel">Feedに戻る</a>
         </form>
-
     </div>
-
 </div>
 
 {% endblock %}
@@ -245,85 +126,9 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <script src="{% static 'videos/js/recruit_location.js' %}"></script>
 
-<script>
-
-    document.addEventListener("DOMContentLoaded", function () {
-
-        const imageInput =
-            document.getElementById("recruit_image");
-
-        const preview =
-            document.getElementById("recruit-photo-preview");
-
-        const previewImage =
-            document.getElementById("recruit-photo-preview-image");
-
-
-        if (!imageInput || !preview || !previewImage) {
-            return;
-        }
-
-
-        imageInput.addEventListener("change", function () {
-
-            const file = this.files[0];
-
-
-            if (!file) {
-
-                preview.style.display = "none";
-                previewImage.src = "";
-
-                return;
-            }
-
-
-            /* =========================
-               画像ファイル確認
-            ========================= */
-
-            if (!file.type.startsWith("image/")) {
-
-                alert("画像ファイルを選択してください。");
-
-                this.value = "";
-
-                preview.style.display = "none";
-                previewImage.src = "";
-
-                return;
-            }
-
-
-            /* =========================
-               プレビュー
-            ========================= */
-
-            const reader =
-                new FileReader();
-
-
-            reader.onload = function (event) {
-
-                previewImage.src =
-                    event.target.result;
-
-                preview.style.display =
-                    "block";
-
-            };
-
-
-            reader.readAsDataURL(file);
-
-        });
-
-    });
-
-</script>
-
 <script src="{% static 'videos/js/recruit_preview.js' %}"></script>
 <script src="{% static 'videos/js/recruit_conditions.js' %}"></script>
 <script src="{% static 'videos/js/recruit_areas.js' %}"></script>
+<script src="{% static 'videos/js/recruit_create.js' %}"></script>
 
 {% endblock %}

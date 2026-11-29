@@ -1643,7 +1643,7 @@ body:has(.feed-post-image.image-fullscreen) {
     position: fixed !important;
 
     top: 50px !important;
-    bottom: 60px !important;
+    bottom: max(var(--feed-footer-size, calc(var(--footer-height, 70px) + env(safe-area-inset-bottom, 0px) + 1px)), var(--feed-keyboard-inset, 0px)) !important;
     left: 0 !important;
     right: 0 !important;
 
@@ -1674,6 +1674,7 @@ body:has(.feed-post-image.image-fullscreen) {
 
 /* 内側 */
 #tiktok-root .feed-inner {
+    height: 100%;
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -1684,8 +1685,8 @@ body:has(.feed-post-image.image-fullscreen) {
     position: relative !important;
 
     width: 100% !important;
-    height: calc(100dvh - 130px) !important;
-    min-height: calc(100dvh - 130px) !important;
+    height: 100% !important;
+    min-height: 100% !important;
 
     margin: 0 !important;
     padding: 0 !important;
@@ -2062,10 +2063,6 @@ body.comment-keyboard-open .video-card {
 
 }
 #tiktok-root.main-feed { top: 60px !important; }
-#tiktok-root.main-feed .video-card {
-    height: calc(100dvh - 168px) !important;
-    min-height: calc(100dvh - 168px) !important;
-}
 #tiktok-root.main-feed .recruit-filter-bar {
     position: absolute;
     top: 0;
@@ -2265,4 +2262,23 @@ body.comment-keyboard-open .video-card {
 .like-btn[data-liked="1"] .feed-like-symbol::before {
     content: "♥";
     color: #ff709a;
+}
+
+
+#tiktok-root .video-feed { scroll-snap-type: y proximity; }
+
+#tiktok-root .video-card:has(> video) > video {
+    inset: 0 0 auto !important;
+    height: calc(100% - 3rem) !important;
+}
+
+#tiktok-root .video-card:has(> video) > .caption {
+    bottom: 6rem;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    #tiktok-root .video-card .actions {
+        bottom: 3rem !important;
+        flex-direction: row !important;
+    }
 }

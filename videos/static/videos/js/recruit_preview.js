@@ -6,8 +6,13 @@
     for (const input of form.elements) {
         const values = saved[input.name];
         if (!values || input.type === "file") continue;
-        if (input.type === "checkbox") {
+        if (input.type === "checkbox" || input.type === "radio") {
             input.checked = values.includes(input.value);
+            if (input.checked && input.type === "checkbox") {
+                for (let parent = input.parentElement; parent && parent !== form; parent = parent.parentElement) {
+                    if (parent.tagName === "DETAILS") parent.open = true;
+                }
+            }
         } else if (input.matches("select[data-municipalities]")) {
             input.dataset.selected = values[0];
         } else {
@@ -17,7 +22,7 @@
 
     const output = preview.querySelector("dl");
     const image = preview.querySelector("img");
-    let objectUrl;
+    let currentFile;
     function update() {
         if (!preview.open) return;
         output.replaceChildren();
@@ -31,16 +36,43 @@
             const term = document.createElement("dt");
             const value = document.createElement("dd");
             term.textContent = label;
-            value.textContent = input.selectedOptions?.[0]?.textContent.trim() || input.value;
+            const category = field === "category" ? form.querySelector('input[name="category"]:checked') : null;
+            value.textContent = category?.dataset.label || input.selectedOptions?.[0]?.textContent.trim() || input.value;
             output.append(term, value);
         }
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        const conditions = [...form.querySelectorAll("input[data-condition]:checked")].map(input => input.dataset.condition);
+        const gender = form.elements.target_gender;
+        const area = form.elements.required_residence_prefecture;
+        const city = form.elements.required_residence_municipality;
+        if (gender.value !== "all") conditions.push(gender.selectedOptions[0].textContent.trim());
+        if (area?.value) conditions.push("必須・居住エリア " + area.value + (city?.value ? " " + city.selectedOptions[0].textContent.trim() : ""));
+        if (form.elements.requires_verification.checked) conditions.push("必須・本人確認済み");
+        const term = document.createElement("dt");
+        const value = document.createElement("dd");
+        term.textContent = "募集条件";
+        value.textContent = conditions.join("、") || "指定なし";
+        output.append(term, value);
         const file = form.elements.image?.files?.[0];
-        objectUrl = file?.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+        if (file?.type.startsWith("image/") && file.size <= 10 * 1024 * 1024) {
+            if (file === currentFile) return;
+            currentFile = file;
+            image.hidden = true;
+            const reader = new FileReader();
+            reader.onload = () => {
+                if (file !== currentFile) return;
+                image.src = reader.result;
+                image.hidden = false;
+            };
+            reader.readAsDataURL(file);
+            return;
+        }
+        currentFile = undefined;
         const current = document.getElementById("recruitEditImagePreview")?.getAttribute("src");
-        image.hidden = !(objectUrl || current);
-        if (!image.hidden) image.src = objectUrl || current;
+        image.hidden = !current;
+        if (current) image.src = current;
+        else image.removeAttribute("src");
     }
     preview.addEventListener("toggle", update);
     form.addEventListener("input", update);
+    form.addEventListener("change", update);
 })();

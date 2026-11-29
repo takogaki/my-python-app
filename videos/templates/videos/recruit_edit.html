@@ -77,25 +77,7 @@
 
             <!-- カテゴリ -->
 
-            <div class="recruit-edit-field">
-
-                <label for="category">
-                    カテゴリ
-                </label>
-
-                <select id="category" name="category" required>
-
-                    {% for value, label in category_choices %}
-
-                    <option value="{{ value }}" {% if recruit.category == value %}selected{% endif %}>
-                        {{ label }}
-                    </option>
-
-                    {% endfor %}
-
-                </select>
-
-            </div>
+            {% include "videos/recruit_category_choices.html" %}
 
 
             <!-- タイトル -->
