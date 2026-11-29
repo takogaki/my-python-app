@@ -30,6 +30,13 @@ class FeedReleaseTests(TestCase):
         response = self.client.get(url, {"mode": "nearby", "residence": "1"})
         self.assertEqual(response.context["filters"]["prefecture"], "東京都")
 
+    def test_feed_author_overlay_keeps_avatar_and_profile_link(self):
+        response = self.client.get(reverse("feed"), {"mode": "posts"})
+        profile = reverse("accounts:user_detail", args=[self.author.username])
+        self.assertContains(response, f'<a class="feed-post-author" href="{profile}">')
+        self.assertContains(response, 'class="feed-post-avatar"')
+        self.assertContains(response, f'<span class="feed-post-username">{self.author.username}</span>')
+
     def test_like_is_idempotent_and_blocked_contact_is_rejected(self):
         url = reverse("toggle_like", args=[self.post.pk])
         self.assertFalse(self.client.get(url).json()["liked"])

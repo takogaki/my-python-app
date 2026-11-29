@@ -1670,6 +1670,7 @@ body:has(.feed-post-image.image-fullscreen) {
     overflow-x: hidden !important;
 
     scroll-snap-type: y mandatory;
+    overscroll-behavior-y: contain;
 }
 
 /* 内側 */
@@ -1731,6 +1732,8 @@ body:has(.feed-post-image.image-fullscreen) {
 /* アクション */
 #tiktok-root .video-card .actions {
     z-index: 100 !important;
+    height: auto !important;
+    gap: 1rem;
 }
 
 /* キャプション */
@@ -1781,26 +1784,6 @@ body:has(.feed-post-image.image-fullscreen) .bottom-navigation,
 body:has(.feed-post-image.image-fullscreen) .site-footer {
     visibility: hidden !important;
 }
-
-/* ==================================================
-⌨️ キーボード表示時：Feed領域を拡張
-================================================== */
-
-body.comment-keyboard-open #tiktok-root {
-    top: 0 !important;
-    bottom: 0 !important;
-}
-
-body.comment-keyboard-open .video-feed {
-    top: 0 !important;
-    bottom: 0 !important;
-}
-
-body.comment-keyboard-open .video-card {
-    height: 100dvh !important;
-    min-height: 100dvh !important;
-}
-
 
 /* ==================================================
 📷 Feed 複数画像スライダー
@@ -1951,6 +1934,7 @@ body.comment-keyboard-open .video-card {
 .feed-image-slide {
     flex: 0 0 100%;
     width: 100%;
+    height: 100%;
     min-width: 100%;
     position: relative;
 
@@ -1967,6 +1951,7 @@ body.comment-keyboard-open .video-card {
     height: auto;
 
     max-width: 100%;
+    max-height: 100%;
 
     object-fit: contain;
 
@@ -2107,13 +2092,16 @@ body.comment-keyboard-open .video-card {
 .feed-search label { display: flex; align-items: center; gap: .25rem; }
 .feed-search a, .feed-pagination a { color: #eadfff; }
 .feed-empty, .feed-pagination {
-    scroll-snap-align: end;
     padding: 3.5rem 1rem 1rem;
     text-align: center;
     color: #fff;
     background: #15141c;
 }
-.feed-pagination a { display: inline-block; padding: .55rem; }
+.feed-pagination {
+    flex: none;
+    padding: 0 .75rem;
+}
+.feed-pagination a { display: inline-flex; min-height: 44px; align-items: center; padding-inline: .75rem; }
 .recruit-card-status { color: #fbecff; font-weight: 700; }
 .recruit-card-category {
     display: inline-block;
@@ -2239,12 +2227,13 @@ body.comment-keyboard-open .video-card {
 
 .feed-post-meta {
     position: absolute;
-    z-index: 2;
+    z-index: 25;
     top: .75rem;
     left: .75rem;
     display: flex;
     gap: .5rem;
-    align-items: baseline;
+    align-items: center;
+    flex-wrap: wrap;
     max-width: calc(100% - 5rem);
     overflow-wrap: anywhere;
     padding: .38rem .6rem;
@@ -2252,6 +2241,29 @@ body.comment-keyboard-open .video-card {
     color: #fff;
     background: rgba(21, 20, 28, .85);
 }
+
+.feed-post-author {
+    color: inherit;
+    display: inline-flex;
+    gap: .4rem;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    text-decoration: none;
+}
+
+.feed-post-avatar {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border: 2px solid #ff2d55;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.feed-post-username { min-width: 0; }
+.feed-post-author-count { font-size: .75rem; }
 
 .feed-post-meta time {
     flex: none;
@@ -2265,7 +2277,16 @@ body.comment-keyboard-open .video-card {
 }
 
 
-#tiktok-root .video-feed { scroll-snap-type: y proximity; }
+/* Keep the media, metadata and actions in the same card-level stacking context. */
+#tiktok-root .video-card { isolation: isolate; }
+
+#tiktok-root .video-card .feed-ad-content {
+    width: 100%;
+    max-height: 100%;
+    overflow: auto;
+    text-align: center;
+    color: #fff;
+}
 
 #tiktok-root .video-card:has(> video) > video {
     inset: 0 0 auto !important;
@@ -2277,8 +2298,14 @@ body.comment-keyboard-open .video-card {
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+    #tiktok-root .video-card.recruit-card .recruit-caption {
+        max-height: calc(100% - 1rem);
+    }
+
     #tiktok-root .video-card .actions {
         bottom: 3rem !important;
         flex-direction: row !important;
+        width: auto !important;
+        gap: .75rem;
     }
 }

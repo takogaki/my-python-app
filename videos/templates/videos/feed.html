@@ -131,35 +131,24 @@ Spirytus動画｜SPIRYTUS
             {% with post=item.data %}
             <div id="post-{{ post.id }}" class="video-card snap-item">
             
-                <header class="feed-post-meta">
-                    <span>{{ post.user.username }}</span>
-                    <time datetime="{{ post.created_at|date:'c' }}">{{ post.created_at|date:"n月j日 H:i" }}</time>
-                </header>
-                <div class="double-heart" aria-hidden="true">❤️</div>
-            
-                <div class="actions">
-            
-                    <!-- 👤 ユーザー -->
+                <div class="feed-post-meta">
                     {% if post.user.is_superuser %}
-                    <div class="action-btn user-btn no-click">
-                        <span class="icon user-icon">
-                            <img src="{{ post.user.get_profile_image }}" class="user-avatar">
-                        </span>
-                        <span class="count">0</span>
-                    </div>
+                    <span class="feed-post-author">
                     {% else %}
-                    <a href="{% if request.user.id == post.user.id %}
-                                    {% url 'accounts:mypage' %}
-                                {% else %}
-                                    {% url 'accounts:user_detail' post.user.username %}
-                                {% endif %}" class="action-btn user-btn">
-                        <span class="icon user-icon">
-                            <img src="{{ post.user.get_profile_image }}" class="user-avatar">
-                        </span>
-                        <span class="count">{{ post.user_likes }}</span>
-                    </a>
+                    <a class="feed-post-author" href="{% if request.user.id == post.user.id %}{% url 'accounts:mypage' %}{% else %}{% url 'accounts:user_detail' post.user.username %}{% endif %}">
                     {% endif %}
-            
+                        <img src="{{ post.user.get_profile_image }}" class="feed-post-avatar" alt="">
+                        <span class="feed-post-username">{{ post.user.username }}</span>
+                        {% if not post.user.is_superuser %}
+                        <span class="feed-post-author-count" aria-label="受領いいね {{ post.user_likes }}">{{ post.user_likes }}</span>
+                        {% endif %}
+                    {% if post.user.is_superuser %}</span>{% else %}</a>{% endif %}
+                    <time datetime="{{ post.created_at|date:'c' }}">{{ post.created_at|date:"n月j日 H:i" }}</time>
+                </div>
+                <div class="double-heart" aria-hidden="true">❤️</div>
+
+                <div class="actions">
+
                     <!-- ❤️ Like -->
                     <button type="button" class="action-btn like-btn" aria-label="いいね" aria-pressed="{% if post.id in liked_ids %}true{% else %}false{% endif %}" data-id="{{ post.id }}"
                         data-liked="{% if post.id in liked_ids %}1{% else %}0{% endif %}">
@@ -430,18 +419,13 @@ Spirytus動画｜SPIRYTUS
             {% if item.type == "ad" %}
             <div class="video-card snap-item ad-card">
             
-                <div class="caption ad-caption">
-            
-                    <p class="ad-name">
-                        {{ item.data.name }}
-                    </p>
-            
+                <div class="feed-ad-content">
+                    <p class="ad-name">{{ item.data.name }}</p>
+                    <div class="a8-ad">
+                        {{ item.data.html|safe }}
+                    </div>
                 </div>
-            
-                <div class="a8-ad">
-                    {{ item.data.html|safe }}
-                </div>
-            
+
             </div>
             {% endif %}
             
@@ -451,15 +435,15 @@ Spirytus動画｜SPIRYTUS
             </div>
             {% endfor %}
 
-            {% if previous_page or next_page %}
-            <nav class="feed-pagination" aria-label="ページ切り替え">
-                {% if previous_page %}<a href="?{{ feed_query }}&amp;page={{ previous_page }}">前のページ</a>{% endif %}
-                {% if next_page %}<a href="?{{ feed_query }}&amp;page={{ next_page }}">次のページ</a>{% endif %}
-            </nav>
-            {% endif %}
         </div>
-
     </div>
+
+    {% if previous_page or next_page %}
+    <nav class="feed-pagination" aria-label="ページ切り替え">
+        {% if previous_page %}<a href="?{{ feed_query }}&amp;page={{ previous_page }}">前のページ</a>{% endif %}
+        {% if next_page %}<a href="?{{ feed_query }}&amp;page={{ next_page }}">次のページ</a>{% endif %}
+    </nav>
+    {% endif %}
 
     <!-- =========================================================
          📷 募集写真 拡大表示

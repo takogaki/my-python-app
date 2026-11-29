@@ -447,9 +447,14 @@ document.addEventListener("DOMContentLoaded", () => {
     ========================= */
     const root = document.getElementById("tiktok-root");
     const footer = document.querySelector(".feed-footer");
+    const footerButton = footer?.querySelector(".fab");
     function measureViewport() {
         if (!root) return;
-        if (footer) root.style.setProperty("--feed-footer-size", `${footer.getBoundingClientRect().height}px`);
+        if (footer) {
+            const bounds = footer.getBoundingClientRect();
+            const top = Math.min(bounds.top, footerButton?.getBoundingClientRect().top ?? bounds.top);
+            root.style.setProperty("--feed-footer-size", `${bounds.bottom - top}px`);
+        }
         const viewport = window.visualViewport;
         const covered = viewport ? window.innerHeight - viewport.height - viewport.offsetTop : 0;
         root.style.setProperty("--feed-keyboard-inset", `${Math.max(0, covered)}px`);
@@ -459,53 +464,30 @@ document.addEventListener("DOMContentLoaded", () => {
     window.addEventListener("resize", measureViewport);
     window.visualViewport?.addEventListener("resize", measureViewport);
     window.visualViewport?.addEventListener("scroll", measureViewport);
-    const cards = document.querySelectorAll(".video-card");
-
-
-    // =========================
-    // 🎯 IntersectionObserver
-    // =========================
+    const resumeVideos = new WeakSet();
     const observer = new IntersectionObserver((entries) => {
-
-        entries.forEach(entry => {
-
+        for (const entry of entries) {
             const video = entry.target.querySelector("video");
-            if (!video) return;
-
-            if (entry.isIntersecting) {
-                if (!video.currentTime) video.play().catch(() => {});
-            } else {
-                video.pause();
-
+            if (entry.intersectionRatio < 0.6) {
+                if (video && !video.paused) {
+                    resumeVideos.add(video);
+                    video.pause();
+                }
+                continue;
             }
 
-        });
-
+            if (video && (resumeVideos.delete(video) || !video.currentTime)) {
+                video.play().catch(() => {});
+            }
+            for (const neighbor of [entry.target.previousElementSibling, entry.target.nextElementSibling]) {
+                const adjacentVideo = neighbor?.querySelector("video");
+                if (adjacentVideo) adjacentVideo.preload = "auto";
+            }
+        }
     }, { root: feed, threshold: 0.6 });
 
-    cards.forEach(card => observer.observe(card));
+    feed.querySelectorAll(".video-card").forEach(card => observer.observe(card));
 
-
-    // =========================
-    // 🚀 スクロール制御
-    // =========================
-    feed.addEventListener("scroll", () => {
-
-        const index = Math.round(feed.scrollTop / (feed.clientHeight || window.innerHeight));
-
-        const next = cards[index + 1]?.querySelector("video");
-        const prev = cards[index - 1]?.querySelector("video");
-
-        // 🔥 次動画
-        if (next && next.preload !== "auto") {
-            next.preload = "auto";
-        }
-
-        // 🔥 前動画
-        if (prev && prev.preload !== "auto") {
-            prev.preload = "auto";
-        }
-    });
 });
 
 
