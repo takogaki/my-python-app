@@ -1212,3 +1212,6 @@ section h3 {
         translateY(0)
         scale(0.96);
 }
+.collection-tabs { display: flex; flex-wrap: wrap; gap: .75rem; margin-block-end: .75rem; }
+.collection-tabs a { padding: .55rem .7rem; }
+.collection-tabs [aria-current] { font-weight: 700; text-decoration: underline; }

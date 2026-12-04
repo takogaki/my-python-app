@@ -1,0 +1,23 @@
+{% extends "base/diary_base.html" %}
+{% load static %}
+{% block title %}プライベート投稿を編集｜SPIRYTUS{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'blog/css/social.css' %}">{% endblock %}
+{% block body %}
+<main class="blog-shell">
+    <a href="{{ entry.get_absolute_url }}">← 投稿詳細</a>
+    <section class="create-post-card">
+        <h1>プライベート投稿を編集</h1>
+        <form method="post" class="instagram-post-form">
+            {% csrf_token %}{{ form.as_p }}
+            <button class="blog-primary" type="submit">保存する</button>
+        </form>
+        <details>
+            <summary>投稿を削除する</summary>
+            <p>このプライベート投稿と添付画像を削除します。</p>
+            <form method="post" action="{% url 'blog:private_delete' entry.pk %}">
+                {% csrf_token %}<button class="blog-button" type="submit">削除する</button>
+            </form>
+        </details>
+    </section>
+</main>
+{% endblock %}

@@ -93,12 +93,15 @@ function setupGallery(gallery) {
     const previous = controls.querySelector('[data-gallery-step="-1"]');
     const next = controls.querySelector('[data-gallery-step="1"]');
     const counter = controls.querySelector("[data-gallery-index]");
-    const currentIndex = () => Math.round(track.scrollLeft / track.clientWidth) || 0;
+    const currentIndex = () => Math.min(slides.length - 1, Math.round(track.scrollLeft / track.clientWidth) || 0);
     function updateControls() {
         const index = currentIndex();
         counter.textContent = index + 1;
         previous.disabled = index === 0;
         next.disabled = index >= slides.length - 1;
+        const height = slides[index]?.offsetHeight;
+        if (height) track.style.setProperty("--gallery-height", `${height}px`);
+
     }
     controls.addEventListener("click", (event) => {
         const step = Number(event.target.closest("[data-gallery-step]")?.dataset.galleryStep);
@@ -108,6 +111,8 @@ function setupGallery(gallery) {
         }
     });
     track.addEventListener("scroll", updateControls, { passive: true });
+    const resize = new ResizeObserver(updateControls);
+    slides.forEach((slide) => resize.observe(slide));
     controls.hidden = false;
     updateControls();
 }
@@ -122,6 +127,15 @@ function revealComment() {
     comment.scrollIntoView({ block: "start" });
 }
 
+document.querySelectorAll("img[data-image-original]").forEach((image) => {
+    const fallback = () => {
+        image.removeAttribute("srcset");
+        image.removeAttribute("sizes");
+        image.src = image.dataset.imageOriginal;
+    };
+    if (image.complete && image.naturalWidth === 0) fallback();
+    else image.addEventListener("error", fallback, { once: true });
+});
 document.querySelectorAll("[data-gallery]").forEach(setupGallery);
 document.querySelectorAll("[data-share-url]").forEach((button) => { button.hidden = false; });
 window.addEventListener("hashchange", revealComment);

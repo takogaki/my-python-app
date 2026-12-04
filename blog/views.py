@@ -1,9 +1,10 @@
 import logging
+import re
 
 from cloudinary.exceptions import Error as CloudinaryError
 from requests import RequestException
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -12,11 +13,18 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.core.mail import mail_admins
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_safe
+from django.conf import settings
 from .abuse import DUPLICATE_MESSAGE, LIMIT_MESSAGE, rate_limit, require_abuse_cache, reserve_content
 from .navigation import COMMENTS_PER_PAGE, REPLIES_PER_PAGE, comment_page_number, reply_thread
-from .forms import CommentForm, PostForm, ReportForm
+from .forms import CommentForm, PostForm, PrivatePostEditForm, ReportForm
+from .private_posts import create_private_post
 from .utils import get_device_id
-from .models import Post, PostImage, Comment, Report, CommentReport, PostLike, CommentLike
+from .models import Post, PostImage, Comment, Report, CommentReport, PostLike, CommentLike, PrivatePost, PrivateImage, PrivateVideo
 from django.contrib import messages
 from accounts.models import SavedPost
 from django.views.decorators.http import require_POST
@@ -67,10 +75,16 @@ class PostImageUploadError(Exception):
     pass
 
 
-def _save_post_with_images(post, images):
+def _save_post_with_images(post, images, video=None):
     uploaded = []
     try:
         with transaction.atomic():
+            if video:
+                try:
+                    post.video_file.save(video.name, video, save=False)
+                except (OSError, CloudinaryError, RequestException, ValueError) as error:
+                    raise PostImageUploadError from error
+                uploaded.append(post.video_file)
             post.save()
             for order, image in enumerate(images):
                 attachment = PostImage(post=post, order=order)
@@ -137,20 +151,31 @@ def frontpage(request):
                 post.name = f"未ログイン-{device_id[:6]}"
 
             images = form.cleaned_data["images"]
+            private = form.cleaned_data["visibility"] == "private"
+            video = form.cleaned_data.get("video_file")
             seconds = reserve_content(
-                request, "post", [post.title, post.body, post.video_type], post.video_url, images,
+                request, "private_post" if private else "post",
+                [post.title, post.body, post.video_type], post.video_url, [*images, video] if video else images,
             )
             if seconds:
                 limit_message = DUPLICATE_MESSAGE
             else:
                 try:
-                    _save_post_with_images(post, form.cleaned_data["images"])
+                    if private:
+                        entry = create_private_post(request.user, post, images, video)
+                    else:
+                        _save_post_with_images(post, images, video)
+                except ValidationError as error:
+                    form.add_error("images", error)
                 except PostImageUploadError:
-                    logger.exception("Failed to save blog post image")
-                    form.add_error("images", "画像を保存できませんでした。画像を選び直して再度お試しください。")
+                    logger.exception("Failed to save blog media")
+                    if video:
+                        form.add_error(None, "添付メディアを保存できませんでした。選び直して再度お試しください。")
+                    else:
+                        form.add_error("images", "画像を保存できませんでした。画像を選び直して再度お試しください。")
                 else:
                     messages.success(request, "投稿しました。")
-                    response = redirect("blog:frontpage")
+                    response = redirect(entry if private else "blog:frontpage")
                     if device_id and not request.COOKIES.get("device_id"):
                         response.set_cookie("device_id", device_id, max_age=60 * 60 * 24 * 365)
                     return response
@@ -413,6 +438,32 @@ def toggle_save_post(request, post_id):
     return redirect("blog:post_detail", slug=post.slug)
 
 
+def _schedule_first_report_mail(request, target, report):
+    if isinstance(target, Post):
+        kind, admin_url = "投稿", "admin:blog_post_change"
+    else:
+        kind = "返信" if target.parent_id else "コメント"
+        admin_url = "admin:blog_comment_change"
+    path = reverse(admin_url, args=[target.pk])
+    origin = getattr(settings, "SITE_URL", "").rstrip("/")
+    url = origin + path if origin else request.build_absolute_uri(path)
+    author = target.author.get_username() if target.author_id else target.name or "未ログインユーザー"
+    timestamp = timezone.localtime(report.created_at).strftime("%Y-%m-%d %H:%M:%S %Z")
+    body = (
+        f"通報対象: {kind}\n投稿者: {author}\n通報理由: {report.get_reason_display()}\n"
+        f"補足: {report.details}\n通報日時: {timestamp}\n現在の通報件数: 1\n管理画面: {url}"
+    )
+
+    def send():
+        try:
+            mail_admins("掲示板に最初の通報が届きました", body)
+        except Exception:
+            # The report was committed. Do not turn a mail failure into a failed report.
+            logger.warning("Could not send first blog report email (%s %s)", type(target).__name__, target.pk)
+
+    transaction.on_commit(send)
+
+
 def _report(request, target, report_model, label):
     detail_post = target if isinstance(target, Post) else target.post
     if request.method != "POST":
@@ -444,12 +495,15 @@ def _report(request, target, report_model, label):
         # Acquire the target's write lock before counting reports, including on SQLite.
         if not targets.update(report_notice_level=F("report_notice_level")):
             raise Http404
-        target.refresh_from_db(fields=["report_notice_level"])
-        _, created = target.reports.get_or_create(
+        target.refresh_from_db(fields=["report_notice_level", "first_report_notified"])
+        report, created = target.reports.get_or_create(
             reporter=request.user, defaults=form.cleaned_data,
         )
         if created:
             count = target.reports.count()
+            if count == 1 and not target.first_report_notified:
+                targets.update(first_report_notified=True)
+                _schedule_first_report_mail(request, target, report)
             if count >= 5 and target.report_notice_level < 2:
                 notify_admins(request, target, 5)
                 targets.update(report_notice_level=2)
@@ -526,3 +580,128 @@ def toggle_comment_like(request, comment_id):
         return comment
 
     return _set_like(request, get_visible_comment)
+
+
+@never_cache
+@require_safe
+def private_detail(request, pk):
+    entry = _owned_entry(request, pk)
+    response = render(request, "blog/private_detail.html", {
+        "entry": entry, "images": entry.images.only("pk").order_by("pk"),
+        "has_video": PrivateVideo.objects.filter(post=entry).exists(),
+    })
+    response["Referrer-Policy"] = "no-referrer"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+def _owned_entry(request, pk, lock=False):
+    if not request.user.is_authenticated:
+        raise Http404
+    entries = PrivatePost.objects.select_for_update() if lock else PrivatePost.objects
+    return get_object_or_404(entries, pk=pk, owner=request.user)
+
+
+@never_cache
+@require_safe
+def private_image(request, pk):
+    if not request.user.is_authenticated:
+        raise Http404
+    thumbnail = request.GET.get("thumbnail") == "1"
+    fields = ("thumbnail",) if thumbnail else ("data", "content_type")
+    image = get_object_or_404(PrivateImage.objects.only(*fields), pk=pk, post__owner=request.user)
+    return HttpResponse(image.thumbnail if thumbnail else image.data,
+                        content_type="image/webp" if thumbnail else image.content_type, headers={
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Robots-Tag": "noindex, nofollow",
+    })
+
+
+@never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def private_edit(request, pk):
+    with transaction.atomic():
+        entry = _owned_entry(request, pk, lock=request.method == "POST")
+        form = PrivatePostEditForm(request.POST if request.method == "POST" else None, instance=entry)
+        if request.method == "POST" and form.is_valid():
+            form.save()
+            return redirect(entry)
+    return render(request, "blog/private_edit.html", {"form": form, "entry": entry})
+
+
+@require_POST
+def private_delete(request, pk):
+    with transaction.atomic():
+        _owned_entry(request, pk, lock=True).delete()
+    return redirect(reverse("accounts:mypage") + "?tab=private")
+
+
+@never_cache
+@require_abuse_cache()
+@require_http_methods(["GET", "HEAD", "POST"])
+def private_publish(request, pk):
+    try:
+        with transaction.atomic():
+            entry = _owned_entry(request, pk, lock=request.method == "POST")
+            if request.method == "POST" and request.POST.get("confirm") == "publish":
+                seconds = rate_limit(request, "post")
+                if seconds:
+                    return _limited(request, seconds, entry.get_absolute_url())
+                post = Post(
+                    title=entry.title, body=entry.body, video_url=entry.video_url,
+                    author=request.user, name=request.user.username[:50],
+                )
+                extensions = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+                images = [
+                    ContentFile(image.data, name=f"collection-{image.pk}.{extensions[image.content_type]}")
+                    for image in entry.images.order_by("pk")
+                ]
+                stored_video = PrivateVideo.objects.filter(post=entry).first()
+                video = ContentFile(stored_video.data, name=f"collection-{entry.pk}.mp4") if stored_video else None
+                seconds = reserve_content(
+                    request, "post", [post.title, post.body, post.video_type], post.video_url,
+                    [*images, video] if video else images,
+                )
+                if seconds:
+                    return _limited(request, seconds, entry.get_absolute_url(), DUPLICATE_MESSAGE)
+                _save_post_with_images(post, images, video)
+                entry.delete()
+                return redirect(post)
+    except PostImageUploadError:
+        logger.exception("Failed to publish private collection image")
+        return render(request, "blog/private_publish.html", {
+            "entry": entry, "error": "画像を公開できませんでした。プライベート保存は維持されています。",
+        }, status=503)
+    return render(request, "blog/private_publish.html", {"entry": entry})
+
+
+@never_cache
+@require_safe
+def private_video(request, pk):
+    entry = _owned_entry(request, pk)
+    video = get_object_or_404(PrivateVideo, post=entry)
+    headers = {
+        "Accept-Ranges": "bytes",
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Robots-Tag": "noindex, nofollow",
+    }
+    range_header = request.headers.get("Range")
+    start, end = 0, video.size - 1
+    if range_header:
+        match = re.fullmatch(r"bytes=(\d{0,12})-(\d{0,12})", range_header)
+        if match and any(match.groups()):
+            lower, upper = match.groups()
+            if lower:
+                start = int(lower)
+                end = min(end, int(upper)) if upper else end
+            else:
+                start = max(0, video.size - int(upper))
+        if not match or not any(match.groups()) or start > end:
+            headers["Content-Range"] = f"bytes */{video.size}"
+            return HttpResponse(status=416, headers=headers)
+        headers["Content-Range"] = f"bytes {start}-{end}/{video.size}"
+    headers["Content-Length"] = str(end - start + 1)
+    body = video.data[start:end + 1] if request.method == "GET" else b""
+    return HttpResponse(body, status=206 if range_header else 200, content_type="video/mp4", headers=headers)

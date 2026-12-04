@@ -4,7 +4,7 @@ import unicodedata
 from uuid import uuid4
 from django.conf import settings
 from django.urls import reverse
-from django.contrib.auth.models import User
+from .storage import public_video_storage
 
 
 class Post(models.Model):
@@ -24,6 +24,7 @@ class Post(models.Model):
         )
 
     video_url = models.URLField(blank=True, null=True)
+    video_file = models.FileField(upload_to="blog_videos/", storage=public_video_storage, blank=True, db_default="")
     video_type = models.CharField(
         max_length=10,
         choices=VIDEO_TYPE_CHOICES,
@@ -51,6 +52,7 @@ class Post(models.Model):
 
     is_hidden = models.BooleanField(default=False)
     report_notice_level = models.IntegerField(default=0)
+    first_report_notified = models.BooleanField(default=False, db_default=False)
 
     def is_live_only_service(self):
         if not self.video_url:
@@ -280,6 +282,7 @@ class Comment(models.Model):
 
     is_hidden = models.BooleanField(default=False)
     report_notice_level = models.IntegerField(default=0)
+    first_report_notified = models.BooleanField(default=False, db_default=False)
 
     def save(self, *args, **kwargs):
         if self.author:
@@ -355,3 +358,32 @@ class CommentLike(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user", "comment"], name="unique_blog_comment_like"),
         ]
+
+
+class PrivatePost(models.Model):
+    """Owner-only collection entries, isolated from all public Post relations."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    title = models.CharField(max_length=255)
+    body = models.TextField(blank=True)
+    video_url = models.URLField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["owner", "-created_at", "-id"])]
+
+    def get_absolute_url(self):
+        return reverse("blog:private_detail", args=[self.pk])
+
+
+class PrivateImage(models.Model):
+    post = models.ForeignKey(PrivatePost, related_name="images", on_delete=models.CASCADE)
+    content_type = models.CharField(max_length=20)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField(editable=False)
+    thumbnail = models.BinaryField(editable=False)
+
+class PrivateVideo(models.Model):
+    post = models.OneToOneField(PrivatePost, related_name="video", on_delete=models.CASCADE)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField(editable=False)

@@ -28,11 +28,10 @@
             {{ form.body.errors }}
             {{ form.body }}
             <div class="composer-actions">
-                <details {% if form.image.errors or form.video_url.errors or form.video_type.errors %}open{% endif %}>
+                <details {% if form.image.errors or form.video_url.errors %}open{% endif %}>
                     <summary>画像・動画を追加</summary>
                     <p>{{ form.image.label_tag }} {{ form.image.errors }} {{ form.image }}</p>
                     <p>{{ form.video_url.label_tag }} {{ form.video_url.errors }} {{ form.video_url }}</p>
-                    <div>{{ form.video_type.label_tag }} {{ form.video_type.errors }} {{ form.video_type }}</div>
                 </details>
                 <button class="blog-primary" type="submit" data-comment-submit>
                     {% if reply_target %}返信する{% else %}コメントを投稿{% endif %}

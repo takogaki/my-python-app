@@ -20,11 +20,12 @@ from django.utils import timezone
 from datetime import date, timedelta
 
 from diary.models import Page          # 日記
-from blog.models import Post, Comment      # ブログ投稿
+from blog.models import Comment, Post, PrivateImage, PrivatePost, PrivateVideo
 from videos.models import PostVideo
 from accounts.models import SavedPost, JobCategory      # 保存した投稿
 from user_messages.models import Message   # メッセージ（※名前は実物に合わせて）
-from django.db.models import Count, Q, F, Exists, OuterRef
+from django.core.paginator import Paginator
+from django.db.models import Count, Q, F, Exists, OuterRef, Subquery
 from .spirit import received_spirit
 from django.utils.encoding import force_str, force_bytes
 from django.utils.decorators import method_decorator
@@ -776,6 +777,16 @@ def mypage(request):
     user = request.user
 
     profile, _ = Profile.objects.get_or_create(user=user)
+    if request.GET.get("tab") == "private":
+        cover = PrivateImage.objects.filter(post_id=OuterRef("pk")).order_by("pk").values("pk")[:1]
+        entries = PrivatePost.objects.filter(owner=user).annotate(
+            cover_id=Subquery(cover), has_video=Exists(PrivateVideo.objects.filter(post_id=OuterRef("pk"))),
+        ).order_by("-created_at", "-pk")
+        response = render(request, "blog/private_collection.html", {
+            "entries": Paginator(entries, 24).get_page(request.GET.get("page")),
+        })
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
 
     diaries = Page.objects.filter(author=user).order_by("-page_date")
     blog_posts = Post.objects.filter(author=user).order_by("-posted_date")

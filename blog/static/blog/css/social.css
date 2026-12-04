@@ -89,14 +89,24 @@ a.blog-name:hover { text-decoration: underline; }
 .post-copy[open] summary { margin-bottom: 4px; }
 
 .post-gallery { display: block; margin-block-start: 14px; }
-.gallery-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 12px; }
+.gallery-track {
+    display: flex;
+    align-items: flex-start;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    border-radius: 12px;
+    height: var(--gallery-height, auto);
+}
 .gallery-track > a { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
 .media-zoom img { display: block; max-width: 100%; }
+.post-gallery .media-zoom { display: block; }
 .post-gallery img {
-    width: 100%;
-    height: clamp(180px, 68vw, 415px);
-    object-fit: contain;
-    background: var(--blog-soft);
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: min(78svh, 720px);
+    margin-inline: auto;
+    image-orientation: from-image;
     border-radius: 12px;
 }
 .gallery-controls { display: flex; justify-content: center; align-items: center; gap: .3rem; color: var(--blog-muted); font-size: .875rem; }
@@ -259,3 +269,14 @@ a.blog-name:hover { text-decoration: underline; }
 }
 
 .comment-actions .like-action { min-width: 44px; }
+
+.collection-tabs { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: .75rem; }
+.collection-tabs a { padding: .55rem .7rem; }
+.collection-tabs [aria-current] { font-weight: 700; text-decoration: underline; }
+.collection-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; padding: 0; list-style: none; }
+.collection-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: #223635; }
+.collection-thumb img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.collection-video { position: absolute; inset-block-start: .35rem; inset-inline-end: .35rem; color: white; background: #192324; padding: .15rem .4rem; border-radius: .3rem; }
+.collection-title { display: block; overflow-wrap: anywhere; }
+
+.post-video { display: block; width: 100%; max-height: min(78svh, 720px); margin-block-start: 14px; }

@@ -1,0 +1,28 @@
+{% load blog_media %}
+{% with slides=images %}
+    {% if slides %}
+        <div class="post-gallery" data-gallery>
+            <div class="gallery-track" data-gallery-track {% if slides|length > 1 %}tabindex="0" role="group" aria-label="投稿画像を横にスクロール"{% endif %}>
+                {% for photo in slides %}
+                    {% if private_gallery %}
+                        {% url 'blog:private_image' photo.pk as image_url %}
+                        {% include "blog/gallery_image.html" with image_url=image_url number=forloop.counter %}
+                    {% else %}
+                        {% include "blog/gallery_image.html" with image_url=photo.image|blog_image_url number=forloop.counter %}
+                    {% endif %}
+                {% endfor %}
+            </div>
+            {% if slides|length > 1 %}
+                <div class="gallery-controls" hidden>
+                    <button type="button" data-gallery-step="-1" aria-label="前の画像">‹</button>
+                    <span data-gallery-index>1</span><span aria-hidden="true">/</span><span>{{ slides|length }}</span>
+                    <button type="button" data-gallery-step="1" aria-label="次の画像">›</button>
+                </div>
+            {% endif %}
+        </div>
+    {% elif legacy_image %}
+        <div class="post-gallery">
+            {% include "blog/gallery_image.html" with image_url=legacy_image|blog_image_url number=1 %}
+        </div>
+    {% endif %}
+{% endwith %}

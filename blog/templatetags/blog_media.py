@@ -45,3 +45,24 @@ def blog_image_url(image):
                 resource_type="image",
             )[0]
     return image.url
+
+
+@register.filter
+def blog_image_srcset(url):
+    """Only derive responsive URLs from plain, versioned public uploads."""
+    if not url:
+        return ""
+    parsed = urlsplit(url)
+    sections = parsed.path.split("/")
+    if (
+        parsed.scheme != "https" or parsed.netloc != "res.cloudinary.com"
+        or parsed.query or parsed.fragment or len(sections) < 6
+        or sections[2:4] != ["image", "upload"]
+        or not sections[4].startswith("v") or not sections[4][1:].isdigit()
+    ):
+        return ""
+    base = f"https://res.cloudinary.com/{sections[1]}/image/upload"
+    asset = "/".join(sections[4:])
+    return ", ".join(
+        f"{base}/c_limit,w_{width}/f_auto/q_auto/{asset} {width}w" for width in (480, 800, 1200, 1600)
+    )

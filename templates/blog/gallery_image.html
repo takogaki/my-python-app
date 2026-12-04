@@ -1,0 +1,8 @@
+{% load blog_media %}
+{% if image_url %}
+    {% with variants=image_url|blog_image_srcset %}
+    <a href="{{ image_url }}" class="media-zoom" data-media-zoom aria-label="画像 {{ number }} を拡大">
+        <img src="{{ image_url }}" {% if variants %}srcset="{{ variants }}" sizes="(max-width: 760px) 100vw, 740px" data-image-original="{{ image_url }}"{% endif %} alt="投稿画像 {{ number }}" loading="lazy" decoding="async">
+    </a>
+    {% endwith %}
+{% endif %}

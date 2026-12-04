@@ -152,6 +152,18 @@ def feed_original(request, kind, pk):
 def staging_local_media(request, name):
     if not getattr(settings, "STAGING_LOCAL_MEDIA", False):
         raise Http404
+    if re.fullmatch(r"(?:post_images/[a-f0-9]{32}\.(?:png|jpe?g|webp)|blog_videos/[a-f0-9]{32}\.mp4)", name):
+        from blog.models import Post, PostImage
+
+        if name.startswith("post_images/"):
+            exists = PostImage.objects.filter(image=name, post__is_hidden=False).exists()
+        else:
+            exists = Post.objects.filter(video_file=name, is_hidden=False).exists()
+        if not exists:
+            raise Http404
+        if not within_limit("stage-blog-media", request.user.pk, 90, 60):
+            return HttpResponse(status=429)
+        return local_response(request, name)
     if not re.fullmatch(r"recruits/[a-f0-9]{32}\.jpg", name):
         raise Http404
     recruit = get_object_or_404(Recruit, image=name)

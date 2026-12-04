@@ -1,0 +1,35 @@
+{% extends "base/diary_base.html" %}
+{% load static %}
+{% block title %}プライベート｜SPIRYTUS{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'blog/css/social.css' %}">{% endblock %}
+{% block body %}
+<main class="blog-shell">
+    <nav class="collection-tabs" aria-label="マイページ">
+        <a href="{% url 'accounts:mypage' %}">マイページ</a>
+        <a aria-current="page" href="{% url 'accounts:mypage' %}?tab=private">プライベート</a>
+    </nav>
+    <section class="blog-panel">
+        <h1>プライベート</h1>
+        <ul class="collection-grid">
+            {% for entry in entries %}
+                <li><a href="{{ entry.get_absolute_url }}">
+                    <span class="collection-thumb">
+                        {% if entry.cover_id %}
+                            <img src="{% url 'blog:private_image' entry.cover_id %}?thumbnail=1" alt="" loading="lazy" decoding="async">
+                        {% endif %}
+                        {% if entry.video_url or entry.has_video %}<span class="collection-video" aria-label="動画" role="img">▶</span>{% endif %}
+                    </span>
+                    <span class="collection-title">{{ entry.title }}</span>
+                </a></li>
+            {% empty %}
+                <li>プライベート投稿はまだありません。</li>
+            {% endfor %}
+        </ul>
+        <nav class="collection-tabs" aria-label="プライベート投稿のページ">
+            {% if entries.has_previous %}<a href="?tab=private&amp;page={{ entries.previous_page_number }}">前へ</a>{% endif %}
+            {% if entries.has_next %}<a href="?tab=private&amp;page={{ entries.next_page_number }}">次へ</a>{% endif %}
+        </nav>
+        <a href="{% url 'blog:frontpage' %}">掲示板で投稿する</a>
+    </section>
+</main>
+{% endblock %}

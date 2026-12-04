@@ -1,0 +1,18 @@
+{% extends "base/diary_base.html" %}
+{% load static %}
+{% block title %}全体に公開する確認｜SPIRYTUS{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'blog/css/social.css' %}">{% endblock %}
+{% block body %}
+<main class="blog-shell">
+    <section class="blog-panel">
+        <h1>「{{ entry.title }}」を全体に公開しますか？</h1>
+        <p>本文と添付メディアが全体に公開されます。公開後はプライベートに戻せません。第三者が保存した画像やキャッシュは回収できません。</p>
+        {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+        <form method="post">
+            {% csrf_token %}
+            <button class="blog-primary" type="submit" name="confirm" value="publish">全体に公開する</button>
+            <a class="blog-button" href="{{ entry.get_absolute_url }}">キャンセル</a>
+        </form>
+    </section>
+</main>
+{% endblock %}

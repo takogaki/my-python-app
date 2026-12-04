@@ -12,6 +12,10 @@
 
 {% block body %}
 <div class="mypage">
+    <nav class="collection-tabs" aria-label="マイページ">
+        <a aria-current="page" href="{% url 'accounts:mypage' %}">マイページ</a>
+        <a href="{% url 'accounts:mypage' %}?tab=private">プライベート</a>
+    </nav>
 
     <!-- プロフィール -->
     <section class="profile-card">

@@ -3,6 +3,12 @@ from . import views
 
 app_name = "blog"
 urlpatterns = [
+    path("private/<int:pk>/", views.private_detail, name="private_detail"),
+    path("private/<int:pk>/edit/", views.private_edit, name="private_edit"),
+    path("private/<int:pk>/delete/", views.private_delete, name="private_delete"),
+    path("private/<int:pk>/publish/", views.private_publish, name="private_publish"),
+    path("private/<int:pk>/video/", views.private_video, name="private_video"),
+    path("private/images/<int:pk>/", views.private_image, name="private_image"),
     path("", views.frontpage, name="frontpage"),
     path("posts/create/", views.post_create, name="post_create"),
     path('posts/<slug:slug>/', views.post_detail, name="post_detail"),

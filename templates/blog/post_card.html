@@ -36,39 +36,10 @@
         <div class="post-body">{{ post.body }}</div>
     {% endif %}
 
-    {% with images=post.images.all %}
-        {% if images %}
-            <div class="post-gallery" data-gallery>
-                <div class="gallery-track" data-gallery-track {% if images|length > 1 %}tabindex="0" role="group" aria-label="投稿画像を横にスクロール"{% endif %}>
-                    {% for photo in images %}
-                        {% with image_url=photo.image|blog_image_url %}
-                        {% if image_url %}
-                            <a href="{{ image_url }}" class="media-zoom" data-media-zoom aria-label="画像 {{ forloop.counter }} を拡大">
-                                <img src="{{ image_url }}" alt="投稿画像 {{ forloop.counter }}" loading="lazy" decoding="async">
-                            </a>
-                        {% endif %}
-                        {% endwith %}
-                    {% endfor %}
-                </div>
-                {% if images|length > 1 %}
-                    <div class="gallery-controls" hidden>
-                        <button type="button" data-gallery-step="-1" aria-label="前の画像">‹</button>
-                        <span data-gallery-index>1</span><span aria-hidden="true">/</span><span>{{ images|length }}</span>
-                        <button type="button" data-gallery-step="1" aria-label="次の画像">›</button>
-                    </div>
-                {% endif %}
-            </div>
-        {% else %}
-            {% with image_url=post.image|blog_image_url %}
-            {% if image_url %}
-            <a href="{{ image_url }}" class="media-zoom post-gallery" data-media-zoom aria-label="投稿画像を拡大">
-                <img src="{{ image_url }}" alt="投稿画像" loading="lazy" decoding="async">
-            </a>
-            {% endif %}
-            {% endwith %}
-        {% endif %}
-    {% endwith %}
-    {% if post.video_url %}
+    {% include "blog/gallery.html" with images=post.images.all legacy_image=post.image %}
+    {% if post.video_file %}
+        <video class="post-video" src="{{ post.video_file.url }}" controls preload="none" playsinline></video>
+    {% elif post.video_url %}
         <div class="blog-video">{% include "blog/video_embed.html" with obj=post %}</div>
     {% endif %}
 

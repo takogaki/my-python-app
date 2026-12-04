@@ -322,12 +322,13 @@ EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
 
 DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 # 500エラー通知先
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL")
 
 ADMINS = [
-    ADMIN_EMAIL,
+    ("SPIRYTUS管理者", ADMIN_EMAIL),
 ] if ADMIN_EMAIL else []
 
 # ==============================

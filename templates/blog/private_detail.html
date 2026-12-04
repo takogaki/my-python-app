@@ -1,0 +1,27 @@
+{% extends "base/diary_base.html" %}
+{% load static %}
+{% block title %}プライベート｜SPIRYTUS{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'blog/css/social.css' %}">{% endblock %}
+{% block body %}
+<main class="blog-shell">
+    <nav class="blog-back"><a href="{% url 'accounts:mypage' %}?tab=private">← プライベート</a></nav>
+    <article class="blog-panel post-card">
+        <p class="blog-muted">プライベート（自分のみ）</p>
+        <h1 class="post-title">{{ entry.title }}</h1>
+        <time datetime="{{ entry.created_at|date:'c' }}">{{ entry.created_at|date:"Y/m/d H:i" }}</time>
+        <div class="post-body">{{ entry.body }}</div>
+        {% include "blog/gallery.html" with private_gallery=True %}
+        {% if has_video %}
+            <video class="post-video" src="{% url 'blog:private_video' entry.pk %}" controls preload="metadata" playsinline></video>
+        {% elif entry.video_url %}
+            <div class="blog-video">{% include "blog/video_embed.html" with obj=entry %}</div>
+        {% endif %}
+        <div class="post-toolbar">
+            <a class="blog-button" href="{% url 'blog:private_edit' entry.pk %}">編集・削除</a>
+            <a class="blog-button" href="{% url 'blog:private_publish' entry.pk %}">公開する</a>
+        </div>
+    </article>
+</main>
+{% include "blog/media_dialog.html" %}
+{% endblock %}
+{% block extra_js %}<script defer src="{% static 'blog/js/blog.js' %}"></script>{% endblock %}
