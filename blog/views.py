@@ -75,16 +75,10 @@ class PostImageUploadError(Exception):
     pass
 
 
-def _save_post_with_images(post, images, video=None):
+def _save_post_with_images(post, images):
     uploaded = []
     try:
         with transaction.atomic():
-            if video:
-                try:
-                    post.video_file.save(video.name, video, save=False)
-                except (OSError, CloudinaryError, RequestException, ValueError) as error:
-                    raise PostImageUploadError from error
-                uploaded.append(post.video_file)
             post.save()
             for order, image in enumerate(images):
                 attachment = PostImage(post=post, order=order)
@@ -152,27 +146,23 @@ def frontpage(request):
 
             images = form.cleaned_data["images"]
             private = form.cleaned_data["visibility"] == "private"
-            video = form.cleaned_data.get("video_file")
             seconds = reserve_content(
                 request, "private_post" if private else "post",
-                [post.title, post.body, post.video_type], post.video_url, [*images, video] if video else images,
+                [post.title, post.body, post.video_type], post.video_url, images,
             )
             if seconds:
                 limit_message = DUPLICATE_MESSAGE
             else:
                 try:
                     if private:
-                        entry = create_private_post(request.user, post, images, video)
+                        entry = create_private_post(request.user, post, images)
                     else:
-                        _save_post_with_images(post, images, video)
+                        _save_post_with_images(post, images)
                 except ValidationError as error:
                     form.add_error("images", error)
                 except PostImageUploadError:
                     logger.exception("Failed to save blog media")
-                    if video:
-                        form.add_error(None, "添付メディアを保存できませんでした。選び直して再度お試しください。")
-                    else:
-                        form.add_error("images", "画像を保存できませんでした。画像を選び直して再度お試しください。")
+                    form.add_error("images", "画像を保存できませんでした。画像を選び直して再度お試しください。")
                 else:
                     messages.success(request, "投稿しました。")
                     response = redirect(entry if private else "blog:frontpage")
@@ -623,7 +613,10 @@ def private_image(request, pk):
 def private_edit(request, pk):
     with transaction.atomic():
         entry = _owned_entry(request, pk, lock=request.method == "POST")
-        form = PrivatePostEditForm(request.POST if request.method == "POST" else None, instance=entry)
+        form = PrivatePostEditForm(
+            request.POST if request.method == "POST" else None,
+            request.FILES if request.method == "POST" else None, instance=entry,
+        )
         if request.method == "POST" and form.is_valid():
             form.save()
             return redirect(entry)
@@ -657,15 +650,18 @@ def private_publish(request, pk):
                     ContentFile(image.data, name=f"collection-{image.pk}.{extensions[image.content_type]}")
                     for image in entry.images.order_by("pk")
                 ]
-                stored_video = PrivateVideo.objects.filter(post=entry).first()
-                video = ContentFile(stored_video.data, name=f"collection-{entry.pk}.mp4") if stored_video else None
+                if request.FILES or PrivateVideo.objects.filter(post=entry).exists():
+                    return render(request, "blog/private_publish.html", {
+                        "entry": entry,
+                        "error": "動画ファイルを全体公開できません。保存済みの動画は引き続きプライベートで閲覧できます。",
+                    }, status=400)
                 seconds = reserve_content(
                     request, "post", [post.title, post.body, post.video_type], post.video_url,
-                    [*images, video] if video else images,
+                    images,
                 )
                 if seconds:
                     return _limited(request, seconds, entry.get_absolute_url(), DUPLICATE_MESSAGE)
-                _save_post_with_images(post, images, video)
+                _save_post_with_images(post, images)
                 entry.delete()
                 return redirect(post)
     except PostImageUploadError:

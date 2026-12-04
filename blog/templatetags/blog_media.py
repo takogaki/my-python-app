@@ -25,6 +25,8 @@ def blog_image_url(image):
         source = urlsplit(image.name)
     except ValueError:
         return ""
+    if getattr(settings, "STAGING_LOCAL_MEDIA", False):
+        return image.url
     if source.scheme or source.netloc:
         if source.scheme == "https" and source.netloc == "res.cloudinary.com":
             return image.name

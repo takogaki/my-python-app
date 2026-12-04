@@ -31,7 +31,7 @@ class StagingStorage(FileSystemStorage):
         return reverse("stage_local_media", kwargs={"name": name})
 
     def _save(self, name, content):
-        if not name.startswith(("videos/", "recruits/", "post_images/", "blog_videos/")):
+        if not name.startswith(("videos/", "recruits/")):
             raise ValueError("This upload is disabled on staging.")
         root = Path(self.location)
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -113,5 +113,5 @@ class StagingUploadScope:
         } or match.view_name.startswith("admin:accounts_kycsubmission_"):
             raise Http404
         if request.method in {"POST", "PUT", "PATCH"} and request.content_type == "multipart/form-data":
-            if match.view_name not in {"video_upload", "recruit_create", "recruit_edit", "blog:frontpage", "blog:post_create"} and request.FILES:
+            if match.view_name not in {"video_upload", "recruit_create", "recruit_edit", "blog:frontpage", "blog:post_create", "blog:post_detail"} and request.FILES:
                 return HttpResponse("この検証環境では、この画面からファイルを送信できません。", status=403)

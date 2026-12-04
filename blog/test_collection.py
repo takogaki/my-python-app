@@ -16,7 +16,7 @@ from accounts.models import Profile
 from accounts.spirit import received_spirit
 from notifications.models import Notification
 
-from .models import Comment, Post, PrivatePost
+from .models import Comment, Post, PrivatePost, PrivateVideo
 from .templatetags.blog_media import blog_image_srcset
 from .tests import IsolatedBlogTestCase
 
@@ -121,7 +121,9 @@ class CollectionTests(IsolatedBlogTestCase):
         self.assertEqual(received_spirit(self.owner), (0, 0, 0))
 
     def test_private_video_range_and_delete(self):
-        entry = self.create_entry(video_file=video())
+        entry = PrivatePost.objects.create(owner=self.owner, title="保存済み動画")
+        existing = video()
+        PrivateVideo.objects.create(post=entry, data=existing.read(), size=existing.size)
         path = reverse("blog:private_video", args=[entry.pk])
         self.assertContains(self.client.get(entry.get_absolute_url()), path)
         partial = self.client.get(path, HTTP_RANGE="bytes=4-7")
@@ -135,19 +137,40 @@ class CollectionTests(IsolatedBlogTestCase):
     @override_settings(BLOG_PRIVATE_MEDIA_QUOTA_BYTES=1)
     def test_quota_and_invalid_video_are_rejected(self):
         self.assertContains(self.client.post(self.frontpage, {"visibility": "private", "images": photo()}), "保存容量を超えています")
-        bad = SimpleUploadedFile("fake.mp4", b"<script>alert(1)</script>", "video/mp4")
-        self.assertContains(self.client.post(self.frontpage, {"visibility": "private", "video_file": bad}), "MP4形式")
         self.assertFalse(PrivatePost.objects.exists())
 
-    def test_public_mp4_uses_public_storage_without_live_state(self):
+    def test_new_video_file_is_rejected_in_public_private_comments_and_edit(self):
+        page = self.client.get(self.frontpage)
+        self.assertNotContains(page, 'name="video_type"')
+        self.assertNotContains(page, 'name="video_file"')
+        for visibility in ("public", "private"):
+            response = self.client.post(self.frontpage, {
+                "visibility": visibility, "video_file": video(), "body": "本文",
+                "video_url": "https://www.youtube.com/watch?v=test",
+            })
+            self.assertContains(response, "動画ファイルはアップロードできません")
+        self.assertFalse(Post.objects.exists())
+        self.assertFalse(PrivatePost.objects.exists())
+
+        public = Post.objects.create(author=self.owner, title="公開", body="本文")
+        entry = self.create_entry(video_url="https://www.youtube.com/watch?v=test")
+        for path, data in (
+            (public.get_absolute_url(), {"body": "コメント", "video_file": video()}),
+            (reverse("blog:private_edit", args=[entry.pk]), {
+                "title": "変更後", "video_url": entry.video_url, "video_file": video(),
+            }),
+        ):
+            self.assertContains(self.client.post(path, data), "動画ファイルはアップロードできません")
+        entry.refresh_from_db()
+        self.assertEqual(entry.title, "動画の投稿")
+        self.assertFalse(public.comments.exists())
+
+    def test_saved_public_video_can_still_play(self):
         with TemporaryDirectory() as root:
             storage = FileSystemStorage(location=root, base_url="/media/")
             field = Post._meta.get_field("video_file")
             with patch.object(field, "storage", storage):
-                response = self.client.post(self.frontpage, {"video_file": video()})
-                entry = Post.objects.get()
-                self.assertRedirects(response, self.frontpage)
-                self.assertEqual(entry.video_type, "normal")
+                entry = Post.objects.create(author=self.owner, title="保存済み", body="本文", video_file=video())
                 self.assertTrue(storage.exists(entry.video_file.name))
                 self.assertContains(self.client.get(entry.get_absolute_url()), entry.video_file.url)
 

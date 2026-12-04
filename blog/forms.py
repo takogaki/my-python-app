@@ -1,10 +1,14 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from pathlib import Path
-from uuid import uuid4
 
 from .models import Post, Comment, PrivatePost, PrivateVideo
-from .validators import is_collection_video, validate_mp4, validate_video_url
+from .validators import is_collection_video, validate_video_url
+
+def reject_unexpected_uploads(form, accepted):
+    if form.files.keys() - accepted:
+        form.add_error(None, "動画ファイルはアップロードできません。外部動画のURLを入力してください。")
+
 
 # =========================
 # 複数画像アップロード用
@@ -57,12 +61,6 @@ class PostForm(forms.ModelForm):
         initial="public", required=False,
     )
 
-    video_file = forms.FileField(
-        label="MP4動画", required=False, validators=[validate_mp4],
-        help_text="1本、10MBまで。動画URLとの併用はできません。",
-        widget=forms.FileInput(attrs={"accept": "video/mp4,.mp4"}),
-    )
-
     images = MultipleImageField(
         required=False,
         label="画像（最大10枚）",
@@ -81,7 +79,6 @@ class PostForm(forms.ModelForm):
             "body",
             "video_url",
             "visibility",
-            "video_file",
         ]
 
         widgets = {
@@ -115,21 +112,17 @@ class PostForm(forms.ModelForm):
         data = super().clean()
         if self.data.get("video_type", "normal") not in {"", "normal"}:
             self.add_error(None, "ライブ配信として投稿することはできません。")
-        video = data.get("video_file")
-        if video and data.get("video_url"):
-            self.add_error("video_file", "動画ファイルと動画URLはどちらか一方を指定してください。")
-        if video:
-            video.name = uuid4().hex + ".mp4"
+        reject_unexpected_uploads(self, {"images"})
         if data.get("visibility") == "private":
             if not self.user or not self.user.is_authenticated:
                 self.add_error("visibility", "プライベート投稿にはログインが必要です。")
             if data.get("video_url") and not is_collection_video(data["video_url"]):
                 self.add_error("video_url", "対応する動画サービスのURLを入力してください。")
-            if not data.get("images") and not data.get("video_url") and not video:
+            if not data.get("images") and not data.get("video_url"):
                 self.add_error("visibility", "プライベート投稿には画像または動画URLを追加してください。")
-        if data.get("images") or data.get("video_url") or video:
+        if data.get("images") or data.get("video_url"):
             if not data.get("title") and "title" not in self.errors:
-                data["title"] = "動画の投稿" if data.get("video_url") or video else "画像の投稿"
+                data["title"] = "動画の投稿" if data.get("video_url") else "画像の投稿"
         elif "images" not in self.errors:
             for field, label in (("title", "タイトル"), ("body", "本文")):
                 if not data.get(field) and field not in self.errors:
@@ -174,6 +167,7 @@ class CommentForm(forms.ModelForm):
         return validate_video_url(self.cleaned_data["video_url"])
 
     def clean(self):
+        reject_unexpected_uploads(self, {"image"})
         if self.data.get("video_type", "normal") not in {"", "normal"}:
             self.add_error(None, "ライブ配信として投稿することはできません。")
         return super().clean()
@@ -184,6 +178,10 @@ class PrivatePostEditForm(forms.ModelForm):
         model = PrivatePost
         fields = ["title", "body", "video_url"]
         labels = {"title": "タイトル", "body": "本文", "video_url": "動画URL"}
+
+    def clean(self):
+        reject_unexpected_uploads(self, set())
+        return super().clean()
 
     def clean_video_url(self):
         url = validate_video_url(self.cleaned_data["video_url"])

@@ -18,10 +18,10 @@ def _bytes_used(images, videos):
 
 
 @transaction.atomic
-def create_private_post(owner, post, images, video):
+def create_private_post(owner, post, images):
     quota = getattr(settings, "BLOG_PRIVATE_MEDIA_QUOTA_BYTES", 25 * 1024 * 1024)
     global_quota = getattr(settings, "BLOG_PRIVATE_MEDIA_TOTAL_BYTES", 128 * 1024 * 1024)
-    incoming = sum(image.size for image in images) + (video.size if video else 0)
+    incoming = sum(image.size for image in images)
     if incoming:
         # Serialize storage quota accounting across database connections.
         if connection.vendor == "postgresql":
@@ -59,7 +59,4 @@ def create_private_post(owner, post, images, video):
             post=entry, data=image.read(), thumbnail=thumbnail,
             size=image.size + len(thumbnail), content_type=IMAGE_TYPES[image.image.format],
         )
-    if video:
-        video.seek(0)
-        PrivateVideo.objects.create(post=entry, data=video.read(), size=video.size)
     return entry

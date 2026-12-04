@@ -19,7 +19,7 @@ if not re.fullmatch(r"[a-z0-9-]+\.onrender\.com", host):
     raise ImproperlyConfigured("STAGING_HOST must be the dedicated Render service hostname.")
 if os.environ.get("DJANGO_ENV") != "production" or os.environ.get("DJANGO_DEBUG") != "False":
     raise ImproperlyConfigured("Staging requires production security settings with DEBUG disabled.")
-for name in ("DJANGO_SECRET_KEY", "DATABASE_URL", "REDIS_URL", "CLOUDINARY_CLOUD_NAME",
+for name in ("DJANGO_SECRET_KEY", "DATABASE_URL", "CLOUDINARY_CLOUD_NAME",
              "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"):
     required(name)
 if os.environ.get("CLOUDINARY_URL"):
@@ -34,7 +34,11 @@ EXTERNAL_ADS_ENABLED = False
 STAGING_FEED_MEDIA = True
 STAGING_LOCAL_MEDIA = True
 STAGING_MEDIA_ROOT = tempfile.mkdtemp(prefix="spirytus-private-media-")
-STORAGES = {**STORAGES, "default": {"BACKEND": "myproject.staging_storage.StagingStorage"}}
+STORAGES = {**STORAGES, "default": {"BACKEND": "myproject.staging_blog_storage.StagingBlogStorage"}}
+# This free service runs one Daphne process. Do not depend on the expired staging
+# Upstash endpoint; the staging rate limits and Channels still run within that process.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "spirytus-stage"}}
+CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 MIDDLEWARE = [*MIDDLEWARE, "myproject.staging_storage.StagingUploadScope"]
 RECRUIT_SHARE_MEETING_DETAILS = False
 CONTENT_SECURITY_POLICY = {
@@ -49,6 +53,11 @@ CONTENT_SECURITY_POLICY = {
         for directive, sources in CONTENT_SECURITY_POLICY["DIRECTIVES"].items()
     }
 }
+if not re.fullmatch(r"[a-z0-9-]+", CLOUDINARY_PUBLIC_CLOUD_NAME):
+    raise ImproperlyConfigured("Invalid staging Cloudinary cloud name.")
+CONTENT_SECURITY_POLICY["DIRECTIVES"]["img-src"] += (
+    f"https://res.cloudinary.com/{CLOUDINARY_PUBLIC_CLOUD_NAME}/",
+)
 CONTENT_SECURITY_POLICY["DIRECTIVES"]["connect-src"] += (f"wss://{host}",)
 
 ALLOWED_HOSTS = [host]
