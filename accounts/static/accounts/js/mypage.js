@@ -749,3 +749,13 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
 })();
+
+const profileAvatar = document.querySelector("[data-profile-avatar]");
+const profileAvatarDialog = document.querySelector("#profile-avatar-dialog");
+if (profileAvatar && typeof profileAvatarDialog?.showModal === "function") {
+    profileAvatar.addEventListener("click", (event) => {
+        event.preventDefault();
+        profileAvatarDialog.querySelector("img").src = profileAvatar.href;
+        profileAvatarDialog.showModal();
+    });
+}

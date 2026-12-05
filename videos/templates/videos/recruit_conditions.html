@@ -3,7 +3,7 @@
     <summary>職業・趣味の詳細条件</summary>
     <p>すべて未選択なら、職業・趣味による制限はありません。職業は大分類か個別職のいずれか、趣味は選んだタグのいずれかに一致する必要があります。</p>
     <label>条件を検索 <input id="recruit-condition-search" type="search"></label>
-    <h3>必須条件</h3>
+    <h3>プロフィールの対象条件</h3>
     <details>
         <summary>年齢層・居住エリア</summary>
         {% for bit, label, checked in age_bands %}
@@ -23,22 +23,26 @@
         {% for category in job_categories %}
         <fieldset>
             <legend>{{ category.name }}</legend>
+            {% if category.is_active or category.pk in required_category_ids %}
             <label><input type="checkbox" name="required_job_categories" value="{{ category.pk }}"
-                data-condition="必須・{{ category.name }}（全体）" {% if category.pk in required_category_ids %}checked{% endif %}> 分類全体</label>
+                data-condition="対象・{{ category.name }}（全体）" {% if category.pk in required_category_ids %}checked{% endif %}> 分類全体{% if not category.is_active %}（受付終了）{% endif %}</label>
+            {% endif %}
             {% for job in category.jobs.all %}
             <label><input type="checkbox" name="required_jobs" value="{{ job.pk }}"
-                data-condition="必須・{{ job.name }}" {% if job.pk in required_job_ids %}checked{% endif %}> {{ job.name }}</label>
+                data-condition="対象・{{ job.name }}" {% if job.pk in required_job_ids %}checked{% endif %}> {{ job.name }}</label>
             {% endfor %}
         </fieldset>
         {% endfor %}
     </details>
     {% for category in tag_categories %}
     <details>
-        <summary>必須の趣味・興味 （{{ category.name }}）</summary>
+        <summary>対象の趣味・興味 （{{ category.name }}）</summary>
         <div>
             {% for tag in category.tags.all %}
+            {% if tag.pk in required_tag_ids or tag.is_active and category.is_active %}
             <label><input type="checkbox" name="required_tags" value="{{ tag.pk }}"
-                data-condition="必須・{{ tag.name }}" {% if tag.pk in required_tag_ids %}checked{% endif %}> {{ tag.name }}</label>
+                data-condition="対象・{{ tag.name }}" {% if tag.pk in required_tag_ids %}checked{% endif %}> {{ tag.name }}</label>
+            {% endif %}
             {% endfor %}
         </div>
     </details>
@@ -49,16 +53,20 @@
     <details>
         <summary>希望する職業分類</summary>
         {% for category in job_categories %}
+        {% if category.is_active or category.pk in preferred_category_ids %}
         <label><input type="checkbox" name="preferred_job_categories" value="{{ category.pk }}"
             data-condition="希望・{{ category.name }}" {% if category.pk in preferred_category_ids %}checked{% endif %}> {{ category.name }}</label>
+        {% endif %}
         {% endfor %}
     </details>
     {% for category in tag_categories %}
     <details>
         <summary>希望する趣味・興味 （{{ category.name }}）</summary>
         {% for tag in category.tags.all %}
+        {% if tag.pk in preferred_tag_ids or tag.is_active and category.is_active %}
         <label><input type="checkbox" name="preferred_tags" value="{{ tag.pk }}"
             data-condition="希望・{{ tag.name }}" {% if tag.pk in preferred_tag_ids %}checked{% endif %}> {{ tag.name }}</label>
+        {% endif %}
         {% endfor %}
     </details>
     {% endfor %}
@@ -69,3 +77,20 @@
     <ul id="recruitConditionSummary" aria-live="polite"></ul>
     <button type="button" id="clearRecruitConditions">すべての条件を解除</button>
 </div>
+
+<details>
+    <summary>業種・ライフスタイル条件</summary>
+    <p>各項目内はいずれか、項目どうしはすべて一致が必要です。プロフィールは自己申告です。</p>
+    <label>業種 <select name="audience_industries" multiple data-choice-chips>
+        {% for group in job_categories %}
+        {% if group.is_active or group.pk in audience_industry_ids %}<option value="{{ group.pk }}" {% if group.pk in audience_industry_ids %}selected{% endif %}>{{ group.name }}</option>{% endif %}
+        {% endfor %}
+    </select></label>
+    {% for name, label, choices in audience_choices %}
+    <label>{{ label }} <select name="{{ name }}" multiple data-choice-chips>
+        {% for value, text, enabled in choices %}
+        <option value="{{ value }}" {% if enabled %}selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+    </select></label>
+    {% endfor %}
+</details>

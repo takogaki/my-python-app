@@ -45,6 +45,8 @@ urlpatterns = [
     # メール認証（★これが唯一の activate）
     path("activate/<uuid:token>/", views.activate, name="activate"),
 
+    path("mypage/profile/reward/", views.claim_profile_reward, name="claim_profile_reward"),
+
     # プロフィール設定
     path("mypage/profile/edit/", views.profile_edit, name="profile_edit"),
     path("profile/image/delete/", views.profile_image_delete, name="profile_image_delete"),

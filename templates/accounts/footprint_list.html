@@ -69,7 +69,7 @@
                     <span class="kyc-badge gray">未認証</span>
                     {% endif %}
 
-                    {% if user.get_age %}, {{ user.get_age }}{% endif %}
+                    {% if user.shows_profile_demographics and user.profile_age_band %}, {{ user.profile_age_band }}{% endif %}
                 </h2>
 
                 <!-- 🔥 足あと時間 -->
@@ -87,9 +87,9 @@
         {% endwith %}
 
         <!-- 🔥 共通タグ -->
-        {% if user.common_tags %}
+        {% if f.common_tags %}
         <div class="common-tags">
-            共通タグ {{ user.common_tags }}個
+            共通タグ {{ f.common_tags }}個
         </div>
         {% endif %}
 

@@ -9,16 +9,16 @@
     <div class="user-info">
         <div class="user-name">
             {{ user.username }}
-            {% if user.get_age %}
-            ({{ user.get_age }}歳)
+            {% if user.shows_profile_demographics and user.profile_age_band %}
+            ({{ user.profile_age_band }})
             {% endif %}
         </div>
 
         <!-- タグ -->
-        {% if user.profile.tags.all %}
+        {% if user.profile.show_tags and user.profile.profile_tags.all %}
         <div class="user-tags">
-            {% for tag in user.profile.tags.all|slice:":3" %}
-            <span class="tag">{{ tag.name }}</span>
+            {% for entry in user.profile.profile_tags.all|slice:":3" %}
+            <span class="tag">{{ entry.tag.name }}</span>
             {% endfor %}
         </div>
         {% endif %}

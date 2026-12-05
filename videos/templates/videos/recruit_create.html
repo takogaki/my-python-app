@@ -6,8 +6,10 @@
 {% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'accounts/css/choice_chips.css' %}">
 
 <link rel="stylesheet" href="{% static 'videos/css/recruit_form.css' %}">
+<link rel="stylesheet" href="{% static 'accounts/css/choice_chips.css' %}">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
 
 <link rel="stylesheet" href="{% static 'videos/css/recruit_create.css' %}">
@@ -95,6 +97,14 @@
                 </div>
                 <label><input type="checkbox" name="requires_verification" value="1"> 本人確認済みのユーザーだけが応募可能</label>
                 <small>本人確認は、相手の安全性を保証するものではありません。</small>
+                <label>プロフィールによる募集対象
+                    <select name="audience_mode">
+                        {% for value, label in audience_modes %}
+                        <option value="{{ value }}" {% if selected_audience_mode == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <p>「該当者のみ応募可能」は応募時と承認時に条件を確認します。「該当者を優先」はおすすめ順に反映します。</p>
                 {% include "videos/recruit_conditions.html" %}
             </details>
 
@@ -130,5 +140,11 @@
 <script src="{% static 'videos/js/recruit_conditions.js' %}"></script>
 <script src="{% static 'videos/js/recruit_areas.js' %}"></script>
 <script src="{% static 'videos/js/recruit_create.js' %}"></script>
+<script src="{% static 'accounts/js/choice_chips.js' %}" defer></script>
+
+<script src="{% static 'videos/js/recruit_preview.js' %}"></script>
+<script src="{% static 'videos/js/recruit_conditions.js' %}"></script>
+<script src="{% static 'accounts/js/choice_chips.js' %}" defer></script>
+<script src="{% static 'videos/js/recruit_areas.js' %}"></script>
 
 {% endblock %}

@@ -35,13 +35,14 @@ Spirytus動画｜SPIRYTUS
     {% if recruit_only %}
     {% if feed_mode == "recruits" %}
     <nav class="recruit-quick-filters" aria-label="募集の主要な絞り込み">
-        <a href="?mode=recruits&amp;sort=match">おすすめ</a><a href="?mode=recruits">新着</a>
+        {% if request.user.is_authenticated %}<a href="?mode=recruits&amp;sort=match&amp;matching=1">おすすめ</a>{% endif %}<a href="?mode=recruits">新着</a>
         <a href="?mode=recruits&amp;day=today">今日</a><a href="?mode=recruits&amp;day=now">今から</a>
         <a href="?mode=recruits&amp;day=tomorrow">明日</a><a href="?mode=recruits&amp;day=week">今週</a>
         <a href="?mode=nearby">近くの募集</a>
         <a href="?mode=recruits&amp;available=1">空き枠あり</a>
         {% if request.user.is_authenticated %}
-        <a href="?mode=recruits&amp;tag_match=1">趣味が一致</a><a href="?mode=recruits&amp;job_match=1">職業・業種が一致</a>
+        <a href="?mode=recruits&amp;tag_match=1">趣味が一致</a><a href="?mode=recruits&amp;occupation_match=1">職業が一致</a><a href="?mode=recruits&amp;industry_match=1">業種が一致</a>
+        <a href="?mode=recruits&amp;reuse=1">前回の条件</a>
         <a href="?mode=recruits&amp;eligible=1">応募可能</a>
         <a href="?mode=recruits&amp;favorites=1">お気に入り</a>
         {% endif %}
@@ -54,6 +55,7 @@ Spirytus動画｜SPIRYTUS
         <summary>募集を絞り込む{% if filters.prefecture %}（{{ filters.prefecture }}）{% endif %}</summary>
         <form method="get">
             <input type="hidden" name="mode" value="{{ feed_mode }}">
+            {% if request.user.is_authenticated and feed_mode == "recruits" %}<input type="hidden" name="remember" value="1">{% endif %}
             <label>開催エリア
                 <select name="prefecture" id="feed-area-filter">
                     <option value="">全国</option>
@@ -319,7 +321,9 @@ Spirytus動画｜SPIRYTUS
                         {% if recruit.tag_match %}
                         <div class="recruit-match-reason">プロフィールの趣味・興味が一致</div>
                         {% elif recruit.job_match %}
-                        <div class="recruit-match-reason">プロフィールの職業・業種が一致</div>
+                        <div class="recruit-match-reason">プロフィールの職業が一致</div>
+                        {% elif recruit.industry_match %}
+                        <div class="recruit-match-reason">プロフィールの業種が一致</div>
                         {% endif %}
                         <div class="recruit-title">
                             {{ recruit.title }}
@@ -389,6 +393,7 @@ Spirytus動画｜SPIRYTUS
                 
                         {% if recruit.target_gender != "all" or recruit.has_job_requirements or recruit.has_tag_requirements %}
                         <p>
+                            {% if recruit.audience_mode == "preferred" %}該当者を優先 · {% endif %}
                             {% if recruit.target_gender != "all" %}{{ recruit.get_target_gender_display }}{% endif %}
                             {% if recruit.has_job_requirements %} 職業条件あり{% endif %}
                             {% if recruit.has_tag_requirements %} 趣味条件あり{% endif %}
@@ -435,6 +440,12 @@ Spirytus動画｜SPIRYTUS
             </div>
             {% endfor %}
 
+            {% if previous_page or next_page %}
+            <nav class="feed-pagination" aria-label="ページ切り替え">
+                {% if previous_page %}<a href="?{{ feed_query }}&amp;page={{ previous_page }}">前のページ</a>{% endif %}
+                {% if next_page %}<a href="?{{ feed_query }}&amp;page={{ next_page }}">次のページ</a>{% endif %}
+            </nav>
+            {% endif %}
         </div>
     </div>
 

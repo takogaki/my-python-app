@@ -419,3 +419,4 @@ AUTHENTICATION_BACKENDS = [
 # Production intake stays closed pending private document storage.
 KYC_SUBMISSIONS_ENABLED = DJANGO_ENV != "production"
 RECRUIT_SHARE_MEETING_DETAILS = os.environ.get("RECRUIT_SHARE_MEETING_DETAILS") == "1"
+PROFILE_COMPLETION_SPIRIT = int(os.environ.get("PROFILE_COMPLETION_SPIRIT", "50"))

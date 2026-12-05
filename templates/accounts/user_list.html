@@ -4,11 +4,26 @@
 {% block title %}みんな｜SPIRYTUS{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'accounts/css/profile_edit.css' %}">
 <link rel="stylesheet" href="{% static 'accounts/css/user_list.css' %}">
 <link rel="stylesheet" href="{% static 'accounts/css/spirit_title.css' %}?v=2">
 {% endblock %}
 
 {% block body %}
+{% if request.user.is_authenticated %}
+<form method="get" class="user-discovery">
+    <input type="hidden" name="search" value="1">
+    <fieldset class="editor-chips">
+        <legend>プロフィールの共通点で絞り込む</legend>
+        {% for value, label in discovery_options %}
+        <label><input type="checkbox" name="similar" value="{{ value }}" {% if value in discovery_filters %}checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+        <button type="submit">絞り込む</button>
+        <a href="{% url 'accounts:user_list' %}?search=1">すべてクリア</a>
+    </fieldset>
+</form>
+{% endif %}
+
 
 {% if users %}
 
@@ -52,10 +67,10 @@
                     <span class="kyc-badge gray">未認証</span>
                     {% endif %}
             
-                    {% if user.get_age %}, {{ user.get_age }}{% endif %}
+                    {% if user.shows_profile_demographics and user.profile_age_band %}, {{ user.profile_age_band }}{% endif %}
                 </h2>
 
-                {% if user.gender %}
+                {% if user.shows_profile_demographics and user.gender %}
                 <p>{{ user.get_gender_display }}</p>
                 {% endif %}
 

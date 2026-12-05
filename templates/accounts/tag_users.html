@@ -39,10 +39,10 @@
                     <span class="kyc-badge gray">未認証</span>
                     {% endif %}
 
-                    {% if user.get_age %}, {{ user.get_age }}{% endif %}
+                    {% if user.shows_profile_demographics and user.profile_age_band %}, {{ user.profile_age_band }}{% endif %}
                 </h2>
 
-                {% if user.gender %}
+                {% if user.shows_profile_demographics and user.gender %}
                 <p>{{ user.get_gender_display }}</p>
                 {% endif %}
 

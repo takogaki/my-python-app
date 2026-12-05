@@ -13,6 +13,8 @@
                     if (parent.tagName === "DETAILS") parent.open = true;
                 }
             }
+        } else if (input.matches("select[multiple]")) {
+            for (const option of input.options) option.selected = values.includes(option.value);
         } else if (input.matches("select[data-municipalities]")) {
             input.dataset.selected = values[0];
         } else {

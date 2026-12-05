@@ -1,0 +1,7 @@
+.shared-choice { margin-block: .5rem; }
+.shared-choice summary { cursor: pointer; min-height: 44px; overflow-wrap: anywhere; }
+.shared-choice div { display: flex; flex-wrap: wrap; gap: .375rem; max-height: 17rem; overflow: auto; }
+.shared-choice button { min-height: 44px; padding: .35rem .65rem; cursor: pointer; border: 1px solid currentColor; border-radius: 1rem; }
+.shared-choice button[aria-pressed="true"] { color: #fff; background: #215264; font-weight: 700; }
+.shared-choice input { min-height: 44px; max-width: 100%; }
+.shared-choice [hidden], label:has(select[data-choice-chips])[hidden] { display: none !important; }

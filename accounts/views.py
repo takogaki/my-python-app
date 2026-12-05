@@ -21,21 +21,29 @@ from datetime import date, timedelta
 
 from diary.models import Page          # 日記
 from blog.models import Comment, Post, PrivateImage, PrivatePost, PrivateVideo
-from videos.models import PostVideo
+from videos.models import PostVideo, RecruitParticipant
+from videos.recruit_access import is_blocked
 from accounts.models import SavedPost, JobCategory      # 保存した投稿
 from user_messages.models import Message   # メッセージ（※名前は実物に合わせて）
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, F, Exists, OuterRef, Subquery
-from .spirit import received_spirit
 from django.utils.encoding import force_str, force_bytes
 from django.utils.decorators import method_decorator
-from .forms import ActivateProfileImageForm, CustomUserCreationForm, UserForm, ProfileForm, KYCForm, SpiritTitleForm
+from .forms import ActivateProfileImageForm, CustomUserCreationForm, UserForm, ProfileEditorForm, ProfileForm, KYCForm, SpiritTitleForm
 from notifications.models import Notification
-from .models import CustomUser, UserLike, Match, VerificationLog, KYCSubmission, Footprint, Profile, TagCategory, ProfileTag, Tag, TagCategory, UserPageLog, SpiritTitle
+from .models import CustomUser, UserLike, Match, VerificationLog, KYCSubmission, Footprint, Profile, ProfileTag, Tag, UserPageLog, SpiritTitle
 from django.views.decorators.csrf import csrf_exempt
-from accounts.utils import compatibility, profile_completion
 from collections import defaultdict
 from .utils import compatibility, save_page_log
+from random_call.models import CallSession
+from .profile_catalog import DECLINED, DRINKING, INCOME, PURPOSES, SMOKING, catalog_groups
+from .profile_editing import apply_profile_changes, discard_rolled_back_avatar
+from .profile_matching import discover_people
+from .profile_progress import PROFILE_ITEMS, profile_progress, residence
+from .spirit import (
+    consume_celebration, grant_existing_profile, grant_if_complete, lock_profile_owner,
+    profile_reward_amount, reward_history, schedule_celebration, spirit_breakdown,
+)
 from django.contrib.auth import get_user_model, login, logout
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -58,9 +66,18 @@ def user_list(request):
         is_superuser=False
     )
 
-    # ログイン中だけ自分を除外
+    discovery_options = (
+        ("job", "同じ職業"), ("industry", "同じ業種"), ("tags", "共通の趣味"),
+        ("region", "同じ都道府県"), ("age", "同年代"), ("purpose", "同じ利用目的"),
+    )
+    discovery_filters = request.GET.getlist("similar")
     if request.user.is_authenticated:
-        users = users.exclude(pk=request.user.pk)
+        if request.GET.get("search") == "1":
+            discovery_filters = [value for value, _ in discovery_options if value in discovery_filters]
+            request.session["profile_search_filters"] = discovery_filters
+        elif "similar" not in request.GET:
+            discovery_filters = request.session.get("profile_search_filters", [])
+    users = discover_people(users, request.user, discovery_filters).select_related("profile")
 
     matched_user_ids = []
     liked_user_ids = []
@@ -70,13 +87,8 @@ def user_list(request):
 
         matches = Match.objects.filter(
             Q(user1=request.user) | Q(user2=request.user)
-        )
-
-        for match in matches:
-            if match.user1 == request.user:
-                matched_user_ids.append(match.user2.id)
-            else:
-                matched_user_ids.append(match.user1.id)
+        ).values_list("user1_id", "user2_id")
+        matched_user_ids = [second if first == request.user.pk else first for first, second in matches]
 
         liked_user_ids = UserLike.objects.filter(
             from_user=request.user
@@ -100,6 +112,8 @@ def user_list(request):
         "matched_user_ids": matched_user_ids,
         "liked_user_ids": list(liked_user_ids),
         "advertisements": advertisements,
+        "discovery_filters": discovery_filters,
+        "discovery_options": discovery_options,
     })
 
 # ========================
@@ -120,26 +134,20 @@ def footprint_list(request):
         is_read=True
     )
 
-    # 🔥 足あと取得
-    footprints = Footprint.objects.filter(
-        to_user=user
-    ).select_related("from_user").order_by("-created_at")
-
-    # 🔥 足あと取得
-    footprints = Footprint.objects.filter(
-        to_user=user
-    ).select_related("from_user").order_by("-created_at")
-
-    # 🔥 タグ取得
-    my_tags = user.profile.tags.all()
-
-    # 🔥 共通タグ付きでユーザー情報強化
-    users_qs = CustomUser.objects.annotate(
-        common_tags=Count(
-            "profile__tags",
-            filter=Q(profile__tags__in=my_tags)
-        )
-    )
+    visitors = discover_people(CustomUser.objects.all(), user, ())
+    own_tags = ProfileTag.objects.filter(
+        profile__user=user, level__in=(1, 2, 3),
+    ).values("tag_id")
+    footprints = Footprint.objects.filter(to_user=user, from_user__in=visitors).select_related(
+        "from_user__profile",
+    ).annotate(common_tags=Count(
+        "from_user__profile__profile_tags",
+        filter=Q(
+            from_user__profile__show_tags=True,
+            from_user__profile__profile_tags__tag_id__in=own_tags,
+            from_user__profile__profile_tags__level__in=(1, 2, 3),
+        ),
+    )).order_by("-created_at")
 
     # 🔥 マッチ
     matched_pairs = Match.objects.filter(
@@ -179,6 +187,9 @@ class UserDetailView(DetailView):
             is_superuser=False,
             is_active=True
         )
+
+        if self.request.user.is_authenticated and is_blocked(self.request.user.pk, user.pk):
+            raise Http404
 
         # =========================
         # 🔥 足あと処理
@@ -252,28 +263,19 @@ class UserDetailView(DetailView):
         )
 
         context["profile_tags"] = (
-            ProfileTag.objects
-            .filter(profile=profile)
-            .select_related("tag__category")
+            ProfileTag.objects.filter(profile=profile).select_related("tag__category")
+            if profile.show_tags or self.request.user.pk == user.pk else ProfileTag.objects.none()
         )
+        context["public_residence"] = residence(user) if profile.show_region else ""
+
 
         # =========================
         # 💘 相性スコア
         # （ログイン時のみ）
         # =========================
-        score = None
-
-        if self.request.user.is_authenticated:
-
-            try:
-                score = compatibility(
-                    self.request.user,
-                    user
-                )
-            except:
-                score = None
-
-        context["score"] = score
+        viewer = self.request.user
+        if viewer.is_authenticated and profile.show_tags and profile.allow_matching:
+            context["score"] = compatibility(viewer, user) or None
 
         # =========================
         # 📝 公開日記
@@ -490,7 +492,7 @@ def activate(request, token):
     except CustomUser.DoesNotExist:
         return render(request, "accounts/activate_failed.html")
 
-    profile, _ = Profile.objects.get_or_create(user=user)
+    profile = Profile.objects.filter(user=user).first() or Profile(user=user)
     if request.method == "GET":
         return render(request, "accounts/activate_success.html", {"form": ProfileForm(instance=profile)})
 
@@ -809,8 +811,10 @@ def mypage(request):
         .distinct()
         .order_by("-posted_date")
     )
-    feed_spirit, blog_spirit, diary_spirit = received_spirit(user)
-    total_spirit = feed_spirit + blog_spirit + diary_spirit
+    breakdown = spirit_breakdown(user)
+    total_spirit = sum(breakdown.values())
+    progress = profile_progress(profile)
+    celebration = consume_celebration(user, request.session)
 
     # =========================
     # 🌟 SPIRIT特典進行状況
@@ -847,23 +851,6 @@ def mypage(request):
     profile_tags = ProfileTag.objects.filter(
         profile=profile
     ).select_related("tag__category")
-
-    # =========================
-    # メッセージ
-    # =========================
-    all_messages = (
-        Message.objects
-        .filter(Q(sender=user) | Q(recipient=user))
-        .order_by("-sent_at")
-    )
-
-    conversations = {}
-    for m in all_messages:
-        other = m.recipient if m.sender == user else m.sender
-        if other and other.id not in conversations:
-            conversations[other.id] = m
-
-    messages = list(conversations.values())
 
     # =========================
     # 保存投稿
@@ -930,8 +917,6 @@ def mypage(request):
     # =========================
     # ★ 完成度（ここ重要）
     # =========================
-    completion = profile_completion(profile)
-
     return render(
         request,
         "accounts/mypage.html",
@@ -941,20 +926,29 @@ def mypage(request):
             "video_posts": video_posts,
             "blog_image_posts": blog_image_posts,
             "profile_tags": profile_tags,
-            "messages": messages,
             "profile": profile,
             "notifications": notifications,
             "unread_count": unread_count,
             "saved_posts": saved_posts,
             "reported_posts": reported_posts,
             "reported_comments": reported_comments,
-            "completion": completion,  # ← 必須
+            "progress": progress,
+            "reward_amount": profile_reward_amount(),
+            "celebration": celebration,
+            "reward_history": reward_history(user),
+            "call_count": CallSession.objects.filter(Q(caller=user) | Q(callee=user), connected_ms__gt=0).count(),
+            "recruit_count": RecruitParticipant.objects.filter(user=user, status="approved").count(),
+            "residence": residence(user),
+            "lifestyle": (
+                ("飲酒", dict(DRINKING).get(profile.drinking)),
+                ("喫煙", dict(SMOKING).get(profile.smoking)),
+                ("年収", dict(INCOME).get(profile.income)),
+                ("利用目的", PURPOSES.get(profile.purpose)),
+            ),
             # 🔔 追加
             "notification_counts": notification_counts,
             # 🌟 SPIRIT
-            "feed_spirit": feed_spirit,
-            "blog_spirit": blog_spirit,
-            "diary_spirit": diary_spirit,
+            **breakdown,
             "total_spirit": total_spirit,
             "spirit_remaining": spirit_remaining,
             "next_spirit_threshold": next_spirit_threshold,
@@ -1002,225 +996,117 @@ def admin_message_detail(request, pk):
 # =========================
 # ★ プロフィール編集ビュー（タグ処理完成版）
 # =========================
+def profile_draft_values(post):
+    keys = (
+        "username", "home_screen", "bio", "job", "industry", "residence",
+        "drinking", "smoking", "income", "purpose",
+    )
+    toggles = (
+        "decline_job", "decline_industry", "decline_tags", "show_demographics",
+        "show_tags", "show_region", "allow_matching",
+    )
+    draft = {key: post.get(key, "")[:2000] for key in keys}
+    draft.update({key: key in post for key in toggles})
+    draft["tag_levels"] = {
+        value: post.get(f"level_{value}", "2")[:2] for value in post.getlist("tags")
+        if value.isascii() and value.isdecimal() and len(value) <= 10
+    }
+    return draft
+
+
 @never_cache
 @login_required
 def profile_edit(request):
-
-    # =========================
-    # 🔥 まず必ず本人Profileをロック取得
-    # =========================
-    profile, _ = Profile.objects.get_or_create(user=request.user)
-
+    draft_key = f"profile-editor-draft:{request.user.pk}"
+    if request.method == "POST" and request.POST.get("action") == "draft":
+        request.session[draft_key] = profile_draft_values(request.POST)
+        messages.success(request, "下書きを保存しました。画像は保存時に選択してください。")
+        return redirect("accounts:profile_edit")
+    if request.method == "POST" and request.POST.get("action") == "discard_draft":
+        request.session.pop(draft_key, None)
+        return redirect("accounts:profile_edit")
+    draft = request.session.get(draft_key)
     if request.method == "POST":
-
-        with transaction.atomic():
-
-            # 🔥 ロックし直す（重要）
-            profile = Profile.objects.select_for_update().get(user=request.user)
-
-            profile_form = ProfileForm(
-                request.POST,
-                request.FILES,
-                instance=profile
-            )
-
-            user_form = UserForm(
-                request.POST,
-                instance=request.user
-            )
-
-            if profile_form.is_valid() and user_form.is_valid():
-
-                # =========================
-                # user保存
-                # =========================
-                user = user_form.save()
-
-                # =========================
-                # profile保存
-                # =========================
-                profile.bio = profile_form.cleaned_data.get("bio")
-                profile.job = profile_form.cleaned_data.get("job")
-
-                image = profile_form.cleaned_data.get("profile_image")
-
-                # =========================
-                # 🔥 default画像判定
-                # =========================
-                image_url = ""
-
-                if profile.profile_image:
-                    image_url = str(profile.profile_image)
-
-                force_profile_image = (
-                    not profile.profile_image
-                    or "default" in image_url
-                )
-
-                # =========================
-                # 🔥 未画像ユーザーは画像必須
-                # =========================
-                if force_profile_image and not image:
-
-                    messages.error(
-                        request,
-                        "プロフィール画像を設定してください。"
-                    )
-
-                    return render(request, "accounts/profile_edit.html", {
-                        "profile_form": profile_form,
-                        "user_form": user_form,
-                        "categories": TagCategory.objects.prefetch_related("tags").order_by("order"),
-                        "job_categories": JobCategory.objects.prefetch_related(
-                            "jobs"
-                        ).order_by("order"),
-                        "completion": profile_completion(profile),
-                        "selected_tags": {
-                            pt.tag_id: pt.level
-                            for pt in ProfileTag.objects.filter(profile=profile)
-                        },
-                        "force_profile_image": True,
-                    })
-
-                # =========================
-                # 🔥 新画像保存
-                # =========================
-                if image:
-                    profile.profile_image = image
-
-                # 🔥 絶対に他ユーザーへ紐付かない保証
-                profile.user_id = request.user.id
-
-                profile.save()
-
-                # =========================
-                # 🏷 タグ処理
-                # =========================
-
-                tag_ids = request.POST.getlist("tags") or []
-
-                # =========================
-                # 🔥 削除されたタグを削除
-                # =========================
-                ProfileTag.objects.filter(
-                    profile=profile
-                ).exclude(
-                    tag_id__in=tag_ids
-                ).delete()
-
-
-                # =========================
-                # 🔥 タグ保存
-                # =========================
-                for tag_id in tag_ids:
-
-                    level = request.POST.get(
-                        f"level_{tag_id}",
-                        2
-                    )
-
-                    profile_tag, created = ProfileTag.objects.update_or_create(
-                        profile=profile,
-                        tag_id=tag_id,
-                        defaults={
-                            "level": int(level)
-                        }
-                    )
-
-                    # =========================
-                    # 🔔 新しく追加されたタグだけ通知
-                    # =========================
-                    if created:
-
-                        # このタグを持っている他ユーザー
-                        matched_users = CustomUser.objects.filter(
-                            profile__profile_tags__tag_id=tag_id,
-                            is_active=True,
-                            is_superuser=False,
-                        ).exclude(
-                            id=request.user.id
-                        ).distinct()
-
-                        for target_user in matched_users:
-
-                            # =========================
-                            # 🔥 同じ未読通知を重複作成しない
-                            # =========================
-                            already_exists = Notification.objects.filter(
-                                recipient=target_user,
-                                actor=request.user,
-                                type="tag_match",
-                                is_read=False,
-                            ).exists()
-
-                            if already_exists:
-                                continue
-
-                            Notification.objects.create(
-                                recipient=target_user,
-                                actor=request.user,
-                                type="tag_match",
-                                verb="さんとタグが一致しました"
-                            )
-
-                messages.success(request, "保存しました")
-                return redirect("accounts:mypage")
-
-        messages.error(request, "入力にエラーがあります")
-
+        upload = None
+        try:
+            with transaction.atomic():
+                owner = lock_profile_owner(request.user.pk)
+                if not owner.is_active:
+                    raise PermissionDenied
+                profile, _ = Profile.objects.get_or_create(user=owner)
+                previous_matching = profile.allow_matching
+                profile_form = ProfileEditorForm(request.POST, request.FILES, instance=profile)
+                user_form = UserForm(request.POST, instance=owner)
+                user_valid = user_form.is_valid()
+                if profile_form.is_valid() and user_valid:
+                    user_form.save()
+                    profile = profile_form.save(commit=False)
+                    if "profile_image" in request.FILES:
+                        upload = profile.profile_image
+                    apply_profile_changes(profile, profile_form, previous_matching)
+                    grant = grant_if_complete(profile)
+                    if grant:
+                        schedule_celebration(request.session, grant)
+                    request.session.pop(draft_key, None)
+                    messages.success(request, "プロフィールを保存しました。")
+                    return redirect("accounts:mypage")
+        except Exception:
+            discard_rolled_back_avatar(upload)
+            raise
+        progress = profile_progress(Profile.objects.get(user=owner))
+        messages.error(request, "入力内容を確認してください。画像を選んだ場合は再選択してください。")
     else:
-        profile = Profile.objects.get(user=request.user)
-        profile_form = ProfileForm(instance=profile)
-        user_form = UserForm(instance=request.user)
-
-    categories = TagCategory.objects.prefetch_related("tags").order_by("order")
-
-    job_categories = JobCategory.objects.prefetch_related(
-        "jobs"
-    ).order_by("order")
-
-    selected_tags = {
-        pt.tag_id: pt.level
-        for pt in ProfileTag.objects.filter(profile=profile)
-    }
-
-    completion = profile_completion(profile)
-
-    # =========================
-    # 🔥 未画像ユーザー判定
-    # =========================
-    image_url = ""
-
-    if profile.profile_image:
-        image_url = str(profile.profile_image)
-
-    force_profile_image = (
-        not profile.profile_image
-        or "default" in image_url
-    )
+        profile, _ = Profile.objects.get_or_create(user=request.user)
+        progress = profile_progress(profile)
+        initial = {"residence": residence(request.user)}
+        if draft is not None:
+            initial.update(draft, from_draft=True)
+            initial["tag_levels"] = {int(key): value for key, value in draft["tag_levels"].items()}
+        profile_form = ProfileEditorForm(instance=profile, initial=initial)
+        user_form = UserForm(instance=request.user, initial=initial)
 
     return render(request, "accounts/profile_edit.html", {
         "profile_form": profile_form,
         "user_form": user_form,
-        "categories": categories,
-        "job_categories": job_categories,
-        "completion": completion,
-        "selected_tags": selected_tags,
-        "force_profile_image": force_profile_image,
+        "categories": catalog_groups("tag", retained_items=profile_form.retained_tag_levels),
+        "selected_tags": profile_form.tag_levels,
+        "progress": progress,
+        "profile_draft": draft is not None,
+        "missing_keys": {item.key for item in progress.missing},
+        "completion_keys": {item.key for item in PROFILE_ITEMS},
+        "editor_groups": (
+            ("基本プロフィール", (user_form["username"], profile_form["profile_image"], profile_form["residence"])),
+            ("自己紹介", (profile_form["bio"],)),
+            ("職業・趣味", (profile_form["job"], profile_form["industry"])),
+            ("ライフスタイル", tuple(profile_form[key] for key in ("drinking", "smoking", "income", "purpose"))),
+            ("公開・利用設定", tuple(profile_form[key] for key in (
+                "show_demographics", "show_tags", "show_region", "allow_matching",
+            )) + (user_form["home_screen"],)),
+        ),
     })
 
-# =========================
-# ★ プロフィール画像削除ビュー（削除）
-# =========================
+
+
 @login_required
+@require_POST
+def claim_profile_reward(request):
+    grant = grant_existing_profile(request.user.pk)
+    if grant:
+        schedule_celebration(request.session, grant)
+    return redirect("accounts:mypage")
+
+
+@login_required
+@require_POST
+@transaction.atomic
 def profile_image_delete(request):
-    profile = request.user.profile
-
-    if profile.profile_image:
-        profile.profile_image.delete(save=False)
+    owner = lock_profile_owner(request.user.pk)
+    profile = Profile.objects.filter(user=owner).first()
+    if profile and profile.profile_image:
+        image = profile.profile_image
         profile.profile_image = None
-        profile.save()
-
+        profile.save(update_fields=["profile_image"])
+        transaction.on_commit(lambda: image.delete(save=False), robust=True)
     return redirect("accounts:mypage")
 
 
@@ -1273,8 +1159,10 @@ def withdraw_execute(request):
 @login_required
 def users_by_tag(request, tag_id):
 
-    users = CustomUser.objects.filter(
+    users = discover_people(CustomUser.objects.all(), request.user, ()).filter(
+        profile__show_tags=True,
         profile__profile_tags__tag_id=tag_id,
+        profile__profile_tags__level__in=(1, 2, 3),
         is_active=True,
         is_superuser=False
     ).exclude(id=request.user.id).distinct()
@@ -1301,7 +1189,7 @@ def users_by_tag(request, tag_id):
     # =========================
     if not users.exists():
 
-        fallback_users = CustomUser.objects.filter(
+        fallback_users = discover_people(CustomUser.objects.all(), request.user, ()).filter(
             is_active=True,
             is_superuser=False
         ).exclude(id=request.user.id)[:50]
@@ -1353,7 +1241,7 @@ def tag_match_users(request):
     # 🔥 自分のタグ取得
     # =========================
     my_tags = ProfileTag.objects.filter(
-        profile=user.profile
+        profile__user=user, profile__allow_matching=True, level__in=(1, 2, 3),
     ).values_list("tag_id", flat=True)
 
     # =========================
@@ -1365,8 +1253,10 @@ def tag_match_users(request):
 
     else:
 
-        users = CustomUser.objects.filter(
+        users = discover_people(CustomUser.objects.all(), user, ()).filter(
+            profile__allow_matching=True,
             profile__profile_tags__tag_id__in=my_tags,
+            profile__profile_tags__level__in=(1, 2, 3),
             is_active=True,
             is_superuser=False,
         ).exclude(
@@ -1375,7 +1265,8 @@ def tag_match_users(request):
             common_tags=Count(
                 "profile__profile_tags",
                 filter=Q(
-                    profile__profile_tags__tag_id__in=my_tags
+                    profile__profile_tags__tag_id__in=my_tags,
+                    profile__profile_tags__level__in=(1, 2, 3),
                 )
             )
         ).order_by(
@@ -1544,7 +1435,7 @@ class UserListView(ListView):
 # ★ LIKE機能（重要）
 # ＝========================
 @login_required
-def like_user(request, user_id):
+def like_user(request, user_id, *, keep_existing=False):
     
     if request.method != "POST":
         return JsonResponse({"status": "error"})
@@ -1567,6 +1458,8 @@ def like_user(request, user_id):
     # ❌ 既にLIKE → 取り消し
     # =========================
     if existing_like:
+        if keep_existing:
+            return JsonResponse({"status": "liked"})
         existing_like.delete()
 
         CustomUser.objects.filter(id=to_user.id).update(
@@ -1590,10 +1483,12 @@ def like_user(request, user_id):
     # =========================
     # ✅ 新規LIKE
     # =========================
-    UserLike.objects.create(
-        from_user=me,
-        to_user=to_user
-    )
+    if keep_existing:
+        _, created = UserLike.objects.get_or_create(from_user=me, to_user=to_user)
+        if not created:
+            return JsonResponse({"status": "liked"})
+    else:
+        UserLike.objects.create(from_user=me, to_user=to_user)
 
     CustomUser.objects.filter(id=to_user.id).update(
         received_likes_count=F('received_likes_count') + 1
@@ -1810,7 +1705,7 @@ def spirit_title_edit(request):
 
     user = request.user
 
-    total_spirit = sum(received_spirit(user))
+    total_spirit = sum(spirit_breakdown(user).values())
 
     # =========================
     # 🌟 500 SPIRIT未満は利用不可

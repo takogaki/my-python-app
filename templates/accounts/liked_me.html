@@ -34,8 +34,8 @@
                 <div class="profile-header">
                     <div class="name">
                         {{ user.username }}
-                        {% if user.get_age %}
-                        <span class="age">{{ user.get_age }}</span>
+                        {% if user.shows_profile_demographics and user.profile_age_band %}
+                        <span class="age">{{ user.profile_age_band }}</span>
                         {% endif %}
                     </div>
             

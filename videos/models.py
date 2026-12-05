@@ -221,6 +221,7 @@ class Recruit(models.Model):
         ("all", "誰でも"),
         ("male", "男性のみ"),
         ("female", "女性のみ"),
+        ("other", "その他"),
     ]
 
     user = models.ForeignKey(
@@ -385,6 +386,12 @@ class Recruit(models.Model):
     required_residence_prefecture = models.CharField(max_length=30, blank=True)
     required_residence_municipality = models.CharField(max_length=6, blank=True)
     required_age_bands = models.PositiveSmallIntegerField(default=0)
+    audience_mode = models.CharField(max_length=9, default="legacy")
+    audience_industries = models.ManyToManyField("accounts.JobCategory", blank=True, related_name="+")
+    audience_drinking = models.PositiveSmallIntegerField(default=0)
+    audience_smoking = models.PositiveSmallIntegerField(default=0)
+    audience_profile_purpose = models.PositiveSmallIntegerField(default=0)
+
 
     @property
     def public_municipality(self):
@@ -677,6 +684,7 @@ class RecruitPreference(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     mute_notifications = models.BooleanField(default=False)
     residence_prefecture = models.CharField(max_length=30, blank=True)
+    residence_matching = models.BooleanField(default=True)
     residence_municipality = models.CharField(max_length=6, blank=True)
     restricted = models.BooleanField(default=False)
 

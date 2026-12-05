@@ -1,760 +1,457 @@
-import uuid
+import json
+import logging
+import re
+import time
 
+from channels.auth import get_user
+from channels.db import database_sync_to_async
+from channels.exceptions import ChannelFull
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.conf import settings
+from django.db import DatabaseError
+from django.core import signing
+from django.utils.crypto import salted_hmac
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
+from .config import enabled, reconnect_seconds
+from .eligibility import eligible_partners, has_call_access, matching_partners, validated_preferences
+from .history import create_session, pause_media, record_media, settle, summary
+from .matching import END_OWNED, EXTEND_CALL, LEASE, QUEUE, RELEASE, RENEW, MatchBusy, MatchStore, key, resume_call
+from .models import CallPreference, CallSession
+from .preferences import PURPOSES, InvalidPreferences
+from .turn import development_direct_enabled
+
+logger = logging.getLogger(__name__)
+MAX_MESSAGE = 32768
+CANDIDATE = re.compile(
+    r"^candidate:[^\s]+ [12] (?:udp|tcp) \d{1,10} \S+ \d{1,5} typ (?:host|srflx|prflx|relay)(?: [^\r\n]+)?$",
+    re.IGNORECASE,
+)
+
+CLAIM = """
+if redis.call('EXISTS', KEYS[1], KEYS[2]) > 0 then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+redis.call('ZREM', KEYS[3], ARGV[3])
+return 1
+"""
+
+LIMIT = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return count
+"""
 
 
-# ==================================================
-# Redis 待機キュー
-# ==================================================
-
-WAITING_MALE = "random_call:waiting:male"
-WAITING_FEMALE = "random_call:waiting:female"
-WAITING_OTHER = "random_call:waiting:other"
+def relay_candidate(line):
+    return len(line) <= 2000 and CANDIDATE.fullmatch(line) is not None and line.split()[7].lower() == "relay"
 
 
-# ==================================================
-# Redis 接続状態
-#
-# user_id → connection token
-#
-# これにより、
-# 「現在WebSocket接続しているユーザー」
-# を確認できるようにする。
-# ==================================================
-
-CONNECTED_USER_PREFIX = "random_call:connected:"
-CONNECTED_TTL = 60
+def valid_signal(data, initiator, *, relay_only=False):
+    if not isinstance(data, dict):
+        return False
+    kind = data.get("type")
+    if kind in ("offer", "answer"):
+        sdp = data.get("sdp")
+        if (
+            (kind == "offer") != initiator or data.keys() != {"type", "sdp"}
+            or not isinstance(sdp, str) or len(sdp) > 24000 or "\x00" in sdp
+        ):
+            return False
+        lines = sdp.splitlines()
+        if len(lines) < 5 or lines[0] != "v=0":
+            return False
+        session_header, _, _ = sdp.replace("\r\n", "\n").partition("\nm=")
+        media = [line.partition(" ")[0] for line in lines if line.startswith("m=")]
+        return (
+            media == ["m=audio", "m=video"]
+            and lines[1].startswith("o=") and lines[2].startswith("s=")
+            and "\nt=" in session_header
+            and (not relay_only or all(
+                relay_candidate(line[2:]) for line in lines if line.startswith("a=candidate:")
+            ))
+        )
+    if kind == "ice-candidate":
+        candidate = data.get("candidate")
+        if not isinstance(candidate, dict) or data.keys() != {"type", "candidate"}:
+            return False
+        line = candidate.get("candidate")
+        index = candidate.get("sdpMLineIndex")
+        mid = candidate.get("sdpMid")
+        fragment = candidate.get("usernameFragment")
+        return (
+            candidate.keys() <= {"candidate", "sdpMLineIndex", "sdpMid", "usernameFragment"}
+            and isinstance(line, str) and len(line) <= 2000 and CANDIDATE.fullmatch(line) is not None
+            and (not relay_only or relay_candidate(line))
+            and (index is None or (type(index) is int and 0 <= index < 16))
+            and (mid is None or (isinstance(mid, str) and 0 < len(mid) <= 32))
+            and (index is not None or mid is not None)
+            and (fragment is None or (isinstance(fragment, str) and len(fragment) <= 256))
+        )
+    return (
+        kind == "camera" and data.keys() == {"type", "enabled"} and type(data["enabled"]) is bool
+        or kind == "restart" and not initiator and data.keys() == {"type"}
+    )
 
 
 class RandomCallConsumer(AsyncJsonWebsocketConsumer):
-
-    # ==================================================
-    # WebSocket 接続
-    # ==================================================
+    redis = None
+    claimed = False
+    user_id = None
+    resume_pending = False
+    terminal = False
 
     async def connect(self):
-
-        self.user = self.scope["user"]
-        self.call_id = None
-        self.partner_user_id = None
-        self.is_waiting = False
-
-        # このWebSocket固有のID
-        self.connection_token = str(uuid.uuid4())
-
-        # --------------------------------------------------
-        # 未ログイン
-        # --------------------------------------------------
-
-        if not self.user.is_authenticated:
-
-            await self.close(code=4001)
+        if not enabled() or not await self.authenticate():
+            await self.close(code=4403)
             return
-
-        # --------------------------------------------------
-        # 性別
-        # --------------------------------------------------
-
-        self.gender = self.user.gender
-
-        if self.gender not in ["M", "F", "O"]:
-
-            await self.accept()
-
-            await self.send_json({
-                "type": "gender_not_supported",
-                "message": "性別を設定しているユーザーのみ利用できます。",
-            })
-
-            await self.close(code=4003)
-            return
-
-        # ==================================================
-        # Redis 接続
-        # ==================================================
-
         redis_url = getattr(settings, "REDIS_URL", None)
-
         if not redis_url:
-
-            print(
-                "RANDOM CALL ERROR: REDIS_URL が設定されていません。"
-            )
-
             await self.close(code=1011)
             return
+        self.redis = Redis.from_url(redis_url, decode_responses=True, socket_timeout=3)
+        try:
+            if await self.limited("connect", 20, 60):
+                await self.close(code=4429)
+                return
+            if self.scope.get("query_string") == b"resume=1":
+                self.resume_pending = True
+                await self.accept()
+                return
+            self.claimed = bool(await self.redis.eval(
+                CLAIM, 3, self.owner, self.busy, QUEUE, self.channel_name, LEASE, self.user_id
+            ))
+            if not self.claimed:
+                await self.accept()
+                await self.send_json({"type": "error", "message": "別の画面でランダム通話を利用中です。"})
+                await self.close(code=4409)
+                return
+            await self.accept()
+            await self.send_json({"type": "connected"})
+        except RedisError:
+            await self.unavailable()
 
-        self.redis = Redis.from_url(
-            redis_url,
-            decode_responses=True,
-        )
+    def resume_claim(self, call_id):
+        return [self.user_id, call_id, salted_hmac(
+            "random-call-session", self.scope["session"].session_key or ""
+        ).hexdigest()]
 
-        # ==================================================
-        # WebSocket ACCEPT
-        # ==================================================
-
-        await self.accept()
-
-        print(
-            "RANDOM CALL CONNECT:",
-            self.user,
-            "user_id=",
-            self.user.id,
-            "gender=",
-            self.gender,
-            "authenticated=",
-            self.user.is_authenticated,
-        )
-
-        # ==================================================
-        # 接続状態をRedisへ登録
-        # ==================================================
-
-        await self.register_connection()
-
-        # ==================================================
-        # 自分専用グループ
-        # ==================================================
-
-        await self.channel_layer.group_add(
-            self.user_group_name,
-            self.channel_name,
-        )
-
-        # ==================================================
-        # 接続完了
-        # ==================================================
-
-        await self.send_json({
-            "type": "connected",
-        })
-
-    # ==================================================
-    # プロパティ
-    # ==================================================
-
-    @property
-    def user_id(self):
-
-        return str(self.user.id)
-
-    @property
-    def user_group_name(self):
-
-        return f"random_call_user_{self.user_id}"
-
-    @property
-    def connection_key(self):
-
-        return f"{CONNECTED_USER_PREFIX}{self.user_id}"
-
-    # ==================================================
-    # Redis 接続状態登録
-    # ==================================================
-
-    async def register_connection(self):
-
-        await self.redis.set(
-            self.connection_key,
-            self.connection_token,
-            ex=CONNECTED_TTL,
-        )
-
-    # ==================================================
-    # Redis 接続状態確認
-    # ==================================================
-
-    async def is_user_connected(self, user_id):
-
-        key = f"{CONNECTED_USER_PREFIX}{user_id}"
-
-        token = await self.redis.get(key)
-
-        return token is not None
-
-    # ==================================================
-    # 自分の接続状態更新
-    #
-    # 通話中でも定期的に更新する場合に使用可能
-    # ==================================================
-
-    async def refresh_connection(self):
-
-        if not hasattr(self, "redis"):
+    async def resume(self, content):
+        token = content.get("token")
+        call_id = content.get("call_id")
+        if (
+            content.get("action") != "resume" or not isinstance(token, str) or len(token) > 1024
+            or not isinstance(call_id, str) or not await self.authenticate()
+        ):
+            await self.close(code=4403)
+            return
+        try:
+            payload = signing.loads(token, salt="random-call-resume")
+        except signing.BadSignature:
+            payload = None
+        if payload != self.resume_claim(call_id):
+            await self.close(code=4403)
             return
 
-        current_token = await self.redis.get(
-            self.connection_key
+        async def permitted(partner):
+            return (
+                partner in await database_sync_to_async(eligible_partners)(self.user, [partner])
+                and await CallSession.objects.filter(pk=call_id, ended_at__isnull=True).aexists()
+            )
+
+        call = await resume_call(self.redis, self.user_id, self.channel_name, call_id, permitted)
+        if not call:
+            await self.close(code=4403)
+            return
+        self.claimed = True
+        self.resume_pending = False
+        index = call["users"].index(self.user_id)
+        await database_sync_to_async(pause_media)(call_id)
+        await self.send_json({"type": "resumed", "call_id": call_id})
+        await self.channel_layer.send(call["channels"][1 - index], {
+            "type": "peer_resumed", "call_id": call_id,
+        })
+
+    async def peer_resumed(self, event):
+        active = await self.active_call()
+        if active and active[1]["id"] == event["call_id"]:
+            await self.send_json({"type": "peer_resumed", "call_id": event["call_id"]})
+
+    async def authenticate(self):
+        # Re-fetch the Django session instead of using the cached socket scope.
+        session = self.scope["session"]
+        session._session_cache = await database_sync_to_async(session.load)()
+        user = await get_user(self.scope)
+        if not await database_sync_to_async(has_call_access)(user) or self.user_id not in (None, str(user.pk)):
+            return False
+        self.user = user
+        self.user_id = str(user.pk)
+        return True
+
+    @property
+    def owner(self):
+        return key("owner", self.user_id)
+
+    @property
+    def busy(self):
+        return key("busy", self.user_id)
+
+    async def limited(self, action, maximum, window):
+        return await self.redis.eval(LIMIT, 1, key(action, self.user_id), window) > maximum
+
+    async def unavailable(self):
+        logger.warning("random_call signaling storage unavailable")
+        await self.close(code=1011)
+
+    async def disconnect(self, code):
+        if self.redis is None:
+            return
+        try:
+            if self.claimed:
+                active = await self.active_call()
+                try:
+                    if self.terminal or code not in (1001, 1006, 1011, 1012, 1013, 4000):
+                        await self.end(active, notify_self=False)
+                    elif active and await self.redis.get(self.owner) == self.channel_name:
+                        await database_sync_to_async(pause_media)(active[1]["id"])
+                finally:
+                    await self.release(disconnect=True)
+        except (RedisError, ChannelFull, DatabaseError):
+            logger.warning("random_call disconnect cleanup deferred to leases")
+        finally:
+            await self.redis.aclose()
+
+    async def release(self, disconnect=False):
+        await self.redis.eval(
+            RELEASE, 4, self.owner, QUEUE, key("filters", self.user_id), key("scan", self.user_id),
+            self.channel_name, self.user_id, int(disconnect)
         )
 
-        # 自分の接続情報ならTTLを延長
-        if current_token == self.connection_token:
+    async def receive(self, text_data=None, bytes_data=None, **kwargs):
+        if not text_data or bytes_data is not None or len(text_data.encode()) > MAX_MESSAGE:
+            await self.close(code=1009)
+            return
+        try:
+            content = json.loads(text_data)
+        except (ValueError, RecursionError):
+            await self.close(code=1007)
+            return
+        if not isinstance(content, dict):
+            await self.close(code=1007)
+            return
+        try:
+            if self.claimed:
+                await self.receive_json(content)
+            elif self.resume_pending:
+                await self.resume(content)
+        except (RedisError, ChannelFull, DatabaseError):
+            await self.unavailable()
 
-            await self.redis.expire(
-                self.connection_key,
-                CONNECTED_TTL,
-            )
-
-    # ==================================================
-    # WebSocket 切断
-    # ==================================================
-
-    async def disconnect(self, close_code):
-
-        print(
-            "RANDOM CALL DISCONNECTED:",
-            close_code,
-            "user=",
-            getattr(self, "user", None),
-        )
-
-        # --------------------------------------------------
-        # 待機キューから削除
-        # --------------------------------------------------
-
-        if hasattr(self, "redis"):
-
-            await self.remove_from_waiting()
-
-        # --------------------------------------------------
-        # 通話グループから削除
-        # --------------------------------------------------
-
-        if self.call_id:
-
-            await self.channel_layer.group_discard(
-                f"random_call_{self.call_id}",
-                self.channel_name,
-            )
-
-        # --------------------------------------------------
-        # 自分のRedis接続情報を削除
-        #
-        # 別タブが同じユーザーIDで接続している場合、
-        # 自分の接続情報を勝手に消さない。
-        # --------------------------------------------------
-
-        if hasattr(self, "redis"):
-
-            current_token = await self.redis.get(
-                self.connection_key
-            )
-
-            if current_token == self.connection_token:
-
-                await self.redis.delete(
-                    self.connection_key
-                )
-
-            await self.redis.close()
-
-    # ==================================================
-    # メッセージ受信
-    # ==================================================
+    async def active_call(self):
+        raw = await self.redis.get(self.busy)
+        if raw:
+            call = json.loads(raw)
+            if self.channel_name in call["channels"]:
+                return raw, call
 
     async def receive_json(self, content, **kwargs):
-
-        print(
-            "RANDOM CALL RECEIVED:",
-            content,
-        )
-
-        # 接続TTL更新
-        await self.refresh_connection()
-
+        if await self.limited("messages", 250, 10):
+            await self.close(code=4429)
+            return
+        if not enabled() or not await self.authenticate():
+            self.terminal = True
+            await self.close(code=4403)
+            return
+        if not await self.redis.eval(
+            RENEW, 2, self.owner, key("presence", self.user_id),
+            self.channel_name, 10, reconnect_seconds()
+        ):
+            await self.close(code=4000)
+            return
         action = content.get("action")
-
-        # --------------------------------------------------
-        # 相手を探す
-        # --------------------------------------------------
-
-        if action == "find":
-
-            await self.find_partner()
-
-        # --------------------------------------------------
-        # キャンセル
-        # --------------------------------------------------
-
-        elif action == "cancel":
-
-            await self.cancel_matching()
-
-        # --------------------------------------------------
-        # 通話終了
-        # --------------------------------------------------
-
-        elif action == "leave":
-
-            await self.leave_call()
-
-        # --------------------------------------------------
-        # WebRTC シグナリング
-        # --------------------------------------------------
-
-        elif action == "signal":
-
-            await self.forward_signal(content)
-
-    # ==================================================
-    # 相手を探す
-    # ==================================================
-
-    async def find_partner(self):
-
-        user_id = self.user_id
-
-        # ==================================================
-        # すでに通話中
-        # ==================================================
-
-        if self.call_id:
-
-            await self.send_json({
-                "type": "already_in_call",
-                "message": "現在通話中です。",
-            })
-
+        if action == "find" and content.keys() <= {"action", "filters", "relax", "search_id"}:
+            if not await self.limited("find", 12, 60):
+                search_id = content.get("search_id", "")
+                if isinstance(search_id, str) and (not search_id or re.fullmatch(r"[0-9a-f-]{36}", search_id)):
+                    await self.find(content.get("filters", {}), content.get("relax") is True, search_id)
+            else:
+                await self.send_json({"type": "error", "message": "少し待ってからお試しください。"})
             return
-
-        # ==================================================
-        # すでに待機中
-        # ==================================================
-
-        if self.is_waiting:
-
-            await self.send_json({
-                "type": "already_waiting",
-                "message": "すでに相手を探しています。",
-            })
-
+        active = await self.active_call()
+        if action == "cancel" and content.keys() == {"action"}:
+            await self.release()
+            await self.end(await self.active_call())
+            await self.send_json({"type": "cancelled"})
             return
-
-        # ==================================================
-        # Redis上ですでに待機していないか確認
-        #
-        # 複数タブ対策
-        # ==================================================
-
-        waiting_queues = [
-            WAITING_MALE,
-            WAITING_FEMALE,
-            WAITING_OTHER,
-        ]
-
-        for queue in waiting_queues:
-
-            position = await self.redis.lpos(
-                queue,
-                user_id,
+        if action == "ping" and content.keys() == {"action", "call_id", "ready"}:
+            health = await self.check_pair(active) if active else None
+            call_id = active[1]["id"] if health else None
+            ready, seconds = False, 0
+            if call_id and content["call_id"] is None:
+                await self.call_matched({"call_id": call_id})
+            if call_id and content["call_id"] == call_id and type(content["ready"]) is bool:
+                index = active[1]["channels"].index(self.channel_name)
+                partner_busy = key("busy", active[1]["users"][1 - index])
+                if await self.redis.eval(EXTEND_CALL, 2, self.busy, partner_busy, active[0], reconnect_seconds() + 15):
+                    ready, seconds = await database_sync_to_async(record_media)(
+                        call_id, index, content["ready"] and health == "live"
+                    )
+            await self.send_json({
+                "type": "pong", "call_id": call_id, "requested_id": content["call_id"],
+                "ready": ready, "seconds": seconds, "paused": health == "paused",
+                "waiting": not active and await self.redis.zscore(QUEUE, self.user_id) is not None,
+            })
+            return
+        if not active or content.get("call_id") != active[1]["id"]:
+            return
+        if action == "leave" and content.keys() == {"action", "call_id"}:
+            await self.end(active)
+        elif action == "signal" and content.keys() == {"action", "call_id", "data"}:
+            _, call = active
+            index = call["channels"].index(self.channel_name)
+            allowed = valid_signal(
+                content["data"], index == 0, relay_only=not development_direct_enabled()
             )
-
-            if position is not None:
-
-                self.is_waiting = True
-
-                await self.send_json({
-                    "type": "already_waiting",
-                    "message": "すでに相手を探しています。",
+            if allowed and await self.check_pair(active) == "live":
+                await self.channel_layer.send(call["channels"][1 - index], {
+                    "type": "call_signal", "call_id": call["id"],
+                    "sender": self.channel_name, "data": content["data"],
                 })
 
-                return
-
-        # ==================================================
-        # 自分が探せる相手
-        # ==================================================
-
-        if self.gender == "M":
-
-            partner_queues = [
-                WAITING_FEMALE,
-                WAITING_OTHER,
-            ]
-
-        elif self.gender == "F":
-
-            partner_queues = [
-                WAITING_MALE,
-                WAITING_OTHER,
-            ]
-
-        else:
-
-            partner_queues = [
-                WAITING_MALE,
-                WAITING_FEMALE,
-                WAITING_OTHER,
-            ]
-
-        # ==================================================
-        # 相手を探す
-        # ==================================================
-
-        partner_id = None
-
-        while True:
-
-            candidate_id = None
-
-            # --------------------------------------------------
-            # 各性別キューから相手を探す
-            # --------------------------------------------------
-
-            for queue in partner_queues:
-
-                candidate_id = await self.redis.lpop(
-                    queue
-                )
-
-                if candidate_id is not None:
-                    break
-
-            # --------------------------------------------------
-            # 誰もいない
-            # --------------------------------------------------
-
-            if candidate_id is None:
-
-                break
-
-            # --------------------------------------------------
-            # 自分自身なら無視
-            # --------------------------------------------------
-
-            if candidate_id == user_id:
-
-                continue
-
-            # --------------------------------------------------
-            # 相手がまだ接続中か確認
-            # --------------------------------------------------
-
-            connected = await self.is_user_connected(
-                candidate_id
-            )
-
-            if not connected:
-
-                print(
-                    "RANDOM CALL STALE USER REMOVED:",
-                    candidate_id,
-                )
-
-                continue
-
-            # --------------------------------------------------
-            # 有効な相手
-            # --------------------------------------------------
-
-            partner_id = candidate_id
-
-            break
-
-        # ==================================================
-        # 相手が見つからない
-        # ==================================================
-
-        if partner_id is None:
-
-            waiting_queue = self.get_waiting_queue()
-
-            # --------------------------------------------------
-            # 自分を待機キューへ
-            # --------------------------------------------------
-
-            await self.redis.rpush(
-                waiting_queue,
-                user_id,
-            )
-
-            self.is_waiting = True
-
-            await self.send_json({
-                "type": "waiting",
-                "message": "相手を探しています。",
-            })
-
-            print(
-                "RANDOM CALL WAITING:",
-                user_id,
-                "gender=",
-                self.gender,
-            )
-
+    async def find(self, raw, manual_relax, search_id):
+        if await self.active_call():
             return
+        try:
+            preferences = await database_sync_to_async(validated_preferences)(self.user, raw)
+        except InvalidPreferences as error:
+            await self.release()
+            await self.send_json({"type": "error", "message": str(error)})
+            return
+        if getattr(self, "saved_filters", None) != preferences:
+            await CallPreference.objects.aupdate_or_create(user=self.user, defaults={"filters": preferences})
+            self.saved_filters = preferences
 
-        # ==================================================
-        # マッチング成立
-        # ==================================================
+        async def eligible(effective, candidates):
+            return await database_sync_to_async(matching_partners)(self.user.pk, effective, candidates)
 
-        self.is_waiting = False
+        try:
+            call, loosened = await MatchStore(self.redis).find(
+                self.user_id, self.channel_name, eligible, preferences, manual_relax, search_id
+            )
+        except MatchBusy:
+            await self.send_json({"type": "error", "message": "混み合っています。もう一度お試しください。"})
+            return
+        if call:
+            partner = call["users"][1]
+            first, second = call["criteria"]
+            if partner not in await eligible(first, {partner: second}):
+                await self.end(await self.active_call(), reason="connection_lost")
+                return
+            await database_sync_to_async(create_session)(call)
+            logger.info("random_call matched")
+            await self.channel_layer.send(call["channels"][1], {"type": "call_matched", "call_id": call["id"]})
+            await self.call_matched({"call_id": call["id"]})
+        else:
+            await self.send_json({"type": "waiting", "relaxed": loosened})
 
-        call_id = str(uuid.uuid4())
-
-        self.call_id = call_id
-
-        self.partner_user_id = str(partner_id)
-
-        # --------------------------------------------------
-        # 相手専用グループ
-        # --------------------------------------------------
-
-        partner_group = (
-            f"random_call_user_{partner_id}"
-        )
-
-        # --------------------------------------------------
-        # 相手へマッチ通知
-        # --------------------------------------------------
-
-        await self.channel_layer.group_send(
-            partner_group,
-            {
-                "type": "call_matched",
-                "call_id": call_id,
-                "partner_id": user_id,
-                "is_initiator": False,
-            },
-        )
-
-        # --------------------------------------------------
-        # 自分を通話グループへ
-        # --------------------------------------------------
-
-        await self.channel_layer.group_add(
-            f"random_call_{call_id}",
-            self.channel_name,
-        )
-
-        # --------------------------------------------------
-        # 自分へ通知
-        # --------------------------------------------------
-
-        await self.send_json({
-            "type": "matched",
-            "call_id": call_id,
-            "is_initiator": True,
-        })
-
-        print(
-            "RANDOM CALL MATCHED:",
-            user_id,
-            "<->",
-            partner_id,
-            "CALL:",
-            call_id,
-        )
-
-    # ==================================================
-    # 自分の待機キュー
-    # ==================================================
-
-    def get_waiting_queue(self):
-
-        if self.gender == "M":
-
-            return WAITING_MALE
-
-        if self.gender == "F":
-
-            return WAITING_FEMALE
-
-        return WAITING_OTHER
-
-    # ==================================================
-    # マッチ成立通知
-    # ==================================================
+    async def check_pair(self, active):
+        raw, call = active
+        index = call["channels"].index(self.channel_name)
+        partner = call["users"][1 - index]
+        if time.time() >= call["expires_at"]:
+            await self.end(active, reason="time_limit")
+            return False
+        peer_channel = call["channels"][1 - index]
+        if partner not in await database_sync_to_async(eligible_partners)(self.user, [partner]):
+            await self.end(active, reason="connection_lost")
+            return None
+        peer_busy = await self.redis.get(key("busy", partner))
+        if peer_busy == raw and await self.redis.get(key("presence", partner)) == peer_channel:
+            return "live" if await self.redis.get(key("owner", partner)) == peer_channel else "paused"
+        if (await self.active_call() or (None,))[0] != raw:
+            return "paused" if await self.active_call() else None
+        await self.end(active, reason="connection_lost")
+        return None
 
     async def call_matched(self, event):
-        self.call_id = event["call_id"]
-        self.partner_user_id = str(event["partner_id"])
-
-        await self.channel_layer.group_add(
-            f"random_call_{self.call_id}",
-            self.channel_name,
-        )
-
-        await self.send_json({
-            "type": "matched",
-            "call_id": self.call_id,
-            "is_initiator": False,
-        })
-
-        print(
-            "RANDOM CALL PARTNER MATCHED:",
-            self.user.id,
-            "CALL:",
-            self.call_id,
-        )
-
-    # ==================================================
-    # マッチングキャンセル
-    # ==================================================
-
-    async def cancel_matching(self):
-
-        # 通話中ならキャンセルではなく無視
-        if self.call_id:
-
+        if not await self.authenticate():
+            await self.close(code=4403)
+            return
+        active = await self.active_call()
+        if (
+            active and active[1]["id"] == event["call_id"] and await self.check_pair(active)
+            and await CallSession.objects.filter(pk=event["call_id"], ended_at__isnull=True).aexists()
+        ):
+            _, call = active
+            index = call["channels"].index(self.channel_name)
+            partner = await database_sync_to_async(self.partner_profile)(
+                self.user, call["users"][1 - index], all(call.get("sharing", [])) and bool(call.get("sharing"))
+            )
             await self.send_json({
-                "type": "already_in_call",
-                "message": "現在通話中です。",
+                "type": "matched", "partner": partner, "call_id": call["id"], "is_initiator": index == 0,
+                "purpose": PURPOSES.get(call.get("purpose"), ""),
+                "search_id": call.get("searches", ["", ""])[index],
+                "relaxed": call.get("relaxed", [False, False])[index],
+                "resume_token": signing.dumps(self.resume_claim(call["id"]), salt="random-call-resume"),
             })
 
-            return
+    @staticmethod
+    def partner_profile(own, user_id, share_job):
+        from django.contrib.auth import get_user_model
+        from accounts.models import ProfileTag
 
-        await self.remove_from_waiting()
-
-        self.is_waiting = False
-
-        await self.send_json({
-            "type": "cancelled",
-            "message": "マッチングをキャンセルしました。",
-        })
-
-        print(
-            "RANDOM CALL CANCEL:",
-            self.user.id,
+        user = get_user_model().objects.filter(pk=user_id, is_active=True).select_related(
+            "profile__job__category"
+        ).first()
+        if user is None:
+            return {}
+        own_tags = ProfileTag.objects.filter(
+            profile__user=own, profile__show_tags=True, level__in=(1, 2, 3),
+        ).values("tag_id")
+        common = list(ProfileTag.objects.filter(
+            profile__user=user, profile__show_tags=True, tag_id__in=own_tags, level__in=(1, 2, 3),
         )
+                      .order_by("tag__name").values_list("tag__name", flat=True)[:5])
+        own_job = getattr(getattr(own, "profile", None), "job", None) if share_job else None
+        job = getattr(getattr(user, "profile", None), "job", None)
+        category = job.category.name if own_job and job and own_job.category_id == job.category_id else ""
+        return {
+            "tags": common, "category": category,
+            "name": user.get_short_name() or user.username,
+            "avatar": user.get_profile_image(),
+        }
 
-    # ==================================================
-    # 待機列から自分を削除
-    # ==================================================
-
-    async def remove_from_waiting(self):
-
-        if not hasattr(self, "redis"):
+    async def call_signal(self, event):
+        if not await self.authenticate():
+            await self.close(code=4403)
             return
+        active = await self.active_call()
+        if active and active[1]["id"] == event["call_id"]:
+            _, call = active
+            index = call["channels"].index(self.channel_name)
+            if event["sender"] == call["channels"][1 - index] and await self.check_pair(active) == "live":
+                await self.send_json({
+                    "type": "signal", "call_id": call["id"], "data": event["data"],
+                })
 
-        user_id = self.user_id
-
-        for queue in [
-            WAITING_MALE,
-            WAITING_FEMALE,
-            WAITING_OTHER,
-        ]:
-
-            while True:
-
-                removed = await self.redis.lrem(
-                    queue,
-                    0,
-                    user_id,
-                )
-
-                if removed == 0:
-                    break
-
-        self.is_waiting = False
-
-    # ==================================================
-    # 通話終了
-    # ==================================================
-
-    async def leave_call(self):
-        if not self.call_id:
+    async def end(self, active, notify_self=True, reason="ended"):
+        if not active:
             return
-
-        call_id = self.call_id
-        partner_user_id = self.partner_user_id
-
-        if partner_user_id:
-            await self.channel_layer.group_send(
-                f"random_call_user_{partner_user_id}",
-                {
-                    "type": "partner_left",
-                    "call_id": call_id,
-                    "sender_user_id": str(self.user.id),
-                },
-            )
-
-        await self.channel_layer.group_discard(
-            f"random_call_{call_id}",
-            self.channel_name,
-        )
-
-        self.call_id = None
-        self.partner_user_id = None
-
-        await self.send_json({
-            "type": "left",
-        })
-
-
-    async def partner_left(self, event):
-        if not self.call_id:
-            return
-
-        if event.get("call_id") != self.call_id:
-            return
-
-        if str(event.get("sender_user_id")) != str(
-            self.partner_user_id
+        raw, call = active
+        index = call["channels"].index(self.channel_name)
+        if await self.redis.eval(
+            END_OWNED, 3, self.busy, key("busy", call["users"][1 - index]), self.owner, raw, self.channel_name
         ):
-            return
+            await database_sync_to_async(settle)(call["id"], reason)
+            logger.info("random_call ended reason=%s", reason)
+            event = {"type": "call_ended", "call_id": call["id"], "reason": reason}
+            if notify_self:
+                await self.call_ended({**event, "mine": True})
+            await self.channel_layer.send(call["channels"][1 - index], event)
 
-        call_id = self.call_id
-
-        await self.channel_layer.group_discard(
-            f"random_call_{call_id}",
-            self.channel_name,
-        )
-
-        self.call_id = None
-        self.partner_user_id = None
-
+    async def call_ended(self, event):
         await self.send_json({
-            "type": "partner_left",
-        })
-
-    # ==================================================
-    # WebRTC シグナリング
-    # ==================================================
-
-    async def forward_signal(self, content):
-        if not self.call_id or not self.partner_user_id:
-            print(
-                "RANDOM CALL: Signal ignored; no active partner",
-                self.user.id,
-            )
-            return
-
-        signal_data = content.get("data")
-
-        if signal_data is None:
-            return
-
-        partner_group = (
-            f"random_call_user_{self.partner_user_id}"
-        )
-
-        await self.channel_layer.group_send(
-            partner_group,
-            {
-                "type": "webrtc_signal",
-                "call_id": self.call_id,
-                "sender_user_id": str(self.user.id),
-                "data": signal_data,
-            },
-        )
-
-
-    async def webrtc_signal(self, event):
-        # 現在の通話相手からのシグナルだけを受け付ける
-        if not self.call_id:
-            return
-
-        if event.get("call_id") != self.call_id:
-            return
-
-        if str(event.get("sender_user_id")) != str(
-            self.partner_user_id
-        ):
-            return
-
-        await self.send_json({
-            "type": "signal",
-            "data": event["data"],
+            "type": "left" if event.get("mine") else "partner_left",
+            "call_id": event["call_id"], "reason": event["reason"],
+            **await database_sync_to_async(summary)(event["call_id"], int(self.user_id)),
         })

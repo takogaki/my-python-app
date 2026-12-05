@@ -98,13 +98,11 @@
 
 
         <div class="profile-info">
-            <p><strong>性別：</strong>{{ user.get_gender_display }}</p>
-        
-            {% with age=user.get_age %}
-            {% if age %}
-            <p><strong>年齢：</strong>{{ age }}歳</p>
+            {% if user.shows_profile_demographics %}
+                {% if user.gender %}<p>{{ user.get_gender_display }}</p>{% endif %}
+                {% if user.profile_age_band %}<p>{{ user.profile_age_band }}</p>{% endif %}
             {% endif %}
-            {% endwith %}
+            {% if public_residence %}<p>{{ public_residence }}</p>{% endif %}
         </div>
         
         <!-- 🔥 一言 -->

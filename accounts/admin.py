@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin, messages
 from django.utils.html import format_html
 from django.db.models.deletion import Collector
@@ -6,17 +7,73 @@ from .models import CustomUser, KYCSubmission, TagCategory, Profile, Tag, Profil
 from django.utils import timezone
 
 
-# =========================
-# タグ関連
-# =========================
-admin.site.register(TagCategory)
-admin.site.register(Tag)
+class ProfileCatalogForm(forms.ModelForm):
+    def clean(self):
+        data = super().clean()
+        name = data.get("name")
+        if not name:
+            return data
+
+        from django.db.models import Value
+        from django.db.models.functions import Lower, Trim
+
+        model = self._meta.model
+        siblings = model.objects.exclude(pk=self.instance.pk)
+        if "category" in self.fields:
+            category = data.get("category")
+            if category is None:
+                return data
+            siblings = siblings.filter(category=category)
+        name_changed = not self.instance.pk or {"name", "category"}.intersection(self.changed_data)
+        if name_changed and siblings.alias(normalized=Lower(Trim("name"))).filter(
+            normalized=Lower(Trim(Value(name))),
+        ).exists():
+            self.add_error("name", "この名称はすでに登録されています。既存の選択肢を編集してください。")
+        return data
+
+
+class ProfileCatalogAdmin(admin.ModelAdmin):
+    form = ProfileCatalogForm
+    search_fields = ("name",)
+    list_display = ("name", "order", "is_active", "registered_users")
+    list_filter = ("is_active",)
+    list_editable = ("order", "is_active")
+
+    def get_queryset(self, request):
+        from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Value
+        from django.db.models.functions import Coalesce
+
+        choice = OuterRef("pk")
+        lookup = {
+            Job: Q(job_id=choice),
+            JobCategory: Q(job__category_id=choice) | Q(industry_id=choice),
+            Tag: Q(profile_tags__tag_id=choice) | Q(tags__pk=choice),
+            TagCategory: Q(profile_tags__tag__category_id=choice) | Q(tags__category_id=choice),
+        }[self.model]
+        users = Profile.objects.filter(lookup).order_by().annotate(group=Value(1)).values("group").annotate(
+            total=Count("user_id", distinct=True),
+        ).values("total")
+        return super().get_queryset(request).annotate(
+            usage_count=Coalesce(Subquery(users, output_field=IntegerField()), 0),
+        )
+
+    @admin.display(description="登録ユーザー数", ordering="usage_count")
+    def registered_users(self, obj):
+        return obj.usage_count
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class ProfileCatalogItemAdmin(ProfileCatalogAdmin):
+    list_display = ("name", "category", "order", "is_active", "registered_users")
+    list_filter = ("is_active", "category")
+    search_fields = ("name", "category__name")
+
+
+admin.site.register([TagCategory, JobCategory], ProfileCatalogAdmin)
+admin.site.register([Tag, Job], ProfileCatalogItemAdmin)
 admin.site.register(ProfileTag)
-# =========================
-# 職業関連
-# =========================
-admin.site.register(JobCategory)
-admin.site.register(Job)
 
 # =========================
 # 🔥 ユーザー完全削除（関連データごと）

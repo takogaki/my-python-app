@@ -26,3 +26,8 @@ media/
 /localhost*.crt
 /localhost*.pem
 /blog_post_backup_*.json
+
+# Local release data
+.env*
+.release-artifacts/
+/dump.rdb

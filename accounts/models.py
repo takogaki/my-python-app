@@ -1,6 +1,6 @@
+from django.utils import timezone
 from django.contrib.auth.models import AbstractUser
 from django.db import models
-from datetime import date
 import uuid
 from django.conf import settings
 from django.templatetags.static import static
@@ -90,11 +90,21 @@ class CustomUser(AbstractUser):
     def get_age(self):
         if not self.birth_date:
             return None
-        today = date.today()
+        today = timezone.localdate()
         age = today.year - self.birth_date.year
         if (today.month, today.day) < (self.birth_date.month, self.birth_date.day):
             age -= 1
         return age
+
+    @property
+    def profile_age_band(self):
+        age = self.get_age()
+        return f"{age // 10 * 10}代" if age is not None and age >= 0 else ""
+
+    @property
+    def shows_profile_demographics(self):
+        profile = getattr(self, "profile", None)
+        return bool(profile and profile.show_demographics)
 
     # =========================
     # プロフ画像（統一）
@@ -124,20 +134,38 @@ class UserPageLog(models.Model):
 # 🏷 タグ
 # =========================
 class TagCategory(models.Model):
+    is_active = models.BooleanField(default=True, verbose_name="有効")
     name = models.CharField(max_length=50)
     order = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ("order", "pk")
+        constraints = [models.UniqueConstraint(
+            models.functions.Lower(models.functions.Trim("name")),
+            condition=models.Q(is_active=True), name="accounts_tagcategory_active_name_unique",
+        )]
 
     def __str__(self):
         return self.name
 
 
 class Tag(models.Model):
+    is_active = models.BooleanField(default=True, verbose_name="有効")
     name = models.CharField(max_length=50)
     category = models.ForeignKey(
         TagCategory,
         on_delete=models.CASCADE,
         related_name="tags"
     )
+
+    order = models.PositiveIntegerField(default=0, verbose_name="表示順")
+
+    class Meta:
+        ordering = ("order", "pk")
+        constraints = [models.UniqueConstraint(
+            models.functions.Lower(models.functions.Trim("name")), models.F("category"),
+            condition=models.Q(is_active=True), name="accounts_tag_active_name_unique",
+        )]
 
     def __str__(self):
         return self.name
@@ -147,6 +175,7 @@ class Tag(models.Model):
 # 💼 職業
 # =========================
 class JobCategory(models.Model):
+    is_active = models.BooleanField(default=True, verbose_name="有効")
 
     name = models.CharField(
         max_length=50,
@@ -159,6 +188,10 @@ class JobCategory(models.Model):
     )
 
     class Meta:
+        constraints = [models.UniqueConstraint(
+            models.functions.Lower(models.functions.Trim("name")),
+            condition=models.Q(is_active=True), name="accounts_jobcategory_active_name_unique",
+        )]
         ordering = ["order", "id"]
         verbose_name = "職業カテゴリ"
         verbose_name_plural = "職業カテゴリ"
@@ -168,6 +201,7 @@ class JobCategory(models.Model):
 
 
 class Job(models.Model):
+    is_active = models.BooleanField(default=True, verbose_name="有効")
 
     category = models.ForeignKey(
         JobCategory,
@@ -187,6 +221,10 @@ class Job(models.Model):
     )
 
     class Meta:
+        constraints = [models.UniqueConstraint(
+            models.functions.Lower(models.functions.Trim("name")), models.F("category"),
+            condition=models.Q(is_active=True), name="accounts_job_active_name_unique",
+        )]
         ordering = ["order", "id"]
         verbose_name = "職業"
         verbose_name_plural = "職業"
@@ -227,6 +265,13 @@ class Profile(models.Model):
     )
     
     income = models.CharField(max_length=50, blank=True)
+    industry = models.ForeignKey(JobCategory, on_delete=models.SET_NULL, null=True, blank=True)
+    purpose = models.CharField(max_length=20, blank=True)
+    declined_fields = models.JSONField(default=list, blank=True)
+    show_demographics = models.BooleanField(default=True)
+    show_tags = models.BooleanField(default=True)
+    show_region = models.BooleanField(default=False)
+    allow_matching = models.BooleanField(default=False)
 
     def __str__(self):
         return self.user.username
@@ -462,3 +507,10 @@ class SpiritTitlePart(models.Model):
 
     def __str__(self):
         return f"{self.get_slot_display()}：{self.text}"
+
+class ProfileCompletionGrant(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    amount = models.PositiveIntegerField()
+    reason = models.CharField(max_length=40, default="プロフィール完成報酬", editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    celebrated_at = models.DateTimeField(null=True, editable=False)

@@ -1,511 +1,123 @@
-/* =========================
-   全体
-========================= */
-.profile-edit {
-    max-width: 520px;
-    margin: 0 auto;
-    padding: 20px 16px;
+.profile-editor, .mypage, .user-discovery {
+    --profile-surface: #fff;
+    --profile-text: #18273b;
+    --profile-muted: #4d5d73;
+    --profile-edge: #d6e1eb;
+    --profile-accent: #135d68;
+    --profile-tint: #e7f4f4;
 }
-
-/* タイトル */
-.page-title {
-    text-align: center;
-    font-size: 1.5rem;
-    margin-bottom: 24px;
-}
-
-/* =========================
-   画像エリア（ここ強化）
-========================= */
-.image-upload-wrapper {
-    text-align: center;
-    margin-bottom: 20px;
-}
-
-.avatar-large {
-    width: 120px;
-    height: 120px;
-    border-radius: 50%;
-    object-fit: cover;
-    display: block;
-    margin: 0 auto 12px;
-}
-
-/* アップロードボタン */
-.image-upload-btn {
-    display: inline-block;
-    padding: 10px 16px;
-    background: #4f46e5;
-    color: white;
-    border-radius: 8px;
-    cursor: pointer;
-    margin-top: 10px;
-}
-
-.image-upload-wrapper {
-    text-align: center;
-}
-
-/* hover */
-.image-upload-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.3);
-}
-
-/* 押した感 */
-.image-upload-btn:active {
-    transform: scale(0.96);
-}
-
-/* inputは完全非表示 */
-.image-upload-btn input {
-    display: none;
-}
-
-/* inputは完全に隠す */
-#imageInput {
-    display: none;
-}
-
-/* =========================
-   フォーム
-========================= */
-.form-group {
-    margin-bottom: 18px;
-}
-
-.form-group label {
-    display: block;
-    font-size: 0.9rem;
-    margin-bottom: 6px;
-    color: #555;
-    text-align: center;
-}
-
-textarea {
-    width: 100%;
-    min-height: 80px;
-    padding: 10px;
-    border-radius: 8px;
-    border: 1px solid #ccc;
-}
-
-/* =========================
-   タグ
-========================= */
-.tag-section {
-    margin-top: 20px;
-}
-
-.tag-category-card {
-    background: #fff;
-    border-radius: 14px;
-    padding: 14px;
-    margin-bottom: 16px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-}
-
-.tag-category-title {
-    font-size: 14px;
-    margin-bottom: 10px;
-    color: #666;
-    border-left: 4px solid #ff7a7a;
-    padding-left: 8px;
-}
-
-.tag-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-/* タグ */
-.tag-item {
-    position: relative;
-    cursor: pointer;
-}
-
-.tag-item input {
-    position: absolute;
-    opacity: 0;
-}
-
-.tag-item span {
-    display: inline-flex;
-    align-items: center;
-    padding: 7px 14px;
-    border-radius: 999px;
-    background: #f2f2f2;
-    color: #555;
-    font-size: 13px;
-    transition: 0.2s;
-}
-
-.tag-item:hover span {
-    background: #e8e8e8;
-}
-
-.tag-item input:checked + span {
-    background: #ff4d6d;
-    color: #fff;
-}
-
-/* =========================
-   選択タグ表示
-========================= */
-#selected-tags {
-    margin-top: 10px;
-}
-
-.tag-chip {
-    display: inline-block;
-    background: linear-gradient(135deg, #ffe0e0, #ffd6ff);
-    color: #444;
-    padding: 6px 10px;
-    border-radius: 999px;
-    font-size: 12px;
-    margin: 4px 4px 0 0;
-    transition: all 0.2s ease;
-}
-
-.tag-chip:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-}
-
-/* レベル別 */
-.tag-chip[data-level="1"] { opacity: 0.6; }
-.tag-chip[data-level="2"] { opacity: 0.85; }
-.tag-chip[data-level="3"] { font-weight: bold; }
-
-
-/* =========================
-   保存ボタン
-========================= */
-.btn-primary {
-    display: block;
-    margin: 30px auto 10px auto;
-    width: 80%;
-    max-width: 280px;
-    padding: 12px;
-    border-radius: 10px;
-    background: #4f46e5;
-    color: white;
-    font-weight: bold;
-    text-align: center;
-}
-
-.btn-primary:hover {
-    background: #4338ca;
-}
-
-/* 戻る */
-.back-link {
-    text-align: center;
-    margin-top: 10px;
-}
-
-/* =========================
-🔥 ホーム画面設定
-========================= */
-
-.home-screen-setting{
-    margin: 35px 0;
-}
-
-.setting-title{
-    font-size: 18px;
-    font-weight: bold;
-    margin-bottom: 8px;
-    text-align: center;
-}
-
-.setting-subtitle{
-    font-size: 13px;
-    color: #999;
-    margin-bottom: 18px;
-    line-height: 1.6;
-    text-align: center;
-}
-
-.home-options{
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.home-card{
-    cursor: pointer;
-}
-
-.home-card input{
-    display: none;
-}
-
-.card-content{
-    display: flex;
-    align-items: center;
-    gap: 14px;
-
-    background: #111;
-    border: 1px solid #2a2a2a;
-
-    padding: 18px;
-    border-radius: 18px;
-
-    transition: 0.25s;
-}
-
-.home-card input:checked + .card-content{
-    border: 1px solid #ff2d55;
-    background: rgba(255,45,85,0.08);
-}
-
-.card-icon{
-    font-size: 28px;
-}
-
-.card-title{
-    font-size: 15px;
-    font-weight: bold;
-    margin-bottom: 4px;
-}
-
-.card-desc{
-    font-size: 12px;
-    color: #aaa;
-    line-height: 1.5;
-}
-
-/* =========================
-🔥 強制プロフィール画像通知
-========================= */
-
-.force-profile-alert {
-
-    position: relative;
-
-    display: flex;
-    align-items: flex-start;
-    gap: 16px;
-
-    margin: 0 0 28px;
-    padding: 18px 18px 18px 16px;
-
-    border-radius: 20px;
-
-    /* 🔥 背景を濃く */
-    background:
-        linear-gradient(
-            135deg,
-            rgba(35,10,12,0.96),
-            rgba(55,20,10,0.94)
-        );
-
-    border:
-        1px solid rgba(255,120,120,0.28);
-
-    box-shadow:
-        0 12px 34px rgba(0,0,0,0.38),
-        0 0 24px rgba(255,69,58,0.12),
-        inset 0 1px 0 rgba(255,255,255,0.04);
-
-    backdrop-filter: blur(18px);
-
-    overflow: hidden;
-}
-
-/* 左ライン */
-.force-profile-alert::before {
-
-    content: "";
-
-    position: absolute;
-
-    top: 0;
-    left: 0;
-
-    width: 5px;
-    height: 100%;
-
-    background:
-        linear-gradient(
-            to bottom,
-            #ff453a,
-            #ff9f0a
-        );
-}
-
-/* アイコン */
-.force-icon {
-
-    flex-shrink: 0;
-
-    width: 56px;
-    height: 56px;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    border-radius: 16px;
-
-    background:
-        rgba(255,255,255,0.05);
-
-    font-size: 28px;
-
-    box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.05);
-
-    animation:
-        profilePulse 1.5s infinite;
-}
-
-/* テキスト */
-.force-text {
-
-    color: rgba(255,255,255,0.96);
-
-    font-size: 14px;
-    line-height: 1.9;
-
-    letter-spacing: 0.2px;
-}
-
-/* タイトル */
-.force-text strong {
-
-    display: block;
-
-    margin-bottom: 8px;
-
-    font-size: 17px;
-    font-weight: 700;
-
-    color: #fff;
-
-    text-shadow:
-        0 0 10px rgba(255,255,255,0.12);
-}
-
-/* サブ文 */
-.force-sub {
-
-    margin-top: 8px;
-
-    color: rgba(255,255,255,0.68);
-
-    font-size: 13px;
-}
-
-/* pulse */
-@keyframes profilePulse {
-
-    0% {
-        transform: scale(1);
+@media (prefers-color-scheme: dark) {
+    .profile-editor, .mypage, .user-discovery {
+        color-scheme: dark;
+        --profile-surface: #192633;
+        --profile-text: #ecf4fb;
+        --profile-muted: #c0cedd;
+        --profile-edge: #465c70;
+        --profile-accent: #91dfdd;
+        --profile-tint: #253d4c;
     }
-
-    50% {
-        transform: scale(1.08);
+    .profile-editor .editor-actions,
+    .mypage .profile-card {
+        color: var(--profile-text);
+        background: var(--profile-surface);
     }
-
-    100% {
-        transform: scale(1);
+    .profile-editor .editor-actions {
+        border-radius: .8rem;
+        padding: .75rem;
     }
 }
-
-/* =========================
-🔥 ボタンエリア
-========================= */
-
-.profile-action-buttons {
-
-    display: flex;
-    flex-direction: column;
-
-    gap: 14px;
-
-    margin-top: 32px;
+.profile-editor { box-sizing: border-box; max-width: 740px; margin: auto; padding: 1rem 1rem calc(6rem + env(safe-area-inset-bottom)); }
+.editor-card, .profile-progress-card {
+    color: var(--profile-text); background: var(--profile-surface);
+    border: 1px solid var(--profile-edge); border-radius: 1.15rem; padding: clamp(1rem, 4vw, 1.6rem); margin-bottom: 1rem;
 }
-
-/* =========================
-🔥 補足テキスト
-========================= */
-
-.force-profile-note {
-
-    text-align: center;
-
-    color: #777;
-
-    font-size: 13px;
-    line-height: 1.8;
-
-    padding: 0 10px;
-
-    margin-top: -2px;
+.editor-card h1, .editor-card h2 { margin: 0.25rem 0 1rem; }
+.editor-card h2 { font-size: 1.2rem; }
+.editor-card p, .editor-card small { color: var(--profile-muted); }
+.editor-field, #settings { scroll-margin-top: 7rem; }
+.editor-field { margin-block: 1.15rem; min-width: 0; }
+.editor-field > label { font-weight: 650; }
+.editor-field input:not([type=checkbox], [type=radio]), .editor-field select, .editor-field textarea {
+    display: block; width: 100%; box-sizing: border-box; margin-top: .45rem;
+    padding: .6rem; min-height: 44px; border: 1px solid var(--profile-edge); border-radius: .6rem;
+    background: var(--profile-surface); color: var(--profile-text); font: inherit;
 }
-
-/* =========================
-🔥 強制ログアウト
-========================= */
-.force-logout-btn {
-
-    width: 80%;
-    max-width: 280px;
-
-    margin: 0 auto;
-
-    padding: 14px 16px;
-
-    display: block;
-
-    text-align: center;
-
-    border-radius: 16px;
-
-    background: #f5f5f5;
-
-    border: 1px solid #e4e4e4;
-
-    color: #666;
-
-    font-size: 14px;
-    font-weight: 600;
-
-    cursor: pointer;
-
-    transition: 0.25s ease;
-
-    box-sizing: border-box;
+.editor-field [hidden], .profile-editor [hidden] { display: none !important; }
+.editor-avatar { display: block; width: 88px; aspect-ratio: 1; object-fit: cover; border-radius: 50%; margin-bottom: .65rem; }
+.editor-state { border: 1px solid var(--profile-edge); padding: .15rem .4rem; border-radius: .4rem; }
+small.editor-done { color: var(--profile-accent); background: var(--profile-tint); }
+.editor-radio { padding: 0; border: 0; margin: 0; }
+.editor-chips { display: flex; flex-wrap: wrap; gap: .5rem; padding-top: .5rem; }
+.editor-chips label, .editor-toggle {
+    display: inline-flex; align-items: center; gap: .45rem; box-sizing: border-box;
+    min-height: 44px; cursor: pointer; padding: .4rem .7rem;
 }
-
-.force-logout-btn:hover {
-
-    background: #ededed;
-
-    color: #111;
-
-    transform: translateY(-1px);
+.editor-chips label { border: 1px solid var(--profile-edge); border-radius: 2rem; }
+.editor-chips label:has(:checked) { color: var(--profile-accent); background: var(--profile-tint); border-color: var(--profile-accent); font-weight: 700; }
+.editor-toggle { display: flex; width: fit-content; }
+.editor-tags { margin-top: .5rem; }
+.editor-tags summary { min-height: 44px; padding: .6rem 0; box-sizing: border-box; cursor: pointer; }
+.editor-errors, .editor-field .errorlist { color: #bb2845; }
+@media (prefers-color-scheme: dark) { .editor-errors, .editor-field .errorlist { color: #ffa5b2; } }
+.editor-actions, .profile-quick-actions { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; }
+.profile-editor button, .profile-quick-actions a, .profile-progress-card button {
+    padding: .65rem 1rem; min-height: 44px; box-sizing: border-box; font: inherit; font-weight: 650;
+    border: 1px solid var(--profile-edge); border-radius: .7rem; background: var(--profile-tint); color: var(--profile-accent); cursor: pointer;
 }
-
-.field-help {
-    margin: 6px 0 0;
-    font-size: 12px;
-    color: #78909c;
+.editor-actions a, .editor-heading a, .profile-progress-card a { color: var(--profile-accent); }
+.mypage { box-sizing: border-box; padding: 1rem 1rem calc(5rem + env(safe-area-inset-bottom)); }
+.mypage .profile-card { text-align: left; }
+.profile-hero {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; align-items: center;
+    padding: clamp(1rem, 4vw, 1.4rem); color: var(--profile-text); background: var(--profile-surface);
+    border: 1px solid var(--profile-edge); border-radius: 1.15rem;
 }
-
-.field-warning {
-    display: none;
-    margin-top: 6px;
-    padding: 8px 10px;
-    border-radius: 6px;
-    background: #fff3f3;
-    color: #d32f2f;
-    font-size: 13px;
+.profile-avatar-button { display: block; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.profile-hero .avatar { display: block; width: 80px; height: 80px; background: var(--profile-tint); }
+.profile-hero h1 { margin: 0; overflow-wrap: anywhere; font-size: clamp(1.4rem, 5vw, 2rem); }
+.profile-demographics, .profile-title { margin: .35rem 0 0; color: var(--profile-muted); }
+.profile-title { color: var(--profile-accent); }
+.profile-quick-actions { margin-block: .75rem 1rem; }
+.profile-quick-actions a { text-decoration: none; }
+.profile-quick-actions a:first-child { background: #135d68; color: #fff; }
+.mypage .profile-info, .mypage .spirit-card {
+    color: var(--profile-text); background: var(--profile-surface);
+    border: 1px solid var(--profile-edge); border-radius: 1.15rem;
 }
-
-.field-warning.show {
-    display: block;
+.mypage .profile-info details + details { border-top: 1px solid var(--profile-edge); }
+.mypage details > summary { box-sizing: border-box; min-height: 44px; padding-block: .6rem; cursor: pointer; }
+.mypage .spirit-item, .mypage .spirit-total { background: var(--profile-tint); color: var(--profile-text); }
+.mypage .spirit-description { color: var(--profile-muted); }
+@media (min-width: 620px) {
+    .mypage .spirit-breakdown { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.profile-progress-card { text-align: left; }
+.profile-progress-card strong { font-size: 2rem; color: var(--profile-accent); }
+.profile-progress-card progress { display: block; width: 100%; height: 1.15rem; accent-color: var(--profile-accent); margin-block: .65rem; }
+.profile-missing { display: flex; flex-wrap: wrap; gap: .45rem; padding: 0; list-style: none; }
+.profile-missing a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; background: var(--profile-tint); border-radius: .5rem; }
+.profile-celebration { position: relative; overflow: hidden; background: var(--profile-tint); padding: 1rem; border-radius: .8rem; }
+@media (prefers-reduced-motion: no-preference) {
+    .profile-celebration strong { display: block; animation: reward-appear .65s ease-out both; }
+    .profile-progress-card:has(.profile-celebration) progress { transform-origin: left; animation: reward-progress .7s ease-out; }
+    .profile-celebration::after {
+        content: ""; position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(circle at 75% 18%, #d7a53c 2px, transparent 3px),
+                    radial-gradient(circle at 92% 23%, #5d99cc 3px, transparent 4px),
+                    radial-gradient(circle at 85% 34%, #49b69e 2px, transparent 3px);
+        animation: reward-confetti 1s ease-out both;
+    }
+}
+@keyframes reward-appear { from { opacity: 0; transform: translateY(.5rem); } }
+@keyframes reward-progress { from { transform: scaleX(.8); } }
+@keyframes reward-confetti { from { transform: translateY(-1.5rem); } to { opacity: 0; transform: translateY(2rem); } }
+
+.user-discovery { box-sizing: border-box; max-width: 740px; margin: 1rem auto; padding-inline: 1rem; color: var(--profile-text); }
+.user-discovery fieldset { border: 1px solid var(--profile-edge); border-radius: .8rem; }
+.user-discovery button, .user-discovery a { min-height: 44px; }
+
+#profile-avatar-dialog { max-width: min(90vw, 640px); border: 0; border-radius: 1rem; }
+#profile-avatar-dialog::backdrop { background: rgba(0, 0, 0, .7); }
+#profile-avatar-dialog form { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+#profile-avatar-dialog button { min-height: 44px; }
+#profile-avatar-dialog img { display: block; max-width: 100%; max-height: 68vh; }

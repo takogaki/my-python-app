@@ -8,6 +8,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'accounts/css/mypage.css' %}">
 <link rel="stylesheet" href="{% static 'accounts/css/spirit_title.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'accounts/css/profile_edit.css' %}">
 {% endblock %}
 
 {% block body %}
@@ -20,83 +21,79 @@
     <!-- プロフィール -->
     <section class="profile-card">
 
-        {% if user.spirit_title %}
-        {% with title=user.spirit_title.get_title %}
-        {% if title %}
-        <div class="user-spirit-title">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                class="icon icon-tabler icons-tabler-outline icon-tabler-award">
-                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-                <path d="M6 9a6 6 0 1 0 12 0a6 6 0 1 0 -12 0" />
-                <path d="M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889" />
-                <path d="M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889" />
-            </svg>
-            {{ title }}
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                class="icon icon-tabler icons-tabler-outline icon-tabler-award">
-                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-                <path d="M6 9a6 6 0 1 0 12 0a6 6 0 1 0 -12 0" />
-                <path d="M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889" />
-                <path d="M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889" />
-            </svg>
-        </div>
-        {% endif %}
-        {% endwith %}
-        {% endif %}
-
-        <h2 class="profile-name">
-            {{ user.username }}
-            {% if user.is_supporter %}
-            <span class="supporter-badge" title="ここはあなたのおかげで続けられています">
-                🌸
-            </span>
-            {% endif %}
-        </h2>
-    
-        {% if user.is_supporter %}
-        <p class="supporter-message">
-            ここはあなたのおかげで続けられています
-        </p>
-        {% endif %}
-    
-        <!-- プロフィール画像 -->
-        <img src="{{ user.get_profile_image }}" class="avatar avatar-clickable" alt="プロフィール画像">
-        
-        <!-- モーダル -->
-        <div id="image-modal" class="image-modal">
-            <span class="close">&times;</span>
-            <img class="image-modal-content" id="modal-image">
-        </div>
-
-        <div class="completion-wrapper">
-            <div class="completion-bar-bg">
-                <div class="completion-bar" style="width: {{ completion }}%;"></div>
-            </div>
-            <div class="completion-text">
-                完成度 {{ completion }}%
+        <div class="profile-hero">
+            <a href="{{ user.get_profile_image }}" class="profile-avatar-button" data-profile-avatar aria-label="プロフィール画像を拡大">
+                <img src="{{ user.get_profile_image }}" class="avatar" width="80" height="80" alt="">
+            </a>
+            <div>
+                <h1 class="profile-name">{{ user.username }} {% if user.is_supporter %}<span title="支援ユーザー">🌸</span>{% endif %}</h1>
+                {% if profile.show_demographics or profile.show_region %}
+                <p class="profile-demographics">
+                    {% if profile.show_demographics %}{{ user.profile_age_band }} {{ user.get_gender_display|default_if_none:"" }}{% endif %}
+                    {% if profile.show_region %}{{ residence }}{% endif %}
+                </p>
+                {% endif %}
+                {% with title=user.spirit_title.get_title %}
+                {% if title %}<p class="profile-title">{{ title }}</p>{% endif %}
+                {% endwith %}
             </div>
         </div>
-        
-        {% if completion < 100 %} <p>プロフィールを充実させるとマッチ率が上がります</p>
+        <dialog id="profile-avatar-dialog" aria-label="プロフィール画像の拡大表示">
+            <form method="dialog"><button type="submit">閉じる</button></form>
+            <img alt="プロフィール画像">
+        </dialog>
+        <nav class="profile-quick-actions" aria-label="プロフィール操作">
+            <a href="{% url 'accounts:profile_edit' %}">プロフィールを編集</a>
+            <a href="{% url 'accounts:profile_edit' %}#settings">設定</a>
+        </nav>
+        <section class="profile-progress-card" aria-labelledby="progress-title">
+            <h3 id="progress-title">プロフィール達成率</h3>
+            <strong>{{ progress.percent }}%</strong>
+            <progress value="{{ progress.completed }}" max="{{ progress.total }}" aria-labelledby="progress-title"></progress>
+            <p>{{ progress.completed }} / {{ progress.total }} 項目入力済み{% if progress.missing %} · 完成まであと{{ progress.missing|length }}項目{% endif %}</p>
+            {% if celebration %}
+            <div class="profile-celebration" role="status">
+                <p>プロフィール完成おめでとうございます！</p>
+                <p>プロフィール達成率100%！</p>
+                <strong>{{ celebration }} SPIRITを獲得しました！</strong>
+            </div>
             {% endif %}
-    
+            {% if profile_spirit %}
+                <p>プロフィール完成報酬 {{ profile_spirit }} SPIRIT 受領済み</p>
+            {% elif progress.missing %}
+                <p>すべて入力すると {{ reward_amount }} SPIRIT を獲得できます。</p>
+            {% else %}
+                <form action="{% url 'accounts:claim_profile_reward' %}" method="post">
+                    {% csrf_token %}<button type="submit">{{ reward_amount }} SPIRIT を受け取る</button>
+                </form>
+            {% endif %}
+            {% if progress.missing %}
+            <ul class="profile-missing">
+                {% for item in progress.missing %}
+                <li><a href="{% url 'accounts:profile_edit' %}#field-{{ item.key }}">{{ item.label }}</a></li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </section>
+
         <div class="profile-info">
-            <p><strong>性別：</strong>{{ user.get_gender_display }}</p>
-    
-            {% with age=user.get_age %}
-            {% if age %}
-            <p><strong>年齢：</strong>{{ age }}歳</p>
-            {% endif %}
-            {% endwith %}
-
+            <details><summary>基本プロフィール・自己紹介</summary>
+            {% if residence %}<p>居住地域 {{ residence }}{% if not profile.show_region %}（非公開）{% endif %}</p>{% endif %}
             {% if user.profile.bio %}
             <div class="profile-bio">
                 {{ user.profile.bio|linebreaksbr }}
             </div>
             {% endif %}
 
+            </details>
+            <details><summary>職業・業種</summary>
+                {% if profile.job %}<p>職業 {{ profile.job }}</p>{% endif %}
+                {% if profile.industry %}<p>業種 {{ profile.industry }}</p>{% endif %}
+            </details>
+            <details><summary>ライフスタイル</summary>
+                {% for label, value in lifestyle %}{% if value %}<p>{{ label }} {{ value }}</p>{% endif %}{% endfor %}
+            </details>
+            <details><summary>趣味・興味</summary>
             <div class="profile-tags">
             
                 {% regroup profile_tags by tag.category as category_list %}
@@ -115,10 +112,8 @@
             
             </div>
 
-            <div class="profile-actions">
-                <a href="{% url 'accounts:profile_edit' %}">プロフィールの作成</a>
-            </div>
-            
+            </details>
+            <details><summary>アカウント設定</summary>
             <h3>年齢確認</h3>
             
             <div style="margin-top:10px; font-size:16px;">
@@ -155,6 +150,7 @@
                 {% endif %}
             
             </div>
+            </details>
         </div>
     </section>
 
@@ -169,7 +165,7 @@
         </h3>
     
         <p class="spirit-description">
-            あなたの投稿が受け取った共感の合計
+            獲得いいねと通話・プロフィール報酬を集計しています。
         </p>
     
         <div class="spirit-breakdown">
@@ -218,6 +214,21 @@
     
         </div>
     
+        <details>
+            <summary>活動実績・獲得履歴</summary>
+            <dl>
+                <dt>接続実績のあるランダム通話</dt><dd>{{ call_count }} 回</dd>
+                <dt>通話で獲得</dt><dd>{{ call_spirit }} SPIRIT</dd>
+                <dt>承認済みの募集参加</dt><dd>{{ recruit_count }} 件</dd>
+            </dl>
+            <h4>報酬履歴 <small>直近30件</small></h4>
+            <ul>
+                {% for time, reason, amount in reward_history %}
+                <li><time datetime="{{ time|date:'c' }}">{{ time|date:"Y/m/d H:i" }}</time> {{ reason }} ＋{{ amount }} SPIRIT</li>
+                {% empty %}<li>報酬履歴はまだありません。</li>{% endfor %}
+            </ul>
+        </details>
+
         <div class="spirit-next">
         
             {% if next_spirit_threshold %}
@@ -799,10 +810,6 @@
 </div>
 
 {% endblock %}
-
-<script>
-    localStorage.removeItem("profile_draft");
-</script>
 
 {% block extra_js %}
 <script src="{% static 'accounts/js/verify.js' %}"></script>

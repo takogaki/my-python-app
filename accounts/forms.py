@@ -6,8 +6,11 @@ from .models import Profile, JobCategory, Job
 from django.contrib.auth import get_user_model
 import re
 from django.core.exceptions import ValidationError, ObjectDoesNotExist
+from django.core.files.base import ContentFile
+from io import BytesIO
 from django.utils import timezone
-from PIL import Image
+from PIL import Image, ImageOps
+from uuid import uuid4
 
 User = get_user_model()
 
@@ -354,9 +357,7 @@ class UserForm(forms.ModelForm):
             "home_screen",
         ]
 
-        widgets = {
-            "home_screen": forms.HiddenInput(),
-        }
+        labels = {"home_screen": "アプリを開いたときの画面"}
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
@@ -429,7 +430,13 @@ class ProfileForm(forms.ModelForm):
         # ------------------------------------------------------
         # 現在登録されている職業
         # ------------------------------------------------------
+        from .profile_catalog import available_choices
+
         current_job = self.instance.job
+        self.fields["job_category"].queryset = available_choices(
+            JobCategory.objects.all(), [current_job.category_id] if current_job else (),
+        )
+        jobs = available_choices(Job.objects.all(), [current_job.pk] if current_job else ())
 
         # ------------------------------------------------------
         # POSTされた職業大分類
@@ -442,7 +449,7 @@ class ProfileForm(forms.ModelForm):
         # ------------------------------------------------------
         if category_id:
             try:
-                self.fields["job"].queryset = Job.objects.filter(
+                self.fields["job"].queryset = jobs.filter(
                     category_id=category_id
                 ).order_by("order", "id")
             except (ValueError, TypeError):
@@ -453,7 +460,7 @@ class ProfileForm(forms.ModelForm):
         # ------------------------------------------------------
         elif current_job:
 
-            self.fields["job"].queryset = Job.objects.filter(
+            self.fields["job"].queryset = jobs.filter(
                 category=current_job.category
             ).order_by("order", "id")
 
@@ -639,3 +646,123 @@ class SpiritTitleForm(forms.ModelForm):
             self.fields[field_name].choices = choices
             self.fields[field_name].label = f"第{slot_number}枠"
             self.fields[field_name].required = False
+
+class ProfileEditorForm(forms.ModelForm):
+    from .profile_catalog import DECLINE_CHOICE, DRINKING, INCOME, PREFECTURES, PURPOSES, SMOKING
+
+    residence = forms.ChoiceField(
+        label="居住地域", choices=(("", "都道府県を選択"), DECLINE_CHOICE, *((area, area) for area in PREFECTURES)),
+        required=False,
+    )
+    drinking = forms.ChoiceField(label="飲酒", choices=(("", "未選択"), *DRINKING, DECLINE_CHOICE),
+                                 required=False, widget=forms.RadioSelect)
+    smoking = forms.ChoiceField(label="喫煙", choices=(("", "未選択"), *SMOKING, DECLINE_CHOICE),
+                                required=False, widget=forms.RadioSelect)
+    income = forms.ChoiceField(label="年収（本人のみ）", choices=(("", "未選択"), *INCOME, DECLINE_CHOICE),
+                               required=False)
+    purpose = forms.ChoiceField(label="利用目的", choices=(("", "未選択"), *PURPOSES.items(), DECLINE_CHOICE),
+                                 required=False)
+    tags = forms.ModelMultipleChoiceField(queryset=None, required=False, label="趣味・興味")
+    decline_job = forms.BooleanField(required=False, label="職業を回答しない")
+    decline_industry = forms.BooleanField(required=False, label="業種を回答しない")
+    decline_tags = forms.BooleanField(required=False, label="趣味・興味を回答しない")
+
+    class Meta:
+        model = Profile
+        fields = (
+            "profile_image", "bio", "job", "industry", "drinking", "smoking", "income", "purpose",
+            "show_demographics", "show_tags", "show_region", "allow_matching",
+        )
+        labels = {
+            "profile_image": "プロフィール画像", "bio": "自己紹介", "job": "職業", "industry": "業種",
+            "show_demographics": "年代・性別を公開する", "show_tags": "趣味・興味を公開する",
+            "show_region": "都道府県を公開する",
+            "allow_matching": "プロフィール情報をユーザー検索・募集・通話の条件照合に利用する",
+        }
+        widgets = {
+            "profile_image": forms.FileInput(attrs={"accept": "image/png,image/jpeg,image/webp"}),
+            "bio": forms.Textarea(attrs={"rows": 4, "maxlength": 2000}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        from itertools import groupby
+        from .models import Tag
+        from .profile_catalog import DECLINED, available_choices
+
+        super().__init__(*args, **kwargs)
+        self.retained_tag_levels = dict(self.instance.profile_tags.values_list("tag_id", "level")) if self.instance.pk else {}
+        self.fields["tags"].queryset = available_choices(Tag.objects.all(), self.retained_tag_levels)
+        self.fields["industry"].queryset = available_choices(JobCategory.objects.all(), [self.instance.industry_id])
+        jobs = available_choices(
+            Job.objects.select_related("category"), [self.instance.job_id],
+        ).order_by("category__order", "category_id", "order", "pk")
+        for key in ("job", "industry", "residence"):
+            self.fields[key].widget.attrs["data-choice-chips"] = ""
+        self.fields["job"].queryset = jobs
+        self.fields["job"].widget.choices = [
+            ("", "職業を選択"),
+            *((group, [(job.pk, job.name) for job in items])
+              for group, items in groupby(jobs, lambda job: job.category.name)),
+        ]
+        for key in ("drinking", "smoking", "income"):
+            field = self.fields[key]
+            legacy = getattr(self.instance, key)
+            if legacy and legacy not in dict(field.choices):
+                field.choices = [*field.choices, (legacy, f"保存済みの旧回答 · {legacy}")]
+        existing = self.initial.get("tag_levels")
+        if existing is None:
+            existing = self.retained_tag_levels
+        declined = self.instance.declined_fields
+        self.tag_levels = existing
+        if self.is_bound:
+            values = self.fields["tags"].widget.value_from_datadict(self.data, self.files, self.add_prefix("tags"))
+            selected = {int(value) for value in map(str, values) if value.isascii() and value.isdecimal() and len(value) <= 10}
+            self.tag_levels = {
+                tag_id: self.data.get(self.add_prefix(f"level_{tag_id}"), "2")
+                for tag_id in self.fields["tags"].queryset.filter(pk__in=selected).values_list("pk", flat=True)
+            }
+        for item in ("job", "industry", "tags"):
+            self.initial.setdefault(f"decline_{item}", item in declined)
+        if "residence" in declined and not self.initial.get("from_draft"):
+            self.initial["residence"] = DECLINED
+
+    def clean_profile_image(self):
+        image = self.cleaned_data.get("profile_image")
+        if not image or not hasattr(image, "content_type"):
+            return image
+        if image.size > 5 * 1024 * 1024:
+            raise ValidationError("画像サイズは5MB以下にしてください。")
+        image_format = image.image.format
+        suffix = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}.get(image_format)
+        if not suffix or image.image.width * image.image.height > 25_000_000:
+            raise ValidationError("PNG、JPEG、WebP形式で、2500万画素以下の画像を選択してください。")
+        image.seek(0)
+        try:
+            with Image.open(image) as original:
+                photo = ImageOps.exif_transpose(original)
+                photo.thumbnail((1600, 1600))
+                if image_format == "JPEG":
+                    photo = photo.convert("RGB")
+                elif photo.mode not in {"RGB", "RGBA"}:
+                    photo = photo.convert("RGBA")
+                photo.info.clear()
+                output = BytesIO()
+                photo.save(output, format=image_format)
+        except (OSError, ValueError) as error:
+            raise ValidationError("画像を読み込めませんでした。別の画像を選択してください。") from error
+        return ContentFile(output.getvalue(), name=f"{uuid4()}{suffix}")
+
+    def clean_bio(self):
+        bio = self.cleaned_data["bio"].strip()
+        if len(bio) > 2000:
+            raise ValidationError("自己紹介は2000文字以下で入力してください。")
+        return bio
+
+    def clean(self):
+        data = super().clean()
+        for item in ("job", "industry", "tags"):
+            if data.get(f"decline_{item}") and data.get(item):
+                self.add_error(item, "選択肢を解除するか、「回答しない」のチェックを外してください。")
+        if any(str(level) not in {"1", "2", "3"} for level in self.tag_levels.values()):
+            self.add_error("tags", "趣味・興味のレベルを選択してください。")
+        return data

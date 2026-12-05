@@ -1,12 +1,14 @@
 from datetime import timedelta
 
-from django.db.models import Exists, F, OuterRef, Q, Value
+from django.db.models import Exists, F, IntegerField, OuterRef, Q, Value
+from django.db.models.functions import Cast
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from accounts.models import Profile, ProfileTag
+from accounts.profile_progress import residence
 
-from .models import Recruit, RecruitFavorite, RecruitParticipant
+from .models import Recruit, RecruitFavorite, RecruitParticipant, RecruitPreference
 from .recruit_areas import municipality_label
 from .recruit_access import PREFECTURES, visible_recruits
 
@@ -24,16 +26,31 @@ def discover_recruits(user):
 
 def with_profile_matches(queryset, user):
     profile = Profile.objects.select_related("job").filter(user=user).first()
-    tags = ProfileTag.objects.filter(profile=profile).values("tag_id") if profile else ProfileTag.objects.none().values("tag_id")
-    category_ids = [profile.job.category_id] if profile and profile.job_id else []
-    job_ids = [profile.job_id] if profile and profile.job_id else []
+    from .recruit_profile import demographic_match, with_audience_match
+    preference = RecruitPreference.objects.filter(user=user, residence_matching=True).first()
+    queryset, demographic = demographic_match(queryset, user, profile, preference)
+    demographic &= (
+        ~Q(target_gender="all") | ~Q(required_age_bands=0) | ~Q(required_residence_prefecture="")
+    )
+
+    tags = ProfileTag.objects.none().values("tag_id")
+    if profile and (profile.show_tags or profile.allow_matching):
+        tags = profile.profile_tags.filter(level__in=(1, 2, 3)).values("tag_id")
+    category_ids = [profile.job.category_id] if profile and profile.job_id and profile.allow_matching else []
+    job_ids = [profile.job_id] if category_ids else []
+    industry_ids = [profile.industry_id] if profile and profile.allow_matching and profile.industry_id else []
     current = Recruit.objects.filter(pk=OuterRef("pk"))
-    return queryset.annotate(
+    return with_audience_match(queryset, profile).annotate(
         tag_match=Exists(current.filter(Q(preferred_tags__in=tags) | Q(required_tags__in=tags))),
         job_match=Exists(current.filter(
-            Q(preferred_job_categories__in=category_ids)
-            | Q(required_job_categories__in=category_ids) | Q(required_jobs__in=job_ids)
+            Q(preferred_job_categories__in=category_ids) | Q(required_job_categories__in=category_ids)
+            | Q(required_jobs__in=job_ids)
         )),
+        industry_match=Exists(current.filter(audience_industries__in=industry_ids)),
+    ).annotate(
+        profile_match_score=Cast("tag_match", IntegerField()) + Cast("job_match", IntegerField())
+        + Cast("industry_match", IntegerField())
+        + F("audience_match") * Cast("has_additional_audience", IntegerField()) + Cast(demographic, IntegerField()),
     )
 
 
@@ -88,7 +105,7 @@ def filter_recruits(queryset, params, user):
         if value := limited_integer(params.get(parameter)):
             condition = Q(**{required: value}) | Q(**{preferred: value})
             if parameter == "job_category":
-                condition |= Q(required_jobs__category=value)
+                condition |= Q(required_jobs__category=value) | Q(audience_industries=value)
             queryset = queryset.filter(Exists(Recruit.objects.filter(condition, pk=OuterRef("pk"))))
 
     if user.is_authenticated:
@@ -97,9 +114,16 @@ def filter_recruits(queryset, params, user):
         if params.get("tag_match") == "1":
             queryset = queryset.filter(tag_match=True)
         if params.get("job_match") == "1":
+            queryset = queryset.filter(Q(job_match=True) | Q(industry_match=True))
+        if params.get("occupation_match") == "1":
             queryset = queryset.filter(job_match=True)
+        if params.get("industry_match") == "1":
+            queryset = queryset.filter(industry_match=True)
         if params.get("matching") == "1":
-            queryset = queryset.filter(Q(tag_match=True) | Q(job_match=True))
+            queryset = queryset.filter(profile_match_score__gt=0)
+        if params.get("nearby") == "1":
+            area = residence(user)
+            queryset = queryset.filter(prefecture=area) if area in PREFECTURES else queryset.none()
 
     today = timezone.localdate()
     day = params.get("day")

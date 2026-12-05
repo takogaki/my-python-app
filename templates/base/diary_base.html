@@ -381,6 +381,7 @@
         }
     </script>
 
+    {% block pwa_install_prompt %}
     <!-- =========================
     📲 PWA Install Popup
     ========================= -->
@@ -659,6 +660,8 @@
     });
     
 </script>
+
+    {% endblock %}
 
 <script>
     document.addEventListener("DOMContentLoaded", () => {

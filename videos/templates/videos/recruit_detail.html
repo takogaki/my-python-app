@@ -119,9 +119,19 @@ recruit-detail-body
             </button>
         </form>
         {% endif %}
+        {% if recruit.audience_mode == "preferred" or recruit.audience_mode == "required" %}
+        <section>
+            <h3>{% if recruit.audience_mode == "required" %}応募に必要な条件{% else %}該当者を優先する条件{% endif %}</h3>
+            <ul>
+                {% for industry in audience_industries %}<li>業種 {{ industry.name }}</li>{% endfor %}
+                {% for label, value in audience_traits %}<li>{{ label }} {{ value }}</li>{% endfor %}
+            </ul>
+            <p>プロフィールに登録された自己申告の情報を照合します。</p>
+        </section>
+        {% endif %}
         {% if required_categories or required_jobs or required_tags %}
         <details>
-            <summary>職業・趣味の必須条件</summary>
+            <summary>職業・趣味の{% if recruit.audience_mode == "preferred" %}希望{% else %}必須{% endif %}条件</summary>
             {% if required_categories or required_jobs %}
             <p>職業・業種
                 {% for category in required_categories %}<span>{{ category.name }}</span>{% endfor %}

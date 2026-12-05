@@ -19,7 +19,9 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from accounts.models import Job, JobCategory, Profile, Tag, TagCategory
+from accounts.models import Job, JobCategory, Profile, Tag
+from accounts.profile_catalog import available_choices, catalog_groups
+from accounts.spirit import grant_if_complete, lock_profile_owner, schedule_celebration
 from accounts.utils import save_page_log
 from advertisements.utils import get_random_advertisements
 
@@ -42,6 +44,10 @@ from .recruit_notifications import notify_meeting_released, notify_participants,
 from .recruit_safety import clean_recruit_image, public_location_warning, within_limit
 from .recruit_drafts import copy_public_fields, create_token, draft_fields
 from .recruit_areas import checked_municipality
+from .recruit_profile import (
+    AGE_BANDS, MODE_CHOICES, RECRUIT_GENDERS, age_band_mask, audience_choices, audience_matches,
+    choices_for_editor, demographic_match, demographics_allowed, read_audience, with_audience_match,
+)
 from .recruit_publication import MEETING_RELEASE_CHOICES, can_view_meeting, has_meeting_window, meeting_is_released
 
 
@@ -50,33 +56,26 @@ User = get_user_model()
 # =========================
 # 🔐 募集参加条件チェック
 # =========================
-AGE_BANDS = ((1, 18, 24), (2, 25, 34), (4, 35, 44), (8, 45, 54), (16, 55, None))
-
-
-def applicant_age_band(user):
-    birth = user.birth_date
-    if not birth:
-        return 0
-    today = timezone.localdate()
-    age = today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
-    return next((bit for bit, lower, upper in AGE_BANDS if lower <= age and (upper is None or age <= upper)), 0)
-
-
 def can_apply_with_profile(user, recruit):
     if user.pk == recruit.user_id:
         return True
-    if recruit.target_gender != "all" and recruit.target_gender != {
-        "M": "male", "F": "female",
-    }.get(user.gender):
-        return False
     if recruit.requires_verification and not user.is_verified:
         return False
-
-    if recruit.required_age_bands and not (recruit.required_age_bands & applicant_age_band(user)):
+    if recruit.audience_mode in ("none", "preferred"):
+        return True
+    profile = getattr(user, "profile", None)
+    if recruit.audience_mode == "required" and not audience_matches(user, recruit):
+        return False
+    if (recruit.target_gender != "all" or recruit.required_age_bands) and not demographics_allowed(profile):
+        return False
+    if recruit.target_gender != "all" and recruit.target_gender != RECRUIT_GENDERS.get(user.gender):
+        return False
+    if recruit.required_age_bands and not (recruit.required_age_bands & age_band_mask(user)):
         return False
     if recruit.required_residence_prefecture:
+        # An existing recruitment residence setting was supplied specifically for this purpose.
         residence = RecruitPreference.objects.filter(user=user).first()
-        if not residence or residence.residence_prefecture != recruit.required_residence_prefecture:
+        if not residence or not residence.residence_matching or residence.residence_prefecture != recruit.required_residence_prefecture:
             return False
         if recruit.required_residence_municipality and residence.residence_municipality != recruit.required_residence_municipality:
             return False
@@ -92,49 +91,81 @@ def can_apply_with_profile(user, recruit):
     except Profile.DoesNotExist:
         return False
     if (categories or jobs) and not (
-        profile.job_id and (profile.job_id in jobs or profile.job.category_id in categories)
+        profile.allow_matching and profile.job_id and (profile.job_id in jobs or profile.job.category_id in categories)
     ):
         return False
-    return not tags or profile.profile_tags.filter(tag_id__in=tags).exists()
+    return not tags or (
+        (profile.show_tags or profile.allow_matching)
+        and profile.profile_tags.filter(tag_id__in=tags, level__in=(1, 2, 3)).exists()
+    )
 
 
 def recruitment_restricted(user):
     return RecruitPreference.objects.filter(user=user, restricted=True).exists()
+
+def eligible_recruits(queryset, user):
+    if not user.is_authenticated or recruitment_restricted(user):
+        return queryset.none()
+    profile = Profile.objects.select_related("job").filter(user=user).first()
+    residence = RecruitPreference.objects.filter(user=user, residence_matching=True).first()
+    now = timezone.now()
+    queryset, required_profile = demographic_match(queryset, user, profile, residence)
+    queryset = with_audience_match(queryset, profile).filter(
+        status="open", approved_total__lt=F("max_people"),
+    ).exclude(user=user).filter(Q(start_time__isnull=True) | Q(start_time__gt=now)).filter(
+        Q(viewer_status__isnull=True) | Q(viewer_status="cancelled")
+    )
+    if not user.is_verified:
+        queryset = queryset.filter(requires_verification=False)
+    current = Recruit.objects.filter(pk=OuterRef("pk"))
+    job_matches = Q(has_job_requirements=False)
+    if profile and profile.job_id and profile.allow_matching:
+        job_matches |= Q(Exists(current.filter(
+            Q(required_jobs=profile.job_id) | Q(required_job_categories=profile.job.category_id),
+        )))
+    tag_matches = Q(has_tag_requirements=False)
+    if profile and (profile.show_tags or profile.allow_matching):
+        tag_matches |= Q(Exists(current.filter(
+            required_tags__in=profile.profile_tags.filter(level__in=(1, 2, 3)).values("tag_id"),
+        )))
+    mandatory = (
+        required_profile & job_matches & tag_matches
+        & (Q(audience_mode="legacy") | Q(audience_mode="required", audience_match=1))
+    )
+    return queryset.filter(Q(audience_mode__in=("none", "preferred")) | mandatory)
+
 
 
 def eligible_recruits(queryset, user):
     if not user.is_authenticated or recruitment_restricted(user):
         return queryset.none()
     profile = Profile.objects.select_related("job").filter(user=user).first()
-    residence = RecruitPreference.objects.filter(user=user).first()
+    residence = RecruitPreference.objects.filter(user=user, residence_matching=True).first()
     now = timezone.now()
-    queryset = queryset.filter(status="open", approved_total__lt=F("max_people")).exclude(user=user)
-    queryset = queryset.filter(Q(start_time__isnull=True) | Q(start_time__gt=now)).filter(
+    queryset, required_profile = demographic_match(queryset, user, profile, residence)
+    queryset = with_audience_match(queryset, profile).filter(
+        status="open", approved_total__lt=F("max_people"),
+    ).exclude(user=user).filter(Q(start_time__isnull=True) | Q(start_time__gt=now)).filter(
         Q(viewer_status__isnull=True) | Q(viewer_status="cancelled")
     )
-    gender = {"M": "male", "F": "female"}.get(user.gender)
-    queryset = queryset.filter(Q(target_gender="all") | Q(target_gender=gender))
     if not user.is_verified:
         queryset = queryset.filter(requires_verification=False)
-    queryset = queryset.alias(viewer_age_match=F("required_age_bands").bitand(applicant_age_band(user))).filter(
-        Q(required_age_bands=0) | Q(viewer_age_match__gt=0),
-    )
-    queryset = queryset.filter(
-        Q(required_residence_prefecture="") | Q(required_residence_prefecture=residence.residence_prefecture if residence else "")
-    ).filter(Q(required_residence_municipality="") | Q(required_residence_municipality=residence.residence_municipality if residence else ""))
     current = Recruit.objects.filter(pk=OuterRef("pk"))
-    if profile and profile.job_id:
-        queryset = queryset.filter(Q(has_job_requirements=False) | Exists(current.filter(
-            Q(required_jobs=profile.job_id) | Q(required_job_categories=profile.job.category_id)
+    job_matches = Q(has_job_requirements=False)
+    if profile and profile.job_id and profile.allow_matching:
+        job_matches |= Q(Exists(current.filter(
+            Q(required_jobs=profile.job_id) | Q(required_job_categories=profile.job.category_id),
         )))
-    else:
-        queryset = queryset.filter(has_job_requirements=False)
-    if profile:
-        return queryset.filter(Q(has_tag_requirements=False) | Exists(current.filter(
-            required_tags__in=profile.profile_tags.values("tag_id")
+    tag_matches = Q(has_tag_requirements=False)
+    if profile and (profile.show_tags or profile.allow_matching):
+        tag_matches |= Q(Exists(current.filter(
+            required_tags__in=profile.profile_tags.filter(level__in=(1, 2, 3)).values("tag_id"),
         )))
-    return queryset.filter(has_tag_requirements=False)
-
+    mandatory = (
+        required_profile & job_matches & tag_matches
+        & (Q(audience_mode="legacy") | Q(audience_mode="required", audience_match=1))
+    )
+    return queryset.filter(Q(audience_mode__in=("none", "preferred")) | mandatory)
 
 @never_cache
 def feed(request):
@@ -149,6 +180,20 @@ def feed(request):
         mode = "all"
     if "mode" in request.GET and request.session.get("feed_mode") != mode:
         request.session["feed_mode"] = mode
+
+    if mode == "recruits" and request.user.is_authenticated:
+        if request.GET.get("reuse") == "1":
+            saved = request.session.get("recruit_search_filters", {})
+            return redirect(f"{reverse('feed')}?{urlencode({'mode': 'recruits', **saved})}")
+        if request.GET.get("remember") == "1":
+            keys = (
+                "prefecture", "municipality", "category", "day", "date", "capacity", "remaining",
+                "tag", "job_category", "sort", "available", "eligible", "matching", "nearby", "favorites",
+                "occupation_match", "industry_match", "tag_match",
+            )
+            request.session["recruit_search_filters"] = {
+                key: request.GET[key][:40] for key in keys if request.GET.get(key)
+            }
 
     recruit_only = mode in ("recruits", "nearby")
     filters = request.GET.copy()
@@ -186,8 +231,8 @@ def feed(request):
             "place", "latitude", "longitude",
         ).annotate(approved_total=Coalesce(Subquery(approved), Value(0)))
         if request.user.is_authenticated:
-            gender = {"M": "male", "F": "female"}.get(request.user.gender)
-            recruits = recruits.filter(target_gender__in=("all", gender) if gender else ("all",))
+            gender = RECRUIT_GENDERS.get(request.user.gender)
+            recruits = recruits.filter(Q(audience_mode="preferred") | Q(target_gender__in=("all", gender) if gender else ("all",)))
             recruits = with_viewer_state(recruits, request.user)
             if recruit_only:
                 recruits = with_profile_matches(recruits, request.user)
@@ -206,7 +251,7 @@ def feed(request):
     if recruit_only and request.GET.get("sort") == "event":
         recruit_order = [F("start_time").asc(nulls_last=True), "pk"]
     elif recruit_only and request.GET.get("sort") == "match" and request.user.is_authenticated:
-        recruit_order = ["-tag_match", "-job_match", *recruit_order]
+        recruit_order = ["-profile_match_score", *recruit_order]
     try:
         requested_page = max(int(request.GET.get("page", 1)), 1)
     except ValueError:
@@ -269,8 +314,8 @@ def feed(request):
         "filters": filters,
         "recruit_only": recruit_only,
         "needs_area": needs_area,
-        "filter_jobs": JobCategory.objects.order_by("order", "pk") if recruit_only else (),
-        "filter_tags": TagCategory.objects.prefetch_related("tags").order_by("order", "pk") if recruit_only else (),
+        "filter_jobs": available_choices(JobCategory.objects.order_by("order", "pk")) if recruit_only else (),
+        "filter_tags": catalog_groups("tag") if recruit_only else (),
     })
 
 
@@ -508,7 +553,8 @@ def user_video_feed(request, username):
 # 🤝 新規募集作成
 # =========================
 
-def save_recruit_conditions(recruit, request):
+def recruit_condition_selections(post, mode, recruit=None):
+    selections = {}
     for field, model in (
         ("required_job_categories", JobCategory),
         ("required_jobs", Job),
@@ -516,8 +562,32 @@ def save_recruit_conditions(recruit, request):
         ("preferred_job_categories", JobCategory),
         ("preferred_tags", Tag),
     ):
-        ids = filter(None, map(limited_integer, request.POST.getlist(field)))
-        getattr(recruit, field).set(model.objects.filter(pk__in=ids))
+        values = set() if mode == "none" else {limited_integer(value) for value in post.getlist(field)}
+        retained = getattr(recruit, field).values("pk") if recruit and values else ()
+        if None in values or available_choices(model.objects.filter(pk__in=values), retained).count() != len(values):
+            raise ValidationError("職業・趣味は一覧から選択してください。")
+        selections[field] = values
+    return selections
+
+
+def read_recruit_audience(request, fields, recruit=None):
+    audience, industries = read_audience(request.POST, recruit)
+    mode = audience["audience_mode"]
+    conditions = recruit_condition_selections(request.POST, mode, recruit)
+    if mode in ("preferred", "required") and not (
+        industries or any(value for key, value in audience.items() if key != "audience_mode")
+        or fields["target_gender"] != "all" or fields["required_age_bands"]
+        or fields["required_residence_prefecture"]
+        or any(values for key, values in conditions.items() if mode == "preferred" or key.startswith("required_"))
+    ):
+        raise ValidationError("プロフィールの対象条件を選択してください。")
+    return audience, industries, conditions
+
+
+def save_recruit_conditions(recruit, conditions, industries):
+    for field, ids in conditions.items():
+        getattr(recruit, field).set(ids)
+    recruit.audience_industries.set(industries)
 
 
 def recruit_datetime(value):
@@ -560,7 +630,12 @@ def read_recruit_fields(request):
     fields["required_residence_prefecture"] = residence
     fields["required_residence_municipality"] = checked_municipality(post.get("required_residence_municipality", ""), residence)
     selected_bands = set(post.getlist("required_age_bands"))
+    if selected_bands - {str(bit) for bit, _, _ in AGE_BANDS}:
+        raise ValidationError("募集の年齢層を選択肢から指定してください。")
     fields["required_age_bands"] = sum(bit for bit, _, _ in AGE_BANDS if str(bit) in selected_bands)
+    if post.get("audience_mode") == "none":
+        fields.update(target_gender="all", required_age_bands=0,
+                      required_residence_prefecture="", required_residence_municipality="")
     fields["max_people"] = limited_integer(post.get("max_people", "2"))
     if fields["max_people"] is None:
         raise ValidationError("募集人数は1人以上で設定してください。")
@@ -584,14 +659,16 @@ def recruit_form_context(recruit=None):
     context = {
         "category_choices": Recruit.CATEGORY_CHOICES,
         "gender_choices": Recruit.GENDER_CHOICES,
+        "audience_modes": MODE_CHOICES,
+        "selected_audience_mode": recruit.audience_mode if recruit else "none",
+        "audience_choices": choices_for_editor(recruit),
+        "audience_industry_ids": set(recruit.audience_industries.values_list("pk", flat=True)) if recruit else set(),
         "meeting_release_choices": MEETING_RELEASE_CHOICES,
         "meeting_sharing_enabled": settings.RECRUIT_SHARE_MEETING_DETAILS,
         "age_bands": [(bit, f"{lower}〜{upper}歳" if upper else f"{lower}歳以上",
                        bool(recruit and recruit.required_age_bands & bit)) for bit, lower, upper in AGE_BANDS],
         "prefectures": PREFECTURES,
         "hide_external_ads": True,
-        "job_categories": JobCategory.objects.prefetch_related("jobs").order_by("order", "pk"),
-        "tag_categories": TagCategory.objects.prefetch_related("tags").order_by("order", "pk"),
     }
     if recruit:
         context.update(
@@ -602,6 +679,13 @@ def recruit_form_context(recruit=None):
             preferred_category_ids=set(recruit.preferred_job_categories.values_list("pk", flat=True)),
             preferred_tag_ids=set(recruit.preferred_tags.values_list("pk", flat=True)),
         )
+    context["job_categories"] = catalog_groups(
+        "job", context["audience_industry_ids"] | context.get("required_category_ids", set())
+        | context.get("preferred_category_ids", set()), context.get("required_job_ids", ()),
+    )
+    context["tag_categories"] = catalog_groups(
+        "tag", retained_items=context.get("required_tag_ids", set()) | context.get("preferred_tag_ids", set()),
+    )
     return context
 
 
@@ -638,6 +722,8 @@ def recruit_create(request):
         if not within_limit("create", request.user.pk, 5, 3600):
             return JsonResponse({"error": "募集の作成回数が上限に達しました。"}, status=429)
         fields = read_recruit_fields(request)
+        audience, industries, conditions = read_recruit_audience(request, fields)
+        fields.update(audience)
     except ValidationError as error:
         request.session[draft_key] = draft_fields(request.POST)
         messages.error(request, error.message)
@@ -648,7 +734,7 @@ def recruit_create(request):
         else:
             recruit, created = Recruit.objects.create(user=request.user, **fields), True
         if created:
-            save_recruit_conditions(recruit, request)
+            save_recruit_conditions(recruit, conditions, industries)
     request.session.pop(draft_key, None)
     messages.success(request, "募集を作成しました。")
     return redirect("recruit_detail", pk=recruit.pk)
@@ -681,6 +767,13 @@ def recruit_edit(request, pk):
         if recruit.status in ("closed", "cancel"):
             messages.error(request, "終了または中止した募集は編集できません。")
             return redirect("recruit_detail", pk=pk)
+        try:
+            audience, industries, conditions = read_recruit_audience(request, fields, recruit)
+            fields.update(audience)
+        except ValidationError as error:
+            request.session[draft_key] = draft_fields(request.POST)
+            messages.error(request, error.message)
+            return redirect("recruit_edit", pk=pk)
         approved_count = recruit.approved_count
         if fields["max_people"] < approved_count:
             request.session[draft_key] = draft_fields(request.POST)
@@ -702,7 +795,7 @@ def recruit_edit(request, pk):
             setattr(recruit, name, value)
         recruit.status = "full" if approved_count >= recruit.max_people else "open"
         recruit.save(update_fields=[*fields, "status", "updated_at"])
-        save_recruit_conditions(recruit, request)
+        save_recruit_conditions(recruit, conditions, industries)
         if time_changed:
             recruit.participants.filter(attendance_confirmed=True).update(attendance_confirmed=False)
         if was_full and recruit.status == "open":
@@ -939,6 +1032,8 @@ def recruit_detail(request, pk):
         "recruit": recruit,
         "my_participation": participation,
         "share_available": share_available,
+        "audience_traits": audience_choices(recruit),
+        "audience_industries": recruit.audience_industries.all(),
         "is_waiting": user.is_authenticated and RecruitWaitlist.objects.filter(recruit=recruit, user=user).exists(),
         "can_wait": (user.is_authenticated and not is_owner and recruit.lifecycle_display == "満員"
                      and (not participation or participation.status == "cancelled")),
@@ -1051,7 +1146,8 @@ def apply_recruit(request, pk):
     if recruit.user_id == request.user.pk or not accepting_applications(recruit) or recruit.remaining_count == 0:
         messages.error(request, "現在、この募集には応募できません。")
         return detail
-    if not can_apply_with_profile(request.user, recruit):
+    applicant = lock_profile_owner(request.user.pk)
+    if not applicant.is_active or recruitment_restricted(applicant) or not can_apply_with_profile(applicant, recruit):
         messages.error(request, "この募集の参加条件を満たしていません。")
         return detail
     if RecruitParticipant.objects.filter(recruit=recruit, user=request.user).exclude(status="cancelled").exists():
@@ -1115,13 +1211,14 @@ def approve_recruit_participant(request, pk):
     )
     recruit = lock_recruit(owner_recruits)
     participant = get_object_or_404(RecruitParticipant.objects.select_related("user"), pk=pk, recruit=recruit)
-    if not participant.user.is_active or is_blocked(request.user.pk, participant.user_id):
+    applicant = lock_profile_owner(participant.user_id)
+    if not applicant.is_active or is_blocked(request.user.pk, participant.user_id):
         raise Http404
     if (
         participant.status != "pending" or not accepting_applications(recruit)
         or recruit.remaining_count == 0
-        or recruitment_restricted(participant.user)
-        or not can_apply_with_profile(participant.user, recruit)
+        or recruitment_restricted(applicant)
+        or not can_apply_with_profile(applicant, recruit)
     ):
         messages.error(request, "現在、この応募は承認できません。")
     else:
@@ -1335,6 +1432,7 @@ def recruit_notification_preference(request):
 
 @login_required
 @require_POST
+@transaction.atomic
 def recruit_residence(request):
     prefecture = request.POST.get("residence_prefecture", "")
     try:
@@ -1344,9 +1442,18 @@ def recruit_residence(request):
     except ValidationError as error:
         messages.error(request, error.message)
         return redirect("recruit_management")
-    RecruitPreference.objects.update_or_create(user=request.user, defaults={
-        "residence_prefecture": prefecture, "residence_municipality": municipality,
+    owner = lock_profile_owner(request.user.pk)
+    RecruitPreference.objects.update_or_create(user=owner, defaults={
+        "residence_prefecture": prefecture, "residence_municipality": municipality, "residence_matching": True,
     })
+    profile = Profile.objects.filter(user=owner).first()
+    if prefecture and profile and "residence" in profile.declined_fields:
+        profile.declined_fields = [key for key in profile.declined_fields if key != "residence"]
+        profile.save(update_fields=["declined_fields"])
+    if profile:
+        grant = grant_if_complete(profile)
+        if grant:
+            schedule_celebration(request.session, grant)
     messages.success(request, "募集用の居住エリアを保存しました。")
     return redirect("recruit_management")
 

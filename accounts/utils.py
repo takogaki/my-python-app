@@ -19,65 +19,26 @@ def save_page_log(request, page_name):
         )
 
 def profile_completion(profile):
-    score = 0
-
-    # =========================
-    # 基本情報
-    # =========================
-    if profile.profile_image:
-        score += 10
-
-    if profile.bio:
-        score += 10
-
-    # =========================
-    # タグ（重要）
-    # =========================
-    tag_count = profile.profile_tags.count()
-
-    if tag_count >= 5:
-        score += 10
-    if tag_count >= 10:
-        score += 10
-    if tag_count >= 20:
-        score += 10
-    if tag_count >= 30:
-        score += 10
-
-    # =========================
-    # 詳細情報
-    # =========================
-    if getattr(profile, "drinking", None):
-        score += 5
-
-    if getattr(profile, "smoking", None):
-        score += 5
-
-    if getattr(profile, "job", None):
-        score += 5
-
-    if getattr(profile, "income", None):
-        score += 5
-
-    if hasattr(profile.user, "birth_date") and profile.user.birth_date:
-        score += 5
-
-    return min(score, 100)
+    from .profile_progress import profile_progress
+    return profile_progress(profile).percent
 
 
 def compatibility(user1, user2):
 
-    if not hasattr(user1, "profile") or not hasattr(user2, "profile"):
+    if not all(
+        getattr(user, "profile", None) and user.profile.allow_matching and user.profile.show_tags
+        for user in (user1, user2)
+    ):
         return 0
 
     tags1 = {
         pt.tag_id: pt.level
-        for pt in user1.profile.profile_tags.all()
+        for pt in user1.profile.profile_tags.filter(level__in=(1, 2, 3))
     }
 
     tags2 = {
         pt.tag_id: pt.level
-        for pt in user2.profile.profile_tags.all()
+        for pt in user2.profile.profile_tags.filter(level__in=(1, 2, 3))
     }
 
     score = 0

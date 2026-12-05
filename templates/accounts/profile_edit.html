@@ -1,441 +1,92 @@
 {% extends "base/diary_base.html" %}
-{% load static %}
-{% load custom_tags %}
-
-{% block title %}
-プロフィール作成｜SPIRYTUS
-{% endblock %}
-
+{% load static custom_tags %}
+{% block title %}プロフィール編集｜SPIRYTUS{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'accounts/css/profile_edit.css' %}">
+<link rel="stylesheet" href="{% static 'accounts/css/choice_chips.css' %}">
 {% endblock %}
-
 {% block body %}
-<form method="post" enctype="multipart/form-data" class="profile-form">
-    {% csrf_token %}
-
-    <div class="container profile-edit">
-
-        <h1 class="page-title">プロフィール作成</h1>
-
-        <!-- 🔥 フォーム全体エラー -->
-        {% if user_form.non_field_errors %}
-        <div class="error-box">
-            {{ user_form.non_field_errors }}
-        </div>
+<main class="profile-editor">
+    <header class="editor-card editor-heading">
+        <a href="{% url 'accounts:mypage' %}">← マイページ</a>
+        <h1>プロフィール編集</h1>
+        <p>保存済みの達成率 <strong>{{ progress.percent }}%</strong>（{{ progress.completed }} / {{ progress.total }}）</p>
+        <p>利用を許可した情報は、検索・募集・通話の絞り込みに使えます。</p>
+    </header>
+    {% if profile_draft %}<p role="status">下書きを表示しています。</p>{% endif %}
+    <form method="post" enctype="multipart/form-data" data-profile-editor>
+        {% csrf_token %}
+        {% if profile_form.errors or user_form.errors %}
+        <div class="editor-card editor-errors" role="alert">{{ profile_form.errors }}{{ user_form.errors }}</div>
         {% endif %}
-
-        {% if profile_form.non_field_errors %}
-        <div class="error-box">
-            {{ profile_form.non_field_errors }}
-        </div>
-        {% endif %}
-
-        <!-- ユーザー名 -->     
-        <div class="form-group {% if user_form.username.errors %}has-error{% endif %}">
-        
-            ```
-            <label for="{{ user_form.username.id_for_label }}">
-                ユーザー名
-            </label>
-        
-            {{ user_form.username }}
-        
-            <!-- 使用可能文字の説明 -->
-            <p class="field-help">
-                使用できる文字：日本語・英数字・「_」「-」「.」
-            </p>
-        
-            <!-- Django側のエラー -->
-            {% if user_form.username.errors %}
-            <div class="error-text">
-                {{ user_form.username.errors }}
-            </div>
-            {% endif %}
-        
-            <!-- 入力中のリアルタイム警告 -->
-            <div id="username-warning" class="field-warning"></div>
-            ```
-        
-        </div>
-
-
-        {% if force_profile_image %}
-        <div class="force-profile-alert">
-        
-            <div class="force-icon">
-                📸
-            </div>
-        
-            <div class="force-text">
-        
-                <strong>
-                    プロフィール画像を設定してください
-                </strong>
-        
-                安全性向上のため、
-                プロフィール画像の設定が必要です。
-        
-                <div class="force-sub">
-                    画像を設定するまで他の機能は利用できません。
+        {% for title, fields in editor_groups %}
+        <section class="editor-card" {% if forloop.last %}id="settings"{% endif %}>
+            <h2>{{ title }}</h2>
+            {% if forloop.first and user.profile_age_band %}<p>登録情報 {{ user.profile_age_band }} {{ user.get_gender_display|default_if_none:"" }}</p>{% endif %}
+            {% if forloop.last %}<p>公開と照合への利用は別々に設定できます。一致結果から条件を推測される場合があります。年収は照合に使いません。</p>{% endif %}
+            {% for field in fields %}
+                <div class="editor-field {% if field.errors %}editor-invalid{% endif %}" id="field-{{ field.name }}">
+                    {% if field.name == "profile_image" %}
+                    <img class="editor-avatar" src="{{ user.get_profile_image }}" alt="現在のプロフィール画像" data-avatar-preview>
+                    {% endif %}
+                    {% if field.name == "drinking" or field.name == "smoking" %}
+                    <fieldset class="editor-radio">
+                        <legend>{{ field.label }} {% include "accounts/profile_field_state.html" %}</legend>
+                        <div class="editor-chips">{% for radio in field %}{{ radio }}{% endfor %}</div>
+                    </fieldset>
+                    {% else %}
+                        {{ field.label_tag }} {% include "accounts/profile_field_state.html" %}
+                        {{ field }}
+                    {% endif %}
+                    {{ field.errors }}
+                    {% if field.name == "job" %}<label class="editor-toggle">{{ profile_form.decline_job }} {{ profile_form.decline_job.label }}</label>{% endif %}
+                    {% if field.name == "industry" %}<label class="editor-toggle">{{ profile_form.decline_industry }} {{ profile_form.decline_industry.label }}</label>{% endif %}
+                    {% if field.name == "profile_image" %}<small>PNG・JPEG・WebP、5 MB以内</small>{% endif %}
                 </div>
-        
-            </div>
-        
-        </div>
-        {% endif %}
-            
-            {% if profile_form.errors %}
-            <div class="error-box">
-                {{ profile_form.errors }}
-            </div>
-            {% endif %}
-        </div>
-
-        <!-- 画像 -->
-        <div class="image-upload-wrapper">
-            <img id="preview" src="{{ user.get_profile_image }}" class="avatar-large" alt="プロフィール画像">
-        
-            <!-- 🔥 完全カスタム -->
-            <label class="image-upload-btn">
-                画像を選択
-                <input type="file" name="profile_image" accept="image/*" id="imageInput">
-            </label>
-        
-        </div>
-
-        <!-- =========================
-        🔥 アプリ起動設定
-        ========================= -->
-        <div class="home-screen-setting">
-        
-            <h3 class="setting-title">
-                アプリ起動時の画面
-            </h3>
-        
-            <p class="setting-subtitle">
-                アプリを開いた時に最初に表示する画面を選べます。
-            </p>
-        
-            <div class="home-options">
-                <!-- ホーム -->
-                <label class="home-card">
-                
-                    <input type="radio" name="home_screen" value="index" {% if request.user.home_screen == "index" %}checked{% endif %}>
-                
-                    <div class="card-content">
-                
-                        <div class="card-icon">
-                            🏠
-                        </div>
-                
-                        <div class="card-text">
-                            <div class="card-title">
-                                ホーム
-                            </div>
-                
-                            <div class="card-desc">
-                                お知らせや全体画面を確認したい人向け
-                            </div>
-                        </div>
-                
-                    </div>
-                </label>
-
-                <!-- マイページ -->
-                <label class="home-card">
-                
-                    <input type="radio" name="home_screen" value="mypage" {% if request.user.home_screen == "mypage" %}checked{% endif %}>
-                
-                    <div class="card-content">
-                
-                        <div class="card-icon">
-                            👤
-                        </div>
-                
-                        <div class="card-text">
-                            <div class="card-title">
-                                マイページ
-                            </div>
-                
-                            <div class="card-desc">
-                                自分のプロフィールや投稿を確認したい人向け
-                            </div>
-                        </div>
-                
-                    </div>
-                </label>
-        
-                <!-- フィード -->
-                <label class="home-card">
-        
-                    <input type="radio" name="home_screen" value="feed" {% if request.user.home_screen == "feed" %}checked{% endif %}>
-        
-                    <div class="card-content">
-        
-                        <div class="card-icon">
-                            🎬
-                        </div>
-        
-                        <div class="card-text">
-                            <div class="card-title">
-                                フィード
-                            </div>
-        
-                            <div class="card-desc">
-                                動画や投稿をすぐ見たい人向け
-                            </div>
-                        </div>
-        
-                    </div>
-                </label>
-        
-                <!-- メッセージ -->
-                <label class="home-card">
-        
-                    <input type="radio" name="home_screen" value="messages" {% if request.user.home_screen == "messages" %}checked{% endif %}>
-        
-                    <div class="card-content">
-        
-                        <div class="card-icon">
-                            💬
-                        </div>
-        
-                        <div class="card-text">
-                            <div class="card-title">
-                                メッセージ
-                            </div>
-        
-                            <div class="card-desc">
-                                DMや会話をすぐ開きたい人向け
-                            </div>
-                        </div>
-        
-                    </div>
-                </label>
-
-                <!-- 掲示板 -->
-                <label class="home-card">
-                
-                    <input type="radio" name="home_screen" value="frontpage" {% if request.user.home_screen == "frontpage" %}checked{% endif %}>
-                
-                    <div class="card-content">
-                
-                        <div class="card-icon">
-                            📢
-                        </div>
-                
-                        <div class="card-text">
-                            <div class="card-title">
-                                掲示板
-                            </div>
-                
-                            <div class="card-desc">
-                                みんなの投稿や雑談をすぐ見たい人向け
-                            </div>
-                        </div>
-                
-                    </div>
-                </label>
-
-                <!-- ビデオチャット -->
-                <label class="home-card">
-                
-                    <input type="radio" name="home_screen" value="roomlist" {% if request.user.home_screen == "roomlist" %}checked{% endif %}>
-                
-                    <div class="card-content">
-                
-                        <div class="card-icon">
-                            📹
-                        </div>
-                
-                        <div class="card-text">
-                            <div class="card-title">
-                                ビデオチャット
-                            </div>
-                
-                            <div class="card-desc">
-                                通話ルームをすぐ探したい人向け
-                            </div>
-                        </div>
-                
-                    </div>
-                </label>
-            </div>
-        </div>
-
-        <!-- =========================
-             職業
-        ========================= -->
-        <div class="job-section">
-        
-            <h3 class="setting-title">
-                職業
-            </h3>
-        
-            <p class="setting-subtitle">
-                あなたの職業を選択してください。
-            </p>
-        
-            <!-- 職業大分類 -->
-            <div class="form-group">
-        
-                <label for="{{ profile_form.job_category.id_for_label }}">
-                    職業大分類
-                </label>
-        
-                {{ profile_form.job_category }}
-        
-                {% if profile_form.job_category.errors %}
-                <div class="error-text">
-                    {{ profile_form.job_category.errors }}
-                </div>
-                {% endif %}
-        
-            </div>
-        
-            <!-- 職業 -->
-            <div class="form-group">
-        
-                <label for="{{ profile_form.job.id_for_label }}">
-                    職業
-                </label>
-        
-                {{ profile_form.job }}
-        
-                {% if profile_form.job.errors %}
-                <div class="error-text">
-                    {{ profile_form.job.errors }}
-                </div>
-                {% endif %}
-        
-            </div>
-        
-        </div>
-
-        <!-- 一言 -->
-        <div class="form-group">
-            <label>ひとこと</label>
-            {{ profile_form.bio }}
-            <div class="error-text">{{ profile_form.bio.errors }}</div>
-        </div>
-
-        <!-- タグ -->
-        <div class="tag-section">
-
-            {% for category in categories %}
-            <div class="tag-category-card">
-
-                <h3 class="tag-category-title">
-                    {{ category.name }}
-                </h3>
-
-                <div id="selected-{{ category.id }}" class="selected-tags"></div>
-
-                <div class="tag-list">
-
-                    {% for tag in category.tags.all %}
-                    <div class="tag-block" data-category-id="{{ category.id }}">
-
-                        <label class="tag-label">
-                            <input type="checkbox" name="tags" value="{{ tag.id }}" {% if selected_tags|get_item:tag.id %}checked{% endif %}>
-                            <span class="tag-name">{{ tag.name }}</span>
-                        </label>
-
-                        <select name="level_{{ tag.id }}" class="tag-level">
-                            {% with selected_tags|get_item:tag.id as level %}
-                            <option value="1" {% if level == 1 %}selected{% endif %}>低</option>
-                            <option value="2" {% if level == 2 %}selected{% endif %}>中</option>
-                            <option value="3" {% if level == 3 %}selected{% endif %}>高</option>
-                            {% endwith %}
-                        </select>
-
-                    </div>
-                    {% endfor %}
-
-                </div>
-            </div>
             {% endfor %}
-
-        </div>
-
-        <!-- ボタンエリア -->
-        <div class="profile-action-buttons">
-        
-            <!-- 保存 -->
-            <button type="submit" class="btn btn-primary">
-                保存
-            </button>
-        
-            {% if force_profile_image %}
-        
-            <!-- 補足 -->
-            <div class="force-profile-note">
-        
-                プロフィール画像は
-                本人確認・安全性向上のため必須です。
-        
+            {% if forloop.counter == 3 %}
+            <div id="field-tags" class="editor-field">
+                <h3>趣味・興味 {% with field=profile_form.tags %}{% include "accounts/profile_field_state.html" %}{% endwith %}</h3>
+                {{ profile_form.tags.errors }}
+                <label class="editor-toggle">{{ profile_form.decline_tags }} {{ profile_form.decline_tags.label }}</label>
+                <input type="search" aria-label="趣味・興味を検索" placeholder="タグ名で検索" data-tag-search hidden>
+                <p data-tag-summary aria-live="polite" hidden></p>
+                <button type="button" data-clear-tags hidden>タグをすべて解除</button>
+                {% for category in categories %}
+                <details class="editor-tags" {% if profile_form.tags.errors %}open{% endif %}>
+                    <summary>{{ category.name }}</summary>
+                    <div class="editor-chips">
+                        {% for tag in category.tags.all %}
+                        {% with level=selected_tags|get_item:tag.id %}
+                        <div data-tag data-name="{{ tag.name }}">
+                            <label><input type="checkbox" name="tags" value="{{ tag.pk }}" {% if level %}checked{% endif %}> {{ tag.name }}</label>
+                            <select name="level_{{ tag.pk }}" aria-label="{{ tag.name }}への関心">
+                                <option value="1" {% if level|stringformat:"s" == "1" %}selected{% endif %}>少し</option>
+                                <option value="2" {% if level|stringformat:"s" != "1" and level|stringformat:"s" != "3" %}selected{% endif %}>普通</option>
+                                <option value="3" {% if level|stringformat:"s" == "3" %}selected{% endif %}>かなり</option>
+                            </select>
+                        </div>
+                        {% endwith %}
+                        {% endfor %}
+                    </div>
+                </details>
+                {% endfor %}
             </div>
-        
-            <!-- ログアウト -->
-            <form method="POST" action="{% url 'accounts:logout' %}">
-            
-                {% csrf_token %}
-            
-                <button type="button" class="force-logout-btn" onclick="location.href='{% url "accounts:logout" %}'">
-                    ログアウト
-                </button>
-            
-            </form>
-        
             {% endif %}
-        
-        </div>
-
-        <div class="terms-actions">
-        
-            <button type="button" class="btn-back" onclick="
-                        if(history.length > 1){
-                            history.back();
-                        }else{
-                            window.location.href='/';
-                        }
-                    ">
-        
-                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#607d8b"
-                    stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-        
-                    <path d="M9 11l-4 4l4 4m-4 -4h11a4 4 0 0 0 0 -8h-1" />
-        
-                </svg>
-        
-                戻る
-        
-            </button>
-        
-        </div>
-
-    </div>
-</form>
-{% endblock %}
-
-{% block extra_js %}
-
-<script>
-    window.JOB_DATA = {
-        {% for category in job_categories %}
-        "{{ category.id }}": [
-            {% for job in category.jobs.all %}
-            {
-                "id": "{{ job.id }}",
-                "name": "{{ job.name|escapejs }}"
-            } {% if not forloop.last %}, {% endif %}
-            {% endfor %}
-        ]{% if not forloop.last %}, {% endif %}
+        </section>
         {% endfor %}
-    };
-</script>
-
-<script src="{% static 'accounts/js/profile_edit.js' %}"></script>
-
+        <div class="editor-actions">
+            <button type="submit">変更を保存</button>
+            <button type="submit" name="action" value="draft" formnovalidate>下書きを保存</button>
+            {% if profile_draft %}
+            <button type="submit" name="action" value="discard_draft" formnovalidate>下書きを破棄</button>
+            {% endif %}
+            <a href="{% url 'accounts:mypage' %}">マイページに戻る</a>
+        </div>
+    </form>
+</main>
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'accounts/js/choice_chips.js' %}" defer></script>
+<script src="{% static 'accounts/js/profile_edit.js' %}" defer></script>
 {% endblock %}
