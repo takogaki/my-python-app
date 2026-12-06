@@ -26,6 +26,7 @@
             {% csrf_token %}
 
             {{ form.as_p }}
+            <p id="blog-title-count" hidden></p>
             <ul class="post-attachment-list" data-attachment-list hidden aria-label="添付する画像"></ul>
             <p class="post-feedback" data-attachment-status role="status"></p>
 
@@ -172,5 +173,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script defer src="{% static 'blog/js/blog.js' %}"></script>
+<script defer src="{% static 'blog/js/blog.js' %}?v=20261206"></script>
 {% endblock %}

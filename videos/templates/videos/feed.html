@@ -123,7 +123,7 @@ Spirytus動画｜SPIRYTUS
     <!-- =========================
         🎞 メインフィード
     ========================== -->
-    <div class="feed video-feed">
+    <div class="feed video-feed"{% if focus_post %} data-focus-post="{{ focus_post }}"{% endif %}>
 
         <div class="feed-inner">
 
@@ -451,8 +451,8 @@ Spirytus動画｜SPIRYTUS
 
     {% if previous_page or next_page %}
     <nav class="feed-pagination" aria-label="ページ切り替え">
-        {% if previous_page %}<a href="?{{ feed_query }}&amp;page={{ previous_page }}">前のページ</a>{% endif %}
-        {% if next_page %}<a href="?{{ feed_query }}&amp;page={{ next_page }}">次のページ</a>{% endif %}
+        {% if previous_page %}<a href="?{% if feed_query %}{{ feed_query }}&amp;{% endif %}page={{ previous_page }}">前のページ</a>{% endif %}
+        {% if next_page %}<a href="?{% if feed_query %}{{ feed_query }}&amp;{% endif %}page={{ next_page }}">次のページ</a>{% endif %}
     </nav>
     {% endif %}
 
@@ -505,14 +505,7 @@ Spirytus動画｜SPIRYTUS
 
 {% block extra_js %}
 
-<script>
-    const startIndex = Number("{{ start_index|default:'0' }}");
-    {% if focus_post %}
-    window.addEventListener("load", () => document.getElementById("post-{{ focus_post }}")?.scrollIntoView());
-    {% endif %}
-</script>
-
-<script src="{% static 'videos/js/feed.js' %}"></script>
+<script src="{% static 'videos/js/feed.js' %}?v=20261206"></script>
 <script src="{% static 'videos/js/recruit_areas.js' %}"></script>
 
 

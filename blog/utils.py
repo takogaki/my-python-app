@@ -9,7 +9,7 @@ def get_device_id(request):
     """
     device_id = request.COOKIES.get("device_id")
 
-    if not device_id:
+    if not device_id or len(device_id) != 32 or any(char not in "0123456789abcdef" for char in device_id):
         device_id = uuid.uuid4().hex
 
     return device_id

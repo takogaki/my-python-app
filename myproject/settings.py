@@ -15,7 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # 🌍 環境設定
 # ==============================
 DJANGO_ENV = os.environ.get("DJANGO_ENV", "development")
-DEBUG = os.environ.get("DJANGO_DEBUG") == "True"
+DEBUG = DJANGO_ENV != "production" and os.environ.get("DJANGO_DEBUG") == "True"
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-secret-key-unsafe")
 
@@ -318,6 +318,7 @@ EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = "smtp.gmail.com"
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 5
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
 
@@ -339,15 +340,22 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
 
+    "filters": {
+        "require_debug_false": {"()": "django.utils.log.RequireDebugFalse"},
+    },
     "handlers": {
         "mail_admins": {
             "level": "ERROR",
-            "class": "django.utils.log.AdminEmailHandler",
-            "include_html": True,
+            "class": "myproject.error_notifications.SafeAdminEmailHandler",
+            "filters": ["require_debug_false"],
         },
     },
 
     "loggers": {
+        "blog.views": {
+            "handlers": ["mail_admins"],
+            "level": "ERROR",
+        },
         "django.request": {
             "handlers": ["mail_admins"],
             "level": "ERROR",
@@ -397,8 +405,8 @@ CONTENT_SECURITY_POLICY = {
 # ==============================
 
 # メモリ上限（大きい動画OKにする）
-DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024 * 500  # 500MB
-FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024 * 500   # 500MB
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440  # Non-file request data
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2_621_440  # Larger uploads spool to a temporary file
 
 # 1リクエストのアップロードサイズ制限解除寄り
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000

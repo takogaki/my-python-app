@@ -20,6 +20,11 @@ document.addEventListener("DOMContentLoaded", () => {
     feed = document.querySelector(".video-feed");
 
     if (!feed) return;
+    if (feed.dataset.focusPost) {
+        window.addEventListener("load", () => {
+            document.getElementById(`post-${feed.dataset.focusPost}`)?.scrollIntoView();
+        });
+    }
     const modal = document.getElementById("commentModal");
     const commentList = document.querySelector(".comment-list");
 

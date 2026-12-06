@@ -252,10 +252,7 @@ def feed(request):
         recruit_order = [F("start_time").asc(nulls_last=True), "pk"]
     elif recruit_only and request.GET.get("sort") == "match" and request.user.is_authenticated:
         recruit_order = ["-profile_match_score", *recruit_order]
-    try:
-        requested_page = max(int(request.GET.get("page", 1)), 1)
-    except ValueError:
-        requested_page = 1
+    requested_page = limited_integer(request.GET.get("page")) or 1
     if target_post_id:
         target = PostVideo.objects.filter(pk=target_post_id).values("pk", "created_at").first()
         if target:
@@ -515,10 +512,13 @@ def add_comment(request, post_id):
 
     if not text:
         return JsonResponse({"error": "empty"}, status=400)
+    if len(text) > 20000 or "\x00" in text:
+        return JsonResponse({"error": "コメントは20,000文字以内で入力してください。"}, status=400)
 
+    post = get_object_or_404(PostVideo, pk=post_id)
     comment = PostVideoComment.objects.create(
         user=request.user,
-        post_id=post_id,
+        post=post,
         text=text
     )
 
@@ -537,16 +537,39 @@ def add_comment(request, post_id):
 # 🔥 ユーザーフィード
 # =========================
 def user_video_feed(request, username):
+    if "\x00" in username or len(username) > User._meta.get_field("username").max_length:
+        raise Http404
     user = get_object_or_404(User, username=username)
+    queryset = (
+        PostVideo.objects.filter(user=user)
+        .select_related("user", "user__profile")
+        .prefetch_related("images")
+        .order_by("-created_at", "-pk")
+    )
+    paginator = Paginator(queryset, 18)
+    start = limited_integer(request.GET.get("start")) or 0
+    if "start" in request.GET:
+        if start >= paginator.count:
+            start = 0
+        page_number = start // paginator.per_page + 1
+    else:
+        page_number = limited_integer(request.GET.get("page")) or 1
 
-    posts = PostVideo.objects.filter(user=user).order_by("-created_at")
-
-    start = int(request.GET.get("start", 0))
-
+    page = paginator.get_page(page_number)
+    posts = list(page)
+    liked_ids = set()
+    if posts and request.user.is_authenticated:
+        liked_ids = set(
+            PostVideoLike.objects.filter(user=request.user, post__in=posts)
+            .values_list("post_id", flat=True)
+        )
     return render(request, "videos/feed.html", {
         "staging_feed_media": staging_media.enabled(),
-        "posts": posts,
-        "start_index": start
+        "feed_items": [{"type": "post", "data": post} for post in posts],
+        "liked_ids": liked_ids,
+        "focus_post": posts[start % paginator.per_page].pk if start else None,
+        "previous_page": page.previous_page_number() if page.has_previous() else None,
+        "next_page": page.next_page_number() if page.has_next() else None,
     })
 
 # =========================

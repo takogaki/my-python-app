@@ -1,6 +1,5 @@
 from django.db import models
 from django.utils.text import slugify
-import unicodedata
 from uuid import uuid4
 from django.conf import settings
 from django.urls import reverse
@@ -72,13 +71,10 @@ class Post(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            base_slug = slugify(self.title) or uuid4().hex[:10]
-            slug = base_slug
-            counter = 1
-            while Post.objects.filter(slug=slug).exists():
-                slug = f"{base_slug}-{counter}"
-                counter += 1
-            self.slug = slug
+            limit = self._meta.get_field("slug").max_length
+            suffix = uuid4().hex[:16]
+            prefix = slugify(self.title)[:limit - len(suffix) - 1].rstrip("-_")
+            self.slug = f"{prefix}-{suffix}" if prefix else suffix
 
         super().save(*args, **kwargs)
 

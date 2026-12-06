@@ -1,9 +1,27 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator
 from pathlib import Path
 
 from .models import Post, Comment, PrivatePost, PrivateVideo
 from .validators import is_collection_video, validate_video_url
+
+class CommentChoiceField(forms.ModelChoiceField):
+    def to_python(self, value):
+        if value not in self.empty_values:
+            if isinstance(value, str) and 0 < len(value) <= 19 and value.isascii() and value.isdecimal():
+                value = int(value)
+            if type(value) is not int or not 1 <= value <= 9223372036854775807:
+                raise ValidationError(self.error_messages["invalid_choice"], code="invalid_choice")
+        return super().to_python(value)
+
+
+def limit_body(field):
+    field.validators.append(MaxLengthValidator(
+        20000, "本文は%(limit_value)s文字以内で入力してください。",
+    ))
+    field.widget.attrs["maxlength"] = 20000
+
 
 def reject_unexpected_uploads(form, accepted):
     if form.files.keys() - accepted:
@@ -103,10 +121,16 @@ class PostForm(forms.ModelForm):
 
         super().__init__(*args, **kwargs)
         self.fields["title"].required = False
+        self.fields["title"].error_messages["max_length"] = "タイトルは%(limit_value)s文字以内で入力してください。"
+        self.fields["title"].widget.attrs["data-title-counter"] = "blog-title-count"
         self.fields["body"].required = False
+        limit_body(self.fields["body"])
 
     def clean_video_url(self):
-        return validate_video_url(self.cleaned_data["video_url"])
+        return validate_video_url(
+            self.cleaned_data["video_url"],
+            supported_only=not (self.user and self.user.is_authenticated),
+        )
 
     def clean(self):
         data = super().clean()
@@ -134,7 +158,7 @@ class PostForm(forms.ModelForm):
 # =======================
 class CommentForm(forms.ModelForm):
     image = BlogImageField(required=False, label="画像")
-    parent_id = forms.ModelChoiceField(
+    parent_id = CommentChoiceField(
         queryset=Comment.objects.none(),
         required=False,
         widget=forms.HiddenInput,
@@ -160,11 +184,15 @@ class CommentForm(forms.ModelForm):
             post=post, is_hidden=False
         ).select_related("author")
         self.fields["body"].label = "コメント本文"
+        limit_body(self.fields["body"])
         self.fields["image"].label = "画像"
         self.fields["video_url"].label = "動画URL"
 
     def clean_video_url(self):
-        return validate_video_url(self.cleaned_data["video_url"])
+        return validate_video_url(
+            self.cleaned_data["video_url"],
+            supported_only=not (self.user and self.user.is_authenticated),
+        )
 
     def clean(self):
         reject_unexpected_uploads(self, {"image"})

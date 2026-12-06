@@ -418,7 +418,7 @@ def message_reply(request, pk):
             request,
             "message/not_matched.html",
             {
-                "target_user": recipient,
+                "target_user": other_user,
                 "reason": "unmatched",
             },
             status=200

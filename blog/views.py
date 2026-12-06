@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import logging
 import re
 
@@ -8,7 +9,7 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import models, transaction
+from django.db import DatabaseError, models, transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.urls import reverse
@@ -19,7 +20,10 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 from django.conf import settings
-from .abuse import DUPLICATE_MESSAGE, LIMIT_MESSAGE, rate_limit, require_abuse_cache, reserve_content
+from .abuse import (
+    AbuseCacheUnavailable, CACHE_UNAVAILABLE_MESSAGE, DUPLICATE_MESSAGE, LIMIT_MESSAGE,
+    rate_limit, require_abuse_cache, reserve_content,
+)
 from .navigation import COMMENTS_PER_PAGE, REPLIES_PER_PAGE, comment_page_number, reply_thread
 from .forms import CommentForm, PostForm, PrivatePostEditForm, ReportForm
 from .private_posts import create_private_post
@@ -75,26 +79,44 @@ class PostImageUploadError(Exception):
     pass
 
 
-def _save_post_with_images(post, images):
+@contextmanager
+def _media_write():
     uploaded = []
     try:
         with transaction.atomic():
-            post.save()
-            for order, image in enumerate(images):
-                attachment = PostImage(post=post, order=order)
-                try:
-                    attachment.image.save(image.name, image, save=False)
-                except (OSError, CloudinaryError, RequestException, ValueError) as error:
-                    raise PostImageUploadError from error
-                uploaded.append(attachment.image)
-                attachment.save()
+            yield uploaded
     except Exception:
-        for image in uploaded:
+        for field in uploaded:
             try:
-                image.delete(save=False)
+                field.delete(save=False)
             except Exception:
-                logger.exception("Failed to remove image after post creation failed")
+                logger.exception("Failed to remove blog image after a write failure")
         raise
+
+
+def _save_uploaded_image(field, image, uploaded):
+    try:
+        field.save(image.name, image, save=False)
+    except (OSError, CloudinaryError, RequestException, ValueError) as error:
+        raise PostImageUploadError from error
+    uploaded.append(field)
+
+
+def _save_post_with_images(post, images):
+    with _media_write() as uploaded:
+        post.save()
+        for order, image in enumerate(images):
+            attachment = PostImage(post=post, order=order)
+            _save_uploaded_image(attachment.image, image, uploaded)
+            attachment.save()
+
+
+def _remember_device(request, response, device_id):
+    if device_id and request.COOKIES.get("device_id") != device_id:
+        response.set_cookie(
+            "device_id", device_id, max_age=31536000,
+            secure=settings.SESSION_COOKIE_SECURE, httponly=True, samesite="Lax",
+        )
 
 
 def _limited(request, seconds, return_url, message=LIMIT_MESSAGE):
@@ -107,15 +129,25 @@ def _limited(request, seconds, return_url, message=LIMIT_MESSAGE):
     return response
 
 
-def _render_composer(request, template_name, context, seconds, limit_message):
-    if not limit_message:
-        return render(request, template_name, context)
-
-    context.update(limit_message=limit_message, reattach_images=bool(request.FILES))
-    response = render(request, template_name, context, status=429)
-    response["Retry-After"] = str(seconds)
-    response["Cache-Control"] = "no-store"
+def _render_composer(request, template_name, context, seconds, limit_message, status):
+    if limit_message:
+        context["limit_message"] = limit_message
+    if status != 200:
+        context["reattach_images"] = bool(request.FILES)
+    response = render(request, template_name, context, status=status)
+    if request.method == "POST":
+        response["Cache-Control"] = "no-store"
+    if seconds:
+        response["Retry-After"] = str(seconds)
     return response
+
+
+def _composer_guard(check, *args):
+    try:
+        return check(*args), None
+    except AbuseCacheUnavailable:
+        logger.exception("Blog submission cache unavailable")
+        return 30, CACHE_UNAVAILABLE_MESSAGE
 
 
 def _related_count(queryset, foreign_key):
@@ -128,12 +160,13 @@ def frontpage(request):
 
     form = PostForm(user=request.user)
     limit_message = None
-    seconds = 0
+    status, seconds = 200, 0
     if request.method == "POST":
         form = PostForm(request.POST, request.FILES, user=request.user)
-        seconds = rate_limit(request, "post")
+        seconds, unavailable = _composer_guard(rate_limit, request, "post")
         if seconds:
-            limit_message = LIMIT_MESSAGE
+            status = 503 if unavailable else 429
+            limit_message = unavailable or LIMIT_MESSAGE
         elif form.is_valid():
             post = form.save(commit=False)
             device_id = None
@@ -146,12 +179,13 @@ def frontpage(request):
 
             images = form.cleaned_data["images"]
             private = form.cleaned_data["visibility"] == "private"
-            seconds = reserve_content(
-                request, "private_post" if private else "post",
+            seconds, unavailable = _composer_guard(
+                reserve_content, request, "private_post" if private else "post",
                 [post.title, post.body, post.video_type], post.video_url, images,
             )
             if seconds:
-                limit_message = DUPLICATE_MESSAGE
+                status = 503 if unavailable else 429
+                limit_message = unavailable or DUPLICATE_MESSAGE
             else:
                 try:
                     if private:
@@ -163,11 +197,14 @@ def frontpage(request):
                 except PostImageUploadError:
                     logger.exception("Failed to save blog media")
                     form.add_error("images", "画像を保存できませんでした。画像を選び直して再度お試しください。")
+                except DatabaseError:
+                    logger.exception("Failed to save blog post")
+                    form.add_error(None, "投稿を保存できませんでした。少し待ってからお試しください。")
+                    status = 503
                 else:
                     messages.success(request, "投稿しました。")
                     response = redirect(entry if private else "blog:frontpage")
-                    if device_id and not request.COOKIES.get("device_id"):
-                        response.set_cookie("device_id", device_id, max_age=60 * 60 * 24 * 365)
+                    _remember_device(request, response, device_id)
                     return response
 
     posts = (
@@ -204,7 +241,7 @@ def frontpage(request):
             "liked_ids": liked_ids,
             "composer_return_url": reverse("blog:frontpage"),
         },
-        seconds, limit_message,
+        seconds, limit_message, status,
     )
 
 # =======================
@@ -234,11 +271,12 @@ def post_detail(request, slug):
 
     target = root = None
     limit_message = None
-    seconds = 0
+    status, seconds = 200, 0
     if request.method == "POST":
-        seconds = rate_limit(request, "comment")
+        seconds, unavailable = _composer_guard(rate_limit, request, "comment")
         if seconds:
-            limit_message = LIMIT_MESSAGE
+            status = 503 if unavailable else 429
+            limit_message = unavailable or LIMIT_MESSAGE
         form = CommentForm(request.POST, request.FILES, user=request.user, post=post)
         form.is_valid()
         target = form.cleaned_data.get("parent_id")
@@ -263,41 +301,49 @@ def post_detail(request, slug):
                 comment.reply_to = target.author
                 comment.reply_target_name = target.display_name
 
-            seconds = reserve_content(
-                request, f"comment:{post.pk}", [comment.body, comment.video_type], comment.video_url,
-                [comment.image.file] if comment.image else [],
+            image = form.cleaned_data["image"]
+            seconds, unavailable = _composer_guard(
+                reserve_content, request, f"comment:{post.pk}:{target.pk if target else 0}",
+                [comment.body, comment.video_type], comment.video_url, [image] if image else [],
             )
             if seconds:
-                limit_message = DUPLICATE_MESSAGE
+                status = 503 if unavailable else 429
+                limit_message = unavailable or DUPLICATE_MESSAGE
             else:
-                with transaction.atomic():
-                    comment.save()
-                    recipient = target.author if target else post.author
-                    if (
-                        request.user.is_authenticated and recipient
-                        and recipient.is_active and recipient != request.user
-                    ):
-                        Notification.objects.create(
-                            recipient=recipient,
-                            actor=request.user,
-                            post=post,
-                            comment=comment,
-                            type="comment",
-                            verb="さんが返信しました" if target else "さんがコメントしました",
-                        )
-
-                url = post.get_absolute_url()
-                if root:
-                    url += "?" + urlencode({
-                        "comments_page": comment_page_number(post, root),
-                        "thread": root.pk,
-                        "replies_page": "last",
-                    })
-                response = redirect(f"{url}#comment-{comment.pk}")
-                if device_id and not request.COOKIES.get("device_id"):
-                    response.set_cookie("device_id", device_id, max_age=60 * 60 * 24 * 365)
-                messages.success(request, "返信しました。" if root else "コメントを投稿しました。")
-                return response
+                try:
+                    with _media_write() as uploaded:
+                        if image:
+                            _save_uploaded_image(comment.image, image, uploaded)
+                        comment.save()
+                        recipient = target.author if target else post.author
+                        if (
+                            request.user.is_authenticated and recipient
+                            and recipient.is_active and recipient != request.user
+                        ):
+                            Notification.objects.create(
+                                recipient=recipient,
+                                actor=request.user,
+                                post=post,
+                                comment=comment,
+                                type="comment",
+                                verb="さんが返信しました" if target else "さんがコメントしました",
+                            )
+                except (PostImageUploadError, DatabaseError):
+                    logger.exception("Failed to save blog comment")
+                    form.add_error(None, "コメントを保存できませんでした。画像を選び直し、少し待ってからお試しください。")
+                    status = 503
+                else:
+                    url = post.get_absolute_url()
+                    if root:
+                        url += "?" + urlencode({
+                            "comments_page": comment_page_number(post, root),
+                            "thread": root.pk,
+                            "replies_page": "last",
+                        })
+                    response = redirect(f"{url}#comment-{comment.pk}")
+                    _remember_device(request, response, device_id)
+                    messages.success(request, "返信しました。" if root else "コメントを投稿しました。")
+                    return response
 
     else:
         form = CommentForm(user=request.user, post=post)
@@ -345,7 +391,7 @@ def post_detail(request, slug):
         "is_saved": is_saved,
         "is_liked": is_liked,
         "composer_return_url": post.get_absolute_url(),
-    }, seconds, limit_message)
+    }, seconds, limit_message, status)
 
 
 # =======================

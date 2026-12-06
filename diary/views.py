@@ -81,69 +81,33 @@ class IndexView(View):
 
 @require_POST
 def mark_site_notices_read(request):
+    import json
+
     try:
-        import json
+        data = json.loads(request.body)
+    except (ValueError, RecursionError):
+        return JsonResponse({"success": False}, status=400)
 
-        data = json.loads(
-            request.body.decode("utf-8")
-        )
+    notice_ids = data.get("notice_ids") if isinstance(data, dict) else None
+    if not isinstance(notice_ids, list) or len(notice_ids) > 1000:
+        return JsonResponse({"success": False}, status=400)
 
-        notice_ids = data.get("notice_ids", [])
+    parsed_ids = set()
+    for value in notice_ids:
+        if isinstance(value, str) and 0 < len(value) <= 19 and value.isascii() and value.isdecimal():
+            value = int(value)
+        if type(value) is not int or not 1 <= value <= 9223372036854775807:
+            return JsonResponse({"success": False}, status=400)
+        parsed_ids.add(value)
 
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return JsonResponse(
-            {"success": False},
-            status=400
-        )
-
-    if not isinstance(notice_ids, list):
-        return JsonResponse(
-            {"success": False},
-            status=400
-        )
-
-    # ==========================================
-    # 🔔 ログインユーザー
-    # ==========================================
     if request.user.is_authenticated:
-
-        notices = SiteNotice.objects.filter(
-            id__in=notice_ids
-        )
-
-        for notice in notices:
-            SiteNoticeRead.objects.get_or_create(
-                user=request.user,
-                notice=notice
-            )
-
-    # ==========================================
-    # 🔔 未ログインユーザー
-    # ==========================================
+        for notice in SiteNotice.objects.filter(pk__in=parsed_ids):
+            SiteNoticeRead.objects.get_or_create(user=request.user, notice=notice)
     else:
-
-        current_read_ids = request.session.get(
-            "read_site_notice_ids",
-            []
-        )
-
-        current_read_ids = set(
-            int(x) for x in current_read_ids
-        )
-
-        for notice_id in notice_ids:
-            try:
-                current_read_ids.add(
-                    int(notice_id)
-                )
-            except (TypeError, ValueError):
-                continue
-
+        parsed_ids.update(request.session.get("read_site_notice_ids", []))
         request.session["read_site_notice_ids"] = list(
-            current_read_ids
+            SiteNotice.objects.filter(pk__in=parsed_ids).order_by("-pk").values_list("pk", flat=True)[:1000]
         )
-
-        request.session.modified = True
 
     return JsonResponse(
         {"success": True}

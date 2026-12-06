@@ -78,7 +78,7 @@ def _anonymous_address(request):
     if not any(peer in network for network in trusted):
         return peer
 
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").rsplit(",", 16)
     if len(forwarded) <= 16:
         for item in reversed(forwarded):
             try:

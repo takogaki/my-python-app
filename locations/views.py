@@ -23,10 +23,14 @@ def update_location(request):
 
         data = json.loads(request.body)
 
-        latitude = float(data.get("latitude"))
-        longitude = float(data.get("longitude"))
+        if not isinstance(data, dict):
+            raise ValueError
+        coordinates = (data.get("latitude"), data.get("longitude"))
+        if any(isinstance(coordinate, bool) for coordinate in coordinates):
+            raise ValueError
+        latitude, longitude = map(float, coordinates)
 
-    except (TypeError, ValueError, json.JSONDecodeError):
+    except (TypeError, ValueError, OverflowError, RecursionError):
 
         return JsonResponse(
             {

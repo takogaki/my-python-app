@@ -1,5 +1,21 @@
 "use strict";
 
+document.querySelectorAll("[data-title-counter]").forEach((field) => {
+    const count = document.getElementById(field.dataset.titleCounter);
+    if (!count) return;
+    const limit = field.maxLength;
+    field.removeAttribute("maxlength");
+    const update = () => {
+        const length = Array.from(field.value.trim()).length;
+        count.textContent = `${length} / ${limit} 文字`;
+        field.setCustomValidity(length > limit ? `タイトルは${limit}文字以内で入力してください。` : "");
+    };
+    field.setAttribute("aria-describedby", [field.getAttribute("aria-describedby"), count.id].filter(Boolean).join(" "));
+    field.addEventListener("input", update);
+    count.hidden = false;
+    update();
+});
+
 const composer = document.getElementById("comment-composer");
 const mediaDialog = document.getElementById("blog-media-dialog");
 let replyTrigger;
