@@ -48,22 +48,16 @@
         <form method="post" enctype="multipart/form-data" class="upload-form">
             {% csrf_token %}
 
-            <div class="field">
-                <label>タイプ</label>
-                <select name="media_type">
-                    <option value="video">動画</option>
-                    <option value="image">画像</option>
-                </select>
-            </div>
+            <p>テキストと画像を投稿できます。動画アップロードは準備中です。</p>
 
             <div class="field">
-                <label>メディア</label>
-                <input type="file" name="media" accept="image/*,video/*" multiple>
+                <label for="feed-images">画像（任意）</label>
+                <input type="file" id="feed-images" name="media" accept="image/*" multiple>
             </div>
 
             <div class="field">
                 <label>キャプション</label>
-                <textarea name="caption" placeholder="今日の一言を入力..."></textarea>
+                <textarea name="caption" placeholder="今日の一言を入力...">{{ caption }}</textarea>
             </div>
 
             <button type="submit" class="submit-btn">投稿する</button>

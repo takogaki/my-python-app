@@ -129,7 +129,7 @@ class PostForm(forms.ModelForm):
     def clean_video_url(self):
         return validate_video_url(
             self.cleaned_data["video_url"],
-            supported_only=not (self.user and self.user.is_authenticated),
+            supported_only=True,
         )
 
     def clean(self):
@@ -191,7 +191,7 @@ class CommentForm(forms.ModelForm):
     def clean_video_url(self):
         return validate_video_url(
             self.cleaned_data["video_url"],
-            supported_only=not (self.user and self.user.is_authenticated),
+            supported_only=True,
         )
 
     def clean(self):

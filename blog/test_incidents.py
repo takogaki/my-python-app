@@ -172,3 +172,25 @@ class SlugConcurrencyTests(TransactionTestCase):
         self.assertTrue(all(len(slug) <= 50 for slug in slugs))
         existing.refresh_from_db()
         self.assertEqual(existing.slug, "existing-post")
+
+
+class BlogMediaPolicyTests(TestCase):
+    def test_video_files_and_unsupported_urls_are_rejected_for_signed_in_users(self):
+        cache.clear()
+        user = get_user_model().objects.create_user(
+            username="blog-media-policy", is_active=True, agreed_terms_at=timezone.now(),
+        )
+        Profile.objects.update_or_create(user=user, defaults={"profile_image": "profiles/person.jpg"})
+        self.client.force_login(user)
+        url = reverse("blog:frontpage")
+        data = {"title": "動画URL検証", "body": "合成データ"}
+        for request_data in (
+            {**data, "video_file": SimpleUploadedFile("clip.mp4", b"fixture")},
+            {**data, "video_url": "https://example.org/synthetic.mp4"},
+        ):
+            response = self.client.post(url, request_data)
+            self.assertTrue(response.context["form"].errors)
+        self.assertFalse(Post.objects.exists())
+        response = self.client.post(url, {**data, "video_url": "https://www.youtube.com/watch?v=synthetic"})
+        self.assertEqual(response.status_code, 302)
+        self.assertContains(self.client.get(Post.objects.get().get_absolute_url()), "youtube.com")

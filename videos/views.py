@@ -1,11 +1,18 @@
+import logging
 import uuid
 from urllib.parse import urlencode, urlsplit
 
+from cloudinary import uploader
+from cloudinary.exceptions import Error as CloudinaryError
+from requests.exceptions import RequestException
+
+from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db import DatabaseError, transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Value
@@ -52,6 +59,7 @@ from .recruit_publication import MEETING_RELEASE_CHOICES, can_view_meeting, has_
 
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 # =========================
 # 🔐 募集参加条件チェック
@@ -331,106 +339,66 @@ def recruit_coordinates(request):
 # =========================
 @login_required
 def upload(request):
+    if request.method != "POST":
+        return render(request, "videos/upload.html")
 
-    if request.method == "POST":
+    caption = request.POST.get("caption", "")
+    media_type = request.POST.get("media_type") or "image"
+    images = request.FILES.getlist("media")
+    protected_media = staging_media.enabled()
+    status = 400
 
-        media_type = request.POST.get("media_type")
-        caption = request.POST.get("caption", "")
-
-        # 複数ファイル取得
-        media_list = request.FILES.getlist("media")
-
-        # ファイルがない
-        if not media_list:
-            return render(request, "videos/upload.html", {
-                "error": "ファイルを選択してください"
-            })
-
-        protected_media = staging_media.enabled()
-        if protected_media and any(item.size > staging_media.MAX_BYTES for item in media_list):
-            return render(request, "videos/upload.html", {"error": "検証環境では1ファイル20 MBまでです。"})
-        if protected_media and (
-            (media_type == "image" and len(media_list) <= 6)
-            or (media_type == "video" and len(media_list) == 1)
-        ):
-            from cloudinary.exceptions import Error as CloudinaryError
-
-            try:
-                assets = [staging_media.save_original(item, media_type) for item in media_list]
-            except ValidationError as exc:
-                return render(request, "videos/upload.html", {"error": exc.message}, status=400)
-            except CloudinaryError:
-                return render(request, "videos/upload.html", {"error": "検証用ストレージへの保存に失敗しました。"}, status=502)
+    if media_type == "video":
+        error = "動画アップロードは準備中です。画像またはテキストを投稿できます。"
+    elif media_type != "image" or request.FILES.keys() - {"media"}:
+        error = "画像またはテキストを投稿してください。"
+    elif "\x00" in caption or len(caption) > 20000:
+        error = "本文は20,000文字以内で入力してください。"
+    elif not images and not caption.strip():
+        error = "本文を入力するか、画像を選択してください。"
+    elif protected_media and (len(images) > 6 or any(item.size > staging_media.MAX_BYTES for item in images)):
+        error = "検証環境では画像は6枚まで、1枚20MBまでです。"
+    else:
+        assets = []
+        saved = False
+        try:
+            validator = forms.ImageField(error_messages={"invalid_image": "有効な画像ファイルを選択してください。"})
+            for image in images:
+                validator.clean(image)
+            for image in images:
+                if protected_media:
+                    asset = staging_media.save_original(image, "image")
+                else:
+                    asset = uploader.upload_resource(image, type="upload", resource_type="image")
+                assets.append(asset)
             with transaction.atomic():
-                post = PostVideo.objects.create(
-                    user=request.user, media_type=media_type, caption=caption,
-                    video=f"{assets[0].public_id}.{assets[0].format}" if media_type == "video" else "",
-                )
-                if media_type == "image":
-                    PostVideoImage.objects.bulk_create(
-                        [PostVideoImage(post=post, image=asset) for asset in assets]
-                    )
+                # The existing image card also renders text-only posts.
+                post = PostVideo.objects.create(user=request.user, media_type="image", caption=caption)
+                PostVideoImage.objects.bulk_create([
+                    PostVideoImage(post=post, image=asset) for asset in assets
+                ])
+            saved = True
+        except ValidationError as exc:
+            error = exc.messages[0]
+        except (DatabaseError, CloudinaryError, RequestException, OSError):
+            logger.error("Feed post save failed")
+            error = "投稿を保存できませんでした。少し待ってからお試しください。"
+            status = 503
+        finally:
+            if not saved:
+                for asset in assets:
+                    try:
+                        if protected_media and getattr(settings, "STAGING_LOCAL_MEDIA", False):
+                            default_storage.delete(f"{asset.public_id}.{asset.format}")
+                        else:
+                            uploader.destroy(asset.public_id, type=asset.type, resource_type="image")
+                    except (CloudinaryError, RequestException, OSError):
+                        logger.error("Feed image cleanup failed")
+        if saved:
+            messages.success(request, "投稿しました。")
             return redirect("feed")
-        if protected_media:
-            return render(request, "videos/upload.html", {"error": "画像は6枚、動画は1本までです。"})
 
-        # =========================
-        # 🖼️ 画像投稿
-        # =========================
-        if media_type == "image":
-
-            post = PostVideo.objects.create(
-                user=request.user,
-                media_type="image",
-                caption=caption
-            )
-
-            # 選択された画像をすべて保存
-            for media in media_list:
-
-                PostVideoImage.objects.create(
-                    post=post,
-                    image=media
-                )
-
-        # =========================
-        # 🎬 動画投稿
-        # =========================
-        elif media_type == "video":
-
-            # 動画は今まで通り1本だけ
-            if len(media_list) > 1:
-                return render(request, "videos/upload.html", {
-                    "error": "動画は1本だけ選択してください"
-                })
-
-            post = PostVideo.objects.create(
-                user=request.user,
-                media_type="video",
-                caption=caption,
-                video=media_list[0]
-            )
-
-        # =========================
-        # ❌ 不正なタイプ
-        # =========================
-        else:
-
-            return render(request, "videos/upload.html", {
-                "error": "投稿タイプが正しくありません"
-            })
-        
-        # =========================
-        # ✅ 投稿完了メッセージ
-        # =========================
-        messages.success(
-            request,
-            "投稿しました。"
-        )
-
-        return redirect("feed")
-
-    return render(request, "videos/upload.html")
+    return render(request, "videos/upload.html", {"error": error, "caption": caption}, status=status)
 
 
 # =========================

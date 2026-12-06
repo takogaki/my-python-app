@@ -5,9 +5,9 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 
 
-ANONYMOUS_VIDEO_HOSTS = {
+PUBLIC_VIDEO_HOSTS = {
     "youtube.com", "youtu.be", "tiktok.com", "line.me", "pococha.com",
-    "17.live", "live.nicovideo.jp", "nico.ms", "whoo.ooo", "instagram.com",
+    "17.live", "nicovideo.jp", "nico.ms", "whoo.ooo", "instagram.com",
     "twitter.com", "x.com", "facebook.com", "fb.watch",
 }
 
@@ -40,8 +40,8 @@ def validate_video_url(value, *, supported_only=False):
         address = None
     if host == "localhost" or host.endswith((".localhost", ".local")) or (address and not address.is_global):
         raise ValidationError("公開されている動画URLを入力してください。")
-    if supported_only and not any(host == domain or host.endswith("." + domain) for domain in ANONYMOUS_VIDEO_HOSTS):
-        raise ValidationError("匿名投稿では対応する動画サービスのURLを入力してください。")
+    if supported_only and not any(host == domain or host.endswith("." + domain) for domain in PUBLIC_VIDEO_HOSTS):
+        raise ValidationError("対応する動画サービスのURLを入力してください。")
     return value
 
 def is_safe_video_url(value):
