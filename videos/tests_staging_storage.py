@@ -59,3 +59,26 @@ class StagingStorageTests(TestCase):
             with self.assertRaises(StagingQuotaExceeded):
                 default_storage.save("videos/second.mp4", ContentFile(b"789"))
             self.assertFalse(default_storage.exists("videos/second.mp4"))
+
+    def test_feed_rejects_text_disguised_as_video_and_cleans_failed_db_write(self):
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.db import DataError
+
+        with tempfile.TemporaryDirectory() as root, self.settings(
+            STAGING_LOCAL_MEDIA=True, STAGING_FEED_MEDIA=True, STAGING_MEDIA_ROOT=root,
+            STORAGES={**settings.STORAGES, "default": {"BACKEND": "myproject.staging_storage.StagingStorage"}},
+        ):
+            self.client.force_login(make_user("staging_invalid_media"))
+            url = reverse("video_upload")
+            bad = SimpleUploadedFile("fixture.mp4", b"this is text", content_type="video/mp4")
+            self.assertEqual(self.client.post(url, {"media_type": "video", "media": bad}).status_code, 400)
+
+            header = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2"
+            video = SimpleUploadedFile("fixture.mp4", header, content_type="video/mp4")
+            with patch("videos.views.PostVideo.objects.create", side_effect=DataError("synthetic failure")):
+                self.assertEqual(self.client.post(url, {"media_type": "video", "media": video}).status_code, 503)
+            self.assertFalse(PostVideo.objects.exists())
+            self.assertEqual(list(Path(root).rglob("*.mp4")), [])

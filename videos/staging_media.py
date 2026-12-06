@@ -1,6 +1,7 @@
 """Authenticated Cloudinary originals for synthetic Feed uploads on staging."""
 
 import re
+from struct import unpack
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -36,6 +37,27 @@ def enabled():
     return getattr(settings, "STAGING_FEED_MEDIA", False)
 
 
+def _validate_local_video(upload, extension):
+    header = upload.read(4096)
+    upload.seek(0)
+    if extension == ".mp4" and len(header) >= 16:
+        size, kind = unpack(">I4s", header[:8])
+        if kind == b"ftyp" and 16 <= size <= min(upload.size, len(header)):
+            return
+    if extension == ".webm" and header.startswith(b"\x1a\x45\xdf\xa3") and b"\x42\x82\x84webm" in header:
+        return
+    raise ValidationError("有効なMP4またはWebM動画を指定してください。")
+
+
+def delete_original(resource):
+    if getattr(settings, "STAGING_LOCAL_MEDIA", False):
+        default_storage.delete(f"{resource.public_id}.{resource.format}")
+    else:
+        cloudinary.uploader.destroy(
+            resource.public_id, type="authenticated", resource_type=resource.resource_type,
+        )
+
+
 def save_original(upload, resource_type):
     if getattr(settings, "STAGING_LOCAL_MEDIA", False):
         extension = Path(upload.name).suffix.lower()
@@ -46,8 +68,8 @@ def save_original(upload, resource_type):
                     image.verify()
             except (OSError, KeyError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
                 raise ValidationError("画像形式を確認してください。") from exc
-        elif extension not in {".mp4", ".webm"}:
-            raise ValidationError("動画はMP4またはWebMを指定してください。")
+        else:
+            _validate_local_video(upload, extension)
         upload.seek(0)
         name = default_storage.save(f"videos/{uuid4().hex}{extension}", upload)
         stem, _, media_format = name.rpartition(".")

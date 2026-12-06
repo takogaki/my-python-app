@@ -1,5 +1,9 @@
+import logging
 import uuid
 from urllib.parse import urlencode, urlsplit
+
+from cloudinary.exceptions import Error as CloudinaryError
+from requests.exceptions import RequestException
 
 from django.conf import settings
 from django.contrib import messages
@@ -52,6 +56,7 @@ from .recruit_publication import MEETING_RELEASE_CHOICES, can_view_meeting, has_
 
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 # =========================
 # 🔐 募集参加条件チェック
@@ -353,23 +358,35 @@ def upload(request):
             (media_type == "image" and len(media_list) <= 6)
             or (media_type == "video" and len(media_list) == 1)
         ):
-            from cloudinary.exceptions import Error as CloudinaryError
-
+            assets = []
+            saved = False
             try:
-                assets = [staging_media.save_original(item, media_type) for item in media_list]
+                for item in media_list:
+                    assets.append(staging_media.save_original(item, media_type))
+                with transaction.atomic():
+                    post = PostVideo.objects.create(
+                        user=request.user, media_type=media_type, caption=caption,
+                        video=f"{assets[0].public_id}.{assets[0].format}" if media_type == "video" else "",
+                    )
+                    if media_type == "image":
+                        PostVideoImage.objects.bulk_create(
+                            [PostVideoImage(post=post, image=asset) for asset in assets]
+                        )
+                saved = True
             except ValidationError as exc:
                 return render(request, "videos/upload.html", {"error": exc.message}, status=400)
-            except CloudinaryError:
-                return render(request, "videos/upload.html", {"error": "検証用ストレージへの保存に失敗しました。"}, status=502)
-            with transaction.atomic():
-                post = PostVideo.objects.create(
-                    user=request.user, media_type=media_type, caption=caption,
-                    video=f"{assets[0].public_id}.{assets[0].format}" if media_type == "video" else "",
-                )
-                if media_type == "image":
-                    PostVideoImage.objects.bulk_create(
-                        [PostVideoImage(post=post, image=asset) for asset in assets]
-                    )
+            except (DatabaseError, CloudinaryError, RequestException, OSError):
+                logger.error("Staging feed upload failed")
+                return render(request, "videos/upload.html", {
+                    "error": "検証用メディアを保存できませんでした。少し待ってから再度お試しください。",
+                }, status=503)
+            finally:
+                if not saved:
+                    for asset in assets:
+                        try:
+                            staging_media.delete_original(asset)
+                        except (CloudinaryError, RequestException, OSError):
+                            logger.error("Staging feed upload cleanup failed")
             return redirect("feed")
         if protected_media:
             return render(request, "videos/upload.html", {"error": "画像は6枚、動画は1本までです。"})
