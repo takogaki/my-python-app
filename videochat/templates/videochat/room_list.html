@@ -38,14 +38,9 @@
                             <a href="{% url 'accounts:user_detail' room.host.username %}" class="host-name-link">
                             {{ room.host.username }}<br>
                             </a>
-                            <small style="color: #666;">
-                                {% if room.host.gender %}
-                                {{ room.host.get_gender_display }}
-                                {% endif %}
-                                {% if room.host.get_age %}
-                                ・{{ room.host.get_age }}歳
-                                {% endif %}
-                            </small>
+                            {% if room.host.public_gender or room.host.public_age_band %}
+                            <small style="color: #666;">{{ room.host.public_gender }} {{ room.host.public_age_band }}</small>
+                            {% endif %}
                         </span>
                     </p>
 

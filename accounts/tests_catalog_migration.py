@@ -8,7 +8,8 @@ class CatalogUpgradeTests(TransactionTestCase):
         before = ("accounts", "0037_profile_allow_matching_profile_declined_fields_and_more")
         after = ("accounts", "0038_profile_catalog_availability")
         executor = MigrationExecutor(connection)
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate([after]))
+        targets = executor.loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(targets))
         executor.migrate([before])
         old = executor.loader.project_state([before]).apps
         user = old.get_model("accounts", "CustomUser").objects.create(username="legacy")
@@ -52,3 +53,32 @@ class CatalogUpgradeTests(TransactionTestCase):
         levels = new.get_model("accounts", "ProfileTag").objects.filter(profile_id=profile.pk)
         self.assertEqual(dict(levels.values_list("tag_id", "level")), {copied.pk: 2, existing.pk: 3})
         self.assertFalse(new.get_model("accounts", "ProfileCompletionGrant").objects.filter(user_id=user.pk).exists())
+
+    def test_joint_consent_is_preserved_on_upgrade_and_remains_private_on_rollback(self):
+        before = ("accounts", "0039_profile_show_bio")
+        after = ("accounts", "0040_profile_item_visibility")
+        executor = MigrationExecutor(connection)
+        targets = executor.loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(targets))
+        executor.migrate([before])
+        old = executor.loader.project_state([before]).apps
+        old_user = old.get_model("accounts", "CustomUser")
+        old_profile = old.get_model("accounts", "Profile")
+        public = old_profile.objects.create(user=old_user.objects.create(username="joint-public"),
+                                           show_demographics=True, show_bio=True, show_tags=False, show_region=True)
+        private = old_profile.objects.create(user=old_user.objects.create(username="joint-private"),
+                                            show_demographics=False, allow_matching=True, income="1000+")
+        executor = MigrationExecutor(connection)
+        executor.migrate([after])
+        new = executor.loader.project_state([after]).apps.get_model("accounts", "Profile")
+        exposed = new.objects.get(pk=public.pk)
+        self.assertEqual((exposed.show_age, exposed.show_gender, exposed.show_bio, exposed.show_tags, exposed.show_region),
+                         (True, True, True, False, True))
+        hidden = new.objects.get(pk=private.pk)
+        self.assertEqual((hidden.show_age, hidden.show_gender, hidden.show_income, hidden.allow_matching, hidden.income),
+                         (False, False, False, True, "1000+"))
+        new.objects.filter(pk=public.pk).update(show_gender=False)
+        executor = MigrationExecutor(connection)
+        executor.migrate([before])
+        restored = executor.loader.project_state([before]).apps.get_model("accounts", "Profile")
+        self.assertFalse(restored.objects.get(pk=public.pk).show_demographics)

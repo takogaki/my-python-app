@@ -54,13 +54,14 @@ def age_band_mask(user):
     return next((bit for bit, low, high in AGE_BANDS if low <= age and (high is None or age <= high)), 0)
 
 
-def demographics_allowed(profile):
-    return not profile or profile.show_demographics or profile.allow_matching
+def demographic_allowed(profile, field):
+    # Preserve the eligibility rule for public information or matching consent.
+    return not profile or profile.allow_matching or getattr(profile, f"show_{field}")
 
 
 def demographic_match(queryset, user, profile, preference):
-    gender = RECRUIT_GENDERS.get(user.gender) if demographics_allowed(profile) else None
-    age = age_band_mask(user) if demographics_allowed(profile) else 0
+    gender = RECRUIT_GENDERS.get(user.gender) if demographic_allowed(profile, "gender") else None
+    age = age_band_mask(user) if demographic_allowed(profile, "age") else 0
     area = preference.residence_prefecture if preference else ""
     municipality = preference.residence_municipality if preference else ""
     queryset = queryset.alias(viewer_age_match=F("required_age_bands").bitand(age))

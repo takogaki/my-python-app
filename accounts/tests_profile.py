@@ -70,7 +70,7 @@ class ProfileTests(TestCase):
         self.assertRedirects(response, self.mypage, fetch_redirect_response=False)
         progress = profile_progress(Profile.objects.get(user=self.user))
         self.assertEqual((progress.percent, progress.completed, progress.total), (100, 11, 11))
-        self.assertFalse(Profile.objects.get(user=self.user).show_demographics)
+        self.assertFalse(Profile.objects.get(user=self.user).show_age)
         grant = ProfileCompletionGrant.objects.get(user=self.user)
         self.assertEqual(grant.amount, 50)
         self.assertContains(self.client.get(self.mypage), "100%")
@@ -122,7 +122,7 @@ class ProfileTests(TestCase):
         tag = Tag.objects.create(name="非公開タグテスト", category=TagCategory.objects.create(name="趣味"))
         ProfileTag.objects.create(profile=other.profile, tag=tag)
         Profile.objects.filter(user=other).update(
-            show_demographics=False, show_tags=False, industry=industry, income="1000+",
+            show_age=False, show_gender=False, show_tags=False, industry=industry, income="1000+",
         )
         response = self.client.get(reverse("accounts:user_detail", args=[other.username]))
         for private in ("非公開業種テスト", "非公開タグテスト", "1000万円以上", "30代", "女性"):
@@ -146,7 +146,7 @@ class ProfileTests(TestCase):
         candidate = str(other.pk)
         no_filter = normalize({})
         condition = normalize({"mode": "exact", "drinking": ["never", "sometimes"]})
-        Profile.objects.filter(user=other).update(drinking="never", show_demographics=False)
+        Profile.objects.filter(user=other).update(drinking="never", show_age=False, show_gender=False)
         self.assertFalse(matching_partners(self.user.pk, condition, {candidate: no_filter}))
         Profile.objects.filter(user=other).update(allow_matching=True)
         self.assertEqual(matching_partners(self.user.pk, condition, {candidate: no_filter}), {candidate})

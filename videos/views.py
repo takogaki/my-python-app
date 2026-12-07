@@ -53,7 +53,7 @@ from .recruit_drafts import copy_public_fields, create_token, draft_fields
 from .recruit_areas import checked_municipality
 from .recruit_profile import (
     AGE_BANDS, MODE_CHOICES, RECRUIT_GENDERS, age_band_mask, audience_choices, audience_matches,
-    choices_for_editor, demographic_match, demographics_allowed, read_audience, with_audience_match,
+    choices_for_editor, demographic_match, demographic_allowed, read_audience, with_audience_match,
 )
 from .recruit_publication import MEETING_RELEASE_CHOICES, can_view_meeting, has_meeting_window, meeting_is_released
 
@@ -74,11 +74,13 @@ def can_apply_with_profile(user, recruit):
     profile = getattr(user, "profile", None)
     if recruit.audience_mode == "required" and not audience_matches(user, recruit):
         return False
-    if (recruit.target_gender != "all" or recruit.required_age_bands) and not demographics_allowed(profile):
+    if recruit.target_gender != "all" and (
+        not demographic_allowed(profile, "gender") or recruit.target_gender != RECRUIT_GENDERS.get(user.gender)
+    ):
         return False
-    if recruit.target_gender != "all" and recruit.target_gender != RECRUIT_GENDERS.get(user.gender):
-        return False
-    if recruit.required_age_bands and not (recruit.required_age_bands & age_band_mask(user)):
+    if recruit.required_age_bands and (
+        not demographic_allowed(profile, "age") or not (recruit.required_age_bands & age_band_mask(user))
+    ):
         return False
     if recruit.required_residence_prefecture:
         # An existing recruitment residence setting was supplied specifically for this purpose.

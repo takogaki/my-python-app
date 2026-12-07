@@ -9,8 +9,8 @@
     <div class="user-info">
         <div class="user-name">
             {{ user.username }}
-            {% if user.shows_profile_demographics and user.profile_age_band %}
-            ({{ user.profile_age_band }})
+            {% if user.public_age_band %}
+            ({{ user.public_age_band }})
             {% endif %}
         </div>
 

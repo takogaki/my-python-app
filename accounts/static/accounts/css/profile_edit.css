@@ -55,6 +55,17 @@ small.editor-done { color: var(--profile-accent); background: var(--profile-tint
 .editor-chips label { border: 1px solid var(--profile-edge); border-radius: 2rem; }
 .editor-chips label:has(:checked) { color: var(--profile-accent); background: var(--profile-tint); border-color: var(--profile-accent); font-weight: 700; }
 .editor-toggle { display: flex; width: fit-content; }
+.editor-visibility { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.editor-visibility legend { font-weight: 700; }
+.editor-visibility-options {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .4rem;
+}
+.editor-visibility-options .editor-toggle {
+    width: 100%; border: 1px solid var(--profile-edge); border-radius: .55rem;
+}
+.editor-visibility-options .editor-toggle:has(:checked) {
+    background: var(--profile-tint); color: var(--profile-accent); border-color: var(--profile-accent);
+}
 .editor-tags { margin-top: .5rem; }
 .editor-tags summary { min-height: 44px; padding: .6rem 0; box-sizing: border-box; cursor: pointer; }
 .editor-errors, .editor-field .errorlist { color: #bb2845; }

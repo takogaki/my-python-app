@@ -147,7 +147,7 @@ class DatabaseTests(TestCase):
         tag_category = TagCategory.objects.create(name="趣味")
         tags = [Tag.objects.create(name=name, category=tag_category) for name in ("映画", "音楽")]
         for user in (self.first, self.second):
-            Profile.objects.filter(user=user).update(job=jobs[0])
+            Profile.objects.filter(user=user).update(job=jobs[0], show_age=True)
             ProfileTag.objects.create(profile=user.profile, tag=tags[0])
         default = normalize({})
         candidate = str(self.second.pk)
@@ -411,6 +411,7 @@ class SocketTests(TransactionTestCase):
         await second.disconnect()
 
     async def test_waiting_filter_update_replaces_old_conditions(self):
+        await Profile.objects.filter(user__username__in=("a", "b")).aupdate(show_gender=True)
         await get_user_model().objects.filter(username="b").aupdate(gender="M")
         first, second = self.socket("a"), self.socket("b")
         for socket in (first, second):

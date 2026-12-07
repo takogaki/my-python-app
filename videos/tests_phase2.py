@@ -122,6 +122,8 @@ class RecruitmentPhaseTwoTests(TestCase):
         self.assertNotContains(self.client.get(feed, params), self.recruit.title)
         self.viewer.birth_date = timezone.localdate().replace(year=timezone.localdate().year - 30)
         self.viewer.save(update_fields=["birth_date"])
+        self.viewer.profile.show_age = True
+        self.viewer.profile.save(update_fields=["show_age"])
         RecruitPreference.objects.create(user=self.viewer, residence_prefecture="東京都", residence_municipality="131041")
         self.assertContains(self.client.get(feed, params | {"prefecture": "東京都", "municipality": "131041"}), self.recruit.title)
         self.assertNotContains(self.client.get(feed, params | {"prefecture": "東京都", "municipality": "131130"}), self.recruit.title)

@@ -66,7 +66,8 @@ class Traits:
     tags: frozenset = frozenset()
     industry: int | None = None
     lifestyle: dict = field(default_factory=dict)
-    use_demographics: bool = True
+    use_gender: bool = True
+    use_age: bool = True
 
 
 def relaxed(preferences):
@@ -78,7 +79,7 @@ def accepts(preferences, own, other):
     gender, band = preferences["gender"], preferences["age"]
     if own.age < 18 or other.age < 18:
         return False
-    if (gender or band) and not other.use_demographics:
+    if (gender and not other.use_gender) or (band and not other.use_age):
         return False
     if gender and gender != other.gender:
         return False

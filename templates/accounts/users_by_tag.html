@@ -46,11 +46,11 @@
                     <span class="kyc-badge gray">未認証</span>
                     {% endif %}
 
-                    {% if user.shows_profile_demographics and user.profile_age_band %}, {{ user.profile_age_band }}{% endif %}
+                    {% if user.public_age_band %}, {{ user.public_age_band }}{% endif %}
                 </h2>
 
-                {% if user.shows_profile_demographics and user.gender %}
-                <p>{{ user.get_gender_display }}</p>
+                {% if user.public_gender %}
+                <p>{{ user.public_gender }}</p>
                 {% endif %}
 
                 <!-- 🔥 相性ヒント -->

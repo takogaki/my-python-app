@@ -34,12 +34,14 @@ from notifications.models import Notification
 from .models import CustomUser, UserLike, Match, VerificationLog, KYCSubmission, Footprint, Profile, ProfileTag, Tag, UserPageLog, SpiritTitle
 from django.views.decorators.csrf import csrf_exempt
 from collections import defaultdict
+from itertools import groupby
 from .utils import compatibility, save_page_log
 from random_call.models import CallSession
 from .profile_catalog import DECLINED, DRINKING, INCOME, PURPOSES, SMOKING, catalog_groups
 from .profile_editing import apply_profile_changes, discard_rolled_back_avatar
 from .profile_matching import discover_people
 from .profile_progress import PROFILE_ITEMS, profile_progress, residence
+from .profile_visibility import PUBLIC_PROFILE_LABELS, public_profile_values
 from .spirit import (
     consume_celebration, grant_existing_profile, grant_if_complete, lock_profile_owner,
     profile_reward_amount, reward_history, schedule_celebration, spirit_breakdown,
@@ -135,9 +137,7 @@ def footprint_list(request):
     )
 
     visitors = discover_people(CustomUser.objects.all(), user, ())
-    own_tags = ProfileTag.objects.filter(
-        profile__user=user, level__in=(1, 2, 3),
-    ).values("tag_id")
+    own_tags = published_profile_tags(getattr(user, "profile", None)).values("tag_id")
     footprints = Footprint.objects.filter(to_user=user, from_user__in=visitors).select_related(
         "from_user__profile",
     ).annotate(common_tags=Count(
@@ -146,6 +146,8 @@ def footprint_list(request):
             from_user__profile__show_tags=True,
             from_user__profile__profile_tags__tag_id__in=own_tags,
             from_user__profile__profile_tags__level__in=(1, 2, 3),
+            from_user__profile__profile_tags__tag__is_active=True,
+            from_user__profile__profile_tags__tag__category__is_active=True,
         ),
     )).order_by("-created_at")
 
@@ -174,15 +176,22 @@ def footprint_list(request):
 # ★ ユーザープロフィール詳細ビュー
 # （未ログイン閲覧対応版）
 # =========================
+def published_profile_tags(profile):
+    if not profile or not profile.show_tags or "tags" in profile.declined_fields:
+        return ProfileTag.objects.none()
+    return profile.profile_tags.filter(
+        level__in=(1, 2, 3), tag__is_active=True, tag__category__is_active=True,
+    )
+
+
+@method_decorator(never_cache, name="dispatch")
 class UserDetailView(DetailView):
     model = User
     template_name = "accounts/user_detail.html"
-    context_object_name = "user"
-
     def get_object(self):
 
         user = get_object_or_404(
-            User,
+            User.objects.select_related("profile__job", "profile__industry", "spirit_title"),
             username=self.kwargs["username"],
             is_superuser=False,
             is_active=True
@@ -236,94 +245,53 @@ class UserDetailView(DetailView):
         return user
 
     def get_context_data(self, **kwargs):
-
-        context = super().get_context_data(**kwargs)
-
         user = self.object
-
-        # =========================
-        # ❤️ LIKE済み判定
-        # =========================
-        is_liked = False
-
-        if self.request.user.is_authenticated:
-
-            is_liked = UserLike.objects.filter(
-                from_user=self.request.user,
-                to_user=user
-            ).exists()
-
-        context["is_liked"] = is_liked
-
-        # =========================
-        # 🔥 プロフィール
-        # =========================
-        profile, _ = Profile.objects.get_or_create(
-            user=user
-        )
-
-        context["profile_tags"] = (
-            ProfileTag.objects.filter(profile=profile).select_related("tag__category")
-            if profile.show_tags or self.request.user.pk == user.pk else ProfileTag.objects.none()
-        )
-        context["public_residence"] = residence(user) if profile.show_region else ""
-
-
-        # =========================
-        # 💘 相性スコア
-        # （ログイン時のみ）
-        # =========================
         viewer = self.request.user
-        if viewer.is_authenticated and profile.show_tags and profile.allow_matching:
-            context["score"] = compatibility(viewer, user) or None
-
-        # =========================
-        # 📝 公開日記
-        # =========================
-        context["public_pages"] = (
-            Page.objects.filter(
-                author=user,
-                is_public=True
-            )
-            .order_by("-page_date")
+        profile = getattr(user, "profile", None)
+        is_visitor = viewer.is_authenticated and viewer.pk != user.pk
+        can_message = is_visitor and (
+            viewer.is_superuser or Match.objects.filter(
+                Q(user1=viewer, user2=user) | Q(user1=user, user2=viewer),
+            ).exists()
         )
 
-        # =========================
-        # 📰 ブログ
-        # =========================
-        context["blog_posts"] = (
-            Post.objects.filter(
-                author=user
-            )
-            .order_by("-posted_date")
-        )
+        bio, demographics, facts = public_profile_values(user, profile)
 
-        # =========================
-        # 🖼️ ブログ画像投稿
-        # =========================
-        context["blog_image_posts"] = (
-            Post.objects
-            .filter(author=user)
-            .filter(
-                Q(image__isnull=False, image__gt="")
-                | Q(images__isnull=False)
-            )
-            .prefetch_related("images")
-            .distinct()
-            .order_by("-posted_date")
-        )
+        shared_ids = set()
+        public_tags = published_profile_tags(profile).order_by(
+            "tag__category__order", "tag__category_id", "tag__order", "tag_id",
+        ).values_list("tag_id", "tag__name", "tag__category_id", "tag__category__name")
+        if is_visitor:
+            shared_ids = set(published_profile_tags(getattr(viewer, "profile", None)).values_list("tag_id", flat=True))
+        tag_groups = [
+            (name, [(tag_name, tag_id in shared_ids) for tag_id, tag_name, _, _ in tags])
+            for (_, name), tags in groupby(public_tags, key=lambda row: (row[2], row[3]))
+        ]
 
-        # =========================
-        # 🎥 動画
-        # =========================
-        context["video_posts"] = (
-            PostVideo.objects.filter(
-                user=user
-            )
-            .order_by("-created_at")
-        )
-
-        return context
+        blog_posts = Post.objects.filter(author=user, is_hidden=False).order_by("-posted_date", "-pk")
+        return {
+            "public_profile": {
+                "username": user.username,
+                "avatar_url": user.get_profile_image(),
+                "demographics": demographics,
+                "facts": facts,
+                "bio": bio,
+                "title": user.spirit_title.get_title() if hasattr(user, "spirit_title") else "",
+                "verified": user.is_verified,
+                "supporter": user.is_supporter,
+                "likes": user.received_likes_count,
+            },
+            "public_user_id": user.pk,
+            "like_url": reverse("accounts:like_user", args=[user.pk]) if is_visitor else "",
+            "is_liked": is_visitor and UserLike.objects.filter(from_user=viewer, to_user=user).exists(),
+            "message_url": reverse("user_messages:send_message", args=[user.username]) if can_message else "",
+            "show_message_hint": is_visitor and not can_message,
+            "shared_tags": [name for _, tags in tag_groups for name, shared in tags if shared],
+            "tag_groups": tag_groups,
+            "public_pages": Page.objects.filter(author=user, is_public=True).order_by("-page_date"),
+            "blog_posts": blog_posts.prefetch_related("images"),
+            "video_posts": PostVideo.objects.filter(user=user).prefetch_related("images").order_by("-created_at", "-pk"),
+        }
 
 
 # =========================
@@ -1002,8 +970,7 @@ def profile_draft_values(post):
         "drinking", "smoking", "income", "purpose",
     )
     toggles = (
-        "decline_job", "decline_industry", "decline_tags", "show_demographics",
-        "show_tags", "show_region", "allow_matching",
+        "decline_job", "decline_industry", "decline_tags", *PUBLIC_PROFILE_LABELS, "allow_matching",
     )
     draft = {key: post.get(key, "")[:2000] for key in keys}
     draft.update({key: key in post for key in toggles})
@@ -1061,6 +1028,9 @@ def profile_edit(request):
         initial = {"residence": residence(request.user)}
         if draft is not None:
             initial.update(draft, from_draft=True)
+            if "show_demographics" in draft:
+                initial.setdefault("show_age", draft["show_demographics"])
+                initial.setdefault("show_gender", draft["show_demographics"])
             initial["tag_levels"] = {int(key): value for key, value in draft["tag_levels"].items()}
         profile_form = ProfileEditorForm(instance=profile, initial=initial)
         user_form = UserForm(instance=request.user, initial=initial)
@@ -1074,14 +1044,13 @@ def profile_edit(request):
         "profile_draft": draft is not None,
         "missing_keys": {item.key for item in progress.missing},
         "completion_keys": {item.key for item in PROFILE_ITEMS},
+        "visibility_fields": [profile_form[key] for key in PUBLIC_PROFILE_LABELS],
         "editor_groups": (
             ("基本プロフィール", (user_form["username"], profile_form["profile_image"], profile_form["residence"])),
             ("自己紹介", (profile_form["bio"],)),
             ("職業・趣味", (profile_form["job"], profile_form["industry"])),
             ("ライフスタイル", tuple(profile_form[key] for key in ("drinking", "smoking", "income", "purpose"))),
-            ("公開・利用設定", tuple(profile_form[key] for key in (
-                "show_demographics", "show_tags", "show_region", "allow_matching",
-            )) + (user_form["home_screen"],)),
+            ("公開・利用設定", (profile_form["allow_matching"], user_form["home_screen"])),
         ),
     })
 

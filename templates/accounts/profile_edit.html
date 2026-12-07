@@ -23,7 +23,18 @@
         <section class="editor-card" {% if forloop.last %}id="settings"{% endif %}>
             <h2>{{ title }}</h2>
             {% if forloop.first and user.profile_age_band %}<p>登録情報 {{ user.profile_age_band }} {{ user.get_gender_display|default_if_none:"" }}</p>{% endif %}
-            {% if forloop.last %}<p>公開と照合への利用は別々に設定できます。一致結果から条件を推測される場合があります。年収は照合に使いません。</p>{% endif %}
+            {% if forloop.last %}
+            <fieldset class="editor-visibility">
+                <legend>プロフィールの公開範囲</legend>
+                <p>選択した項目が他のユーザーに表示されます。公開範囲はプロフィール達成率に影響しません。</p>
+                <div class="editor-visibility-options">
+                    {% for field in visibility_fields %}
+                    <label class="editor-toggle">{{ field }} {{ field.label }}</label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            <p>条件照合の設定は公開範囲とは別に保存されます。一致結果から条件を推測される場合があります。年収は照合に使いません。</p>
+            {% endif %}
             {% for field in fields %}
                 <div class="editor-field {% if field.errors %}editor-invalid{% endif %}" id="field-{{ field.name }}">
                     {% if field.name == "profile_image" %}

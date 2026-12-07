@@ -12,6 +12,8 @@ from django.utils import timezone
 from PIL import Image, ImageOps
 from uuid import uuid4
 
+from .profile_visibility import PUBLIC_PROFILE_LABELS
+
 User = get_user_model()
 
 # =========================
@@ -107,6 +109,8 @@ def validate_username(value):
 # =========================
 # 🔥 ユーザー登録
 # =========================
+
+
 class CustomUserCreationForm(UserCreationForm):
 
     agree = forms.BooleanField(
@@ -658,7 +662,7 @@ class ProfileEditorForm(forms.ModelForm):
                                  required=False, widget=forms.RadioSelect)
     smoking = forms.ChoiceField(label="喫煙", choices=(("", "未選択"), *SMOKING, DECLINE_CHOICE),
                                 required=False, widget=forms.RadioSelect)
-    income = forms.ChoiceField(label="年収（本人のみ）", choices=(("", "未選択"), *INCOME, DECLINE_CHOICE),
+    income = forms.ChoiceField(label="年収", choices=(("", "未選択"), *INCOME, DECLINE_CHOICE),
                                required=False)
     purpose = forms.ChoiceField(label="利用目的", choices=(("", "未選択"), *PURPOSES.items(), DECLINE_CHOICE),
                                  required=False)
@@ -671,12 +675,11 @@ class ProfileEditorForm(forms.ModelForm):
         model = Profile
         fields = (
             "profile_image", "bio", "job", "industry", "drinking", "smoking", "income", "purpose",
-            "show_demographics", "show_tags", "show_region", "allow_matching",
+            *PUBLIC_PROFILE_LABELS, "allow_matching",
         )
         labels = {
             "profile_image": "プロフィール画像", "bio": "自己紹介", "job": "職業", "industry": "業種",
-            "show_demographics": "年代・性別を公開する", "show_tags": "趣味・興味を公開する",
-            "show_region": "都道府県を公開する",
+            **PUBLIC_PROFILE_LABELS,
             "allow_matching": "プロフィール情報をユーザー検索・募集・通話の条件照合に利用する",
         }
         widgets = {

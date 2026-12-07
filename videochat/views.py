@@ -24,7 +24,7 @@ def room_list(request):
             is_live=True,
             is_closed=False
         )
-        .select_related("host")
+        .select_related("host__profile")
         .order_by("-created_at")
     )
 

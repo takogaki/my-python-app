@@ -59,7 +59,8 @@ def traits(user):
         user.gender, user.get_age() or 0, job.pk if job else None, job.category_id if job else None, tags,
         industry=profile.industry_id if profile and profile.allow_matching else None,
         lifestyle=lifestyle_traits(profile, preference.residence_prefecture if preference else ""),
-        use_demographics=bool(profile and (profile.show_demographics or profile.allow_matching)),
+        use_gender=bool(profile and (profile.show_gender or profile.allow_matching)),
+        use_age=bool(profile and (profile.show_age or profile.allow_matching)),
     )
 
 

@@ -102,9 +102,14 @@ class CustomUser(AbstractUser):
         return f"{age // 10 * 10}代" if age is not None and age >= 0 else ""
 
     @property
-    def shows_profile_demographics(self):
+    def public_age_band(self):
         profile = getattr(self, "profile", None)
-        return bool(profile and profile.show_demographics)
+        return self.profile_age_band if profile and profile.show_age else ""
+
+    @property
+    def public_gender(self):
+        profile = getattr(self, "profile", None)
+        return dict(self.GENDER_CHOICES).get(self.gender, "") if profile and profile.show_gender else ""
 
     # =========================
     # プロフ画像（統一）
@@ -268,7 +273,15 @@ class Profile(models.Model):
     industry = models.ForeignKey(JobCategory, on_delete=models.SET_NULL, null=True, blank=True)
     purpose = models.CharField(max_length=20, blank=True)
     declined_fields = models.JSONField(default=list, blank=True)
-    show_demographics = models.BooleanField(default=True)
+    show_bio = models.BooleanField(default=False)
+    show_age = models.BooleanField(default=False, db_column="show_demographics")
+    show_gender = models.BooleanField(default=False)
+    show_job = models.BooleanField(default=False)
+    show_industry = models.BooleanField(default=False)
+    show_drinking = models.BooleanField(default=False)
+    show_smoking = models.BooleanField(default=False)
+    show_income = models.BooleanField(default=False)
+    show_purpose = models.BooleanField(default=False)
     show_tags = models.BooleanField(default=True)
     show_region = models.BooleanField(default=False)
     allow_matching = models.BooleanField(default=False)

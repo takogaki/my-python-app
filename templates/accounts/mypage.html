@@ -27,9 +27,9 @@
             </a>
             <div>
                 <h1 class="profile-name">{{ user.username }} {% if user.is_supporter %}<span title="支援ユーザー">🌸</span>{% endif %}</h1>
-                {% if profile.show_demographics or profile.show_region %}
+                {% if user.public_age_band or user.public_gender or profile.show_region %}
                 <p class="profile-demographics">
-                    {% if profile.show_demographics %}{{ user.profile_age_band }} {{ user.get_gender_display|default_if_none:"" }}{% endif %}
+                    {{ user.public_age_band }} {{ user.public_gender }}
                     {% if profile.show_region %}{{ residence }}{% endif %}
                 </p>
                 {% endif %}
