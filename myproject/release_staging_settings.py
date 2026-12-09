@@ -67,3 +67,5 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = f"no-reply@{host}"
 STRIPE_SECRET_KEY = None
 STRIPE_WEBHOOK_SECRET = None
+
+ERROR_NOTIFICATION_ENVIRONMENT = "staging"

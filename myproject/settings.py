@@ -336,6 +336,8 @@ ADMINS = [
 # 🚨 エラー通知
 # ==============================
 
+ERROR_NOTIFICATION_ENVIRONMENT = "production" if DJANGO_ENV == "production" else "development"
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
