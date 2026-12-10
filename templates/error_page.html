@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ status }} {{ title }}｜SPIRYTUS</title>
+</head>
+<body>
+    <main>
+        <h1>{{ title }}</h1>
+        <p>{{ message }}</p>
+        <p><a href="{% url 'feed' %}">FEEDへ戻る</a></p>
+        {% if status == 404 %}
+        <h2>管理人に知らせる</h2>
+        <form method="post" action="{% url 'accounts:contact_eden' %}">
+            {% csrf_token %}
+            <label for="incident-content">この画面が表示されたときの操作</label>
+            <textarea id="incident-content" name="content" rows="4" required></textarea>
+            <button type="submit">管理人に送信する</button>
+        </form>
+        {% endif %}
+    </main>
+</body>
+</html>

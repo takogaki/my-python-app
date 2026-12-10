@@ -12,6 +12,11 @@ from .sitemaps import StaticViewSitemap
 from django.views.generic import TemplateView
 from django.views.generic.base import RedirectView
 
+handler400 = "myproject.error_views.bad_request"
+handler403 = "myproject.error_views.forbidden"
+handler404 = "myproject.error_views.not_found"
+handler500 = "myproject.error_views.server_error"
+
 sitemaps = {
     'static': StaticViewSitemap,
 }

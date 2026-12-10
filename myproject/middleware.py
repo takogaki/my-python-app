@@ -1,36 +1,32 @@
-from django.utils.deprecation import MiddlewareMixin
-from django.contrib.sessions.models import Session
-from django.contrib.auth import get_user_model
-from django.utils import timezone
+import logging
+
+from django.conf import settings
+from django.contrib.sessions.middleware import SessionMiddleware
+from django.db import InterfaceError, OperationalError
+
+logger = logging.getLogger("myproject.optional_statistics")
 
 
+class VisitorSessionMiddleware(SessionMiddleware):
+    """Count successful HTML visits without requiring a session on error paths."""
 
-User = get_user_model()
-
-class VisitorTrackingMiddleware(MiddlewareMixin):
-    def process_request(self, request):
-        # セッションがない場合は新規作成
-        session_key = request.session.session_key
-        if not session_key:
-            request.session.create()
-
-    @staticmethod
-    def get_active_visitors_count():
-        # アクティブなセッション数を取得
-        return Session.objects.filter(expire_date__gt=timezone.now()).count()
-
-    @staticmethod
-    def get_logged_in_users_count():
-        active_sessions = Session.objects.filter(expire_date__gt=timezone.now())
-
-        user_ids = set(
-            session.get_decoded().get('_auth_user_id')
-            for session in active_sessions
-            if session.get_decoded().get('_auth_user_id') is not None
+    def process_response(self, request, response):
+        session = request.session
+        track_visit = (
+            request.method == "GET"
+            and response.status_code == 200
+            and response.get("Content-Type", "").startswith("text/html")
+            and settings.SESSION_COOKIE_NAME not in request.COOKIES
+            and not session.session_key
+            and not session.modified
         )
+        if not track_visit:
+            return super().process_response(request, response)
 
-        return User.objects.filter(
-            id__in=user_ids,
-            is_superuser=False,
-            is_active=True
-        ).count()
+        session["visitor"] = True
+        try:
+            return super().process_response(request, response)
+        except (OperationalError, InterfaceError) as error:
+            # Only this optional, newly created session is eligible for fallback.
+            logger.warning("Visitor tracking unavailable (%s)", type(error).__name__)
+            return response

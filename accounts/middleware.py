@@ -11,6 +11,9 @@ class TermsAgreementMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
 
         current_path = request.path.rstrip("/")
 
@@ -23,7 +26,7 @@ class TermsAgreementMiddleware:
         ).rstrip("/")
 
         if current_path == logout_path:
-            return self.get_response(request)
+            return None
 
         # =========================
         # 🔥 static/media
@@ -33,7 +36,7 @@ class TermsAgreementMiddleware:
             "/static/",
             "/media/",
         )):
-            return self.get_response(request)
+            return None
 
         # =========================
         # 🔥 favicon等
@@ -48,7 +51,7 @@ class TermsAgreementMiddleware:
             p.rstrip("/")
             for p in public_paths
         ]:
-            return self.get_response(request)
+            return None
 
         # =========================
         # 🔥 ログイン済のみ
@@ -61,7 +64,7 @@ class TermsAgreementMiddleware:
                 request.user.is_superuser
                 or request.path.startswith("/admin/")
             ):
-                return self.get_response(request)
+                return None
 
             profile_edit_path = reverse(
                 "accounts:profile_edit"
@@ -107,4 +110,4 @@ class TermsAgreementMiddleware:
                 if current_path != profile_edit_path:
                     return redirect("accounts:profile_edit")
 
-        return self.get_response(request)
+        return None

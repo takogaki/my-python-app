@@ -178,12 +178,14 @@ INSTALLED_APPS = [
 # ==============================
 # 🧱 ミドルウェア
 # ==============================
+CSRF_FAILURE_VIEW = "myproject.error_views.csrf_failure"
+
 MIDDLEWARE = [
     "csp.middleware.CSPMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
 
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    "myproject.middleware.VisitorSessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
 
@@ -192,7 +194,6 @@ MIDDLEWARE = [
 
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 
-    "myproject.middleware.VisitorTrackingMiddleware",
     "accounts.middleware.TermsAgreementMiddleware",
 ]
 
@@ -229,7 +230,7 @@ ASGI_APPLICATION = "myproject.asgi.application"
 # ==============================
 if "DATABASE_URL" in os.environ:
     DATABASES = {
-        "default": dj_database_url.config(conn_max_age=600, ssl_require=True)
+        "default": dj_database_url.config(conn_max_age=0, ssl_require=True)
     }
 else:
     DATABASES = {
@@ -346,6 +347,7 @@ LOGGING = {
         "require_debug_false": {"()": "django.utils.log.RequireDebugFalse"},
     },
     "handlers": {
+        "optional_statistics": {"class": "logging.StreamHandler", "level": "WARNING"},
         "mail_admins": {
             "level": "ERROR",
             "class": "myproject.error_notifications.SafeAdminEmailHandler",
@@ -354,6 +356,9 @@ LOGGING = {
     },
 
     "loggers": {
+        "myproject.optional_statistics": {
+            "handlers": ["optional_statistics"], "level": "WARNING", "propagate": False,
+        },
         "blog.views": {
             "handlers": ["mail_admins"],
             "level": "ERROR",

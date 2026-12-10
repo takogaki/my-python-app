@@ -245,6 +245,11 @@
         {% block body %}
         {% endblock %}
 
+        <p><small>
+            登録ユーザー {{ user_count|default_if_none:"取得できません" }} ·
+            アクティブな訪問 {{ active_visitors_count|default_if_none:"取得できません" }} ·
+            ログイン中 {{ logged_in_users_count|default_if_none:"取得できません" }}
+        </small></p>
     </main>
 
 

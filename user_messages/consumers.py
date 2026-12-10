@@ -1,5 +1,6 @@
 import json
 
+from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.contrib.auth import get_user_model
 from asgiref.sync import sync_to_async
@@ -21,7 +22,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
     # =========================================================
     # 🔐 DM許可判定
     # =========================================================
-    @sync_to_async
+    @database_sync_to_async
     def can_chat(self, user, recipient):
 
         # =====================================================
@@ -72,7 +73,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # 👤 相手ユーザー取得
         # =====================================================
         try:
-            recipient = await sync_to_async(
+            recipient = await database_sync_to_async(
                 User.objects.get
             )(
                 username=self.username
@@ -180,7 +181,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # 👤 相手取得
         # =====================================================
         try:
-            recipient = await sync_to_async(
+            recipient = await database_sync_to_async(
                 User.objects.get
             )(
                 username=self.username
@@ -222,7 +223,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # =====================================================
         # 💾 DB保存
         # =====================================================
-        message = await sync_to_async(
+        message = await database_sync_to_async(
             Message.objects.create
         )(
             sender=sender,
@@ -233,7 +234,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # =========================
         # 🔔 DB通知作成
         # =========================
-        await sync_to_async(
+        await database_sync_to_async(
             Notification.objects.create
         )(
             recipient=recipient,
@@ -245,7 +246,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # =====================================================
         # 🖼 送信者プロフィール画像
         # =====================================================
-        image_url = await sync_to_async(
+        image_url = await database_sync_to_async(
             self.get_image_url
         )(sender)
 
