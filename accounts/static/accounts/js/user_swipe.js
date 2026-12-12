@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const prevBtn = document.getElementById("prevBtn");
 
     if (!container) return;
+    const legacySwipe = !container.closest(".people-discovery");
 
     function getCards() {
         return Array.from(container.querySelectorAll(".card"));
@@ -56,10 +57,11 @@ document.addEventListener("DOMContentLoaded", function () {
         }, 400);
     }
 
-    nextBtn?.addEventListener("click", () => swipe("right"));
-    prevBtn?.addEventListener("click", () => swipe("left"));
-
-    updateTopCardState();
+    if (legacySwipe) {
+        nextBtn?.addEventListener("click", () => swipe("right"));
+        prevBtn?.addEventListener("click", () => swipe("left"));
+        updateTopCardState();
+    }
 
     /* =========================
        📱 モバイルスワイプ
@@ -70,6 +72,7 @@ document.addEventListener("DOMContentLoaded", function () {
     let isDragging = false;
 
     container.addEventListener("touchstart", (e) => {
+        if (!legacySwipe) return;
         const cards = getCards();
         if (!cards.length) return;
 
@@ -83,7 +86,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     container.addEventListener("touchmove", (e) => {
-        if (!isDragging) return;
+        if (!legacySwipe || !isDragging) return;
 
         const cards = getCards();
         const topCard = cards[0];
@@ -97,7 +100,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     container.addEventListener("touchend", () => {
-        if (!isDragging) return;
+        if (!legacySwipe || !isDragging) return;
 
         const cards = getCards();
         const topCard = cards[0];

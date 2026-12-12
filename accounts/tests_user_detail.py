@@ -130,6 +130,30 @@ class PublicProfileTests(TestCase):
         self.assertNotContains(response, visible.name)
         self.assertNotContains(response, "東京都")
 
+    def test_user_list_bio_sheet_uses_only_public_nonblank_text_and_escapes_it(self):
+        url = reverse("accounts:user_list")
+        profile = Profile.objects.filter(user=self.owner)
+        bio = "最初の行\n" + ("文字" * 80) + "\n<strong>本文の末尾</strong>"
+        profile.update(bio=bio, show_bio=True)
+        public = self.client.get(url)
+        self.assertContains(public, 'aria-haspopup="dialog"')
+        self.assertContains(public, 'class="discovery-bio-preview">最初の行\n')
+        self.assertContains(public, 'class="discovery-bio-source">最初の行\n')
+        self.assertContains(public, "&lt;strong&gt;本文の末尾&lt;/strong&gt;", count=1)
+        self.assertNotContains(public, "<strong>本文の末尾</strong>")
+
+        profile.update(show_bio=False)
+        private = self.client.get(url)
+        self.assertNotContains(private, "最初の行")
+        self.assertNotContains(private, "本文の末尾")
+        self.assertNotContains(private, "discovery-bio-trigger")
+
+        profile.update(show_bio=True, bio="  \n\t")
+        self.assertNotContains(self.client.get(url), "discovery-bio-trigger")
+        profile.update(bio=bio)
+        RecruitBlock.objects.create(blocker=self.owner, blocked=self.viewer)
+        self.assertNotContains(self.client.get(url), "本文の末尾")
+
     def test_user_list_title_queries_do_not_grow_with_card_count(self):
         url = reverse("accounts:user_list")
         SpiritTitle.objects.create(user=self.owner, slot1="card-title-first")

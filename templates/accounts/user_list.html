@@ -87,8 +87,12 @@
                         {% endif %}
                     </div>
 
-                    {% if user.profile.show_bio and user.profile.bio %}
-                    <p class="user-bio">{{ user.profile.bio|linebreaksbr }}</p>
+                    {% if user.profile.show_bio and user.profile.bio.split %}
+                    <button type="button" class="discovery-bio-trigger" aria-haspopup="dialog">
+                        <span class="discovery-bio-preview">{{ user.profile.bio|truncatechars:100 }}</span>
+                        <span class="discovery-bio-label">自己紹介を見る</span>
+                    </button>
+                    <template class="discovery-bio-source">{{ user.profile.bio }}</template>
                     {% endif %}
                 </div>
             </div>
@@ -271,8 +275,20 @@
 {% endif %}
 
 </section>
+
+<dialog class="discovery-bio-dialog" aria-labelledby="discovery-bio-title">
+    <div class="discovery-bio-panel">
+        <header class="discovery-bio-header">
+            <img class="discovery-bio-photo" alt="">
+            <h2 id="discovery-bio-title"></h2>
+            <button type="button" class="discovery-bio-close" aria-label="自己紹介を閉じる" autofocus>×</button>
+        </header>
+        <div class="discovery-bio-text" tabindex="0" role="region" aria-label="自己紹介"></div>
+    </div>
+</dialog>
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'accounts/js/user_swipe.js' %}"></script>
+<script src="{% static 'accounts/js/user_discovery.js' %}"></script>
 {% endblock %}

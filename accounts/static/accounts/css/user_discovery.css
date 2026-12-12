@@ -8,15 +8,30 @@
     background: radial-gradient(ellipse at top, #242637, var(--discovery-bg) 65%);
     color: var(--discovery-ink);
     padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
 }
 
 .user-list-page main.container {
     box-sizing: border-box;
     width: 100%;
     max-width: none;
+    height: 100vh;
+    height: 100svh;
+    min-height: 0;
     margin: 0;
+    overflow-y: auto;
+    overflow-anchor: none;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable both-edges;
+    scroll-padding-block: calc(var(--header-height) + env(safe-area-inset-top))
+        calc(var(--footer-height) + env(safe-area-inset-bottom) + 12px);
     padding: calc(var(--header-height) + env(safe-area-inset-top)) 0
         calc(var(--footer-height) + env(safe-area-inset-bottom) + 26px);
+}
+
+.user-list-page.discovery-bio-open main.container {
+    overflow-y: hidden;
 }
 
 .people-discovery {
@@ -150,7 +165,6 @@
     border-radius: 21px;
     background: var(--discovery-surface);
     box-shadow: 0 14px 40px #0007;
-    touch-action: pan-y pinch-zoom;
 }
 
 .people-discovery .card[data-user-id] {
@@ -162,6 +176,26 @@
     border: 1px solid var(--discovery-line);
     border-radius: inherit;
     background: var(--discovery-surface);
+    visibility: hidden;
+    opacity: 1;
+    transform: none;
+    transition: none;
+}
+
+.people-discovery .card[data-user-id]:first-child {
+    z-index: 2;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.people-discovery .swipe-container.is-turning .card[data-user-id]:nth-child(2) {
+    z-index: 1;
+    visibility: visible;
+}
+
+.people-discovery .swipe-container.is-turning .card[data-user-id]:first-child {
+    background: transparent;
+    pointer-events: none;
 }
 
 .people-discovery .card[data-user-id]::after {
@@ -177,6 +211,25 @@
     position: relative;
     overflow: hidden;
     background: radial-gradient(ellipse at 50% 25%, #35394b, #20232d 72%);
+    touch-action: pinch-zoom;
+    transition: transform .3s ease;
+}
+
+.people-discovery .is-dragging .discovery-portrait {
+    transition: none;
+}
+
+.people-discovery .card:is(.swipe-left, .swipe-right) .discovery-portrait {
+    transition: transform .4s ease, opacity .4s ease;
+    opacity: 0;
+}
+
+.people-discovery .swipe-left .discovery-portrait {
+    transform: translateX(-500px) rotate(-20deg);
+}
+
+.people-discovery .swipe-right .discovery-portrait {
+    transform: translateX(500px) rotate(20deg);
 }
 
 .discovery-photo {
@@ -299,13 +352,143 @@
     background: #1a1e2a;
 }
 
-.people-discovery .profile-card .user-bio {
+.people-discovery .discovery-bio-trigger {
+    display: block;
+    width: 100%;
+    min-height: 44px;
     margin: 6px 0 0;
-    color: #eeedf2;
+    padding: 4px 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font: inherit;
     font-size: 13px;
     line-height: 1.45;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.discovery-bio-preview {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow-wrap: anywhere;
-    opacity: 1;
+    white-space: pre-line;
+}
+
+.discovery-bio-label {
+    display: block;
+    margin-top: 2px;
+    color: var(--discovery-accent);
+    font-weight: 700;
+}
+
+.discovery-bio-dialog {
+    inset: 0;
+    width: min(100% - 32px, 520px);
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--discovery-ink);
+}
+
+.discovery-bio-dialog::backdrop {
+    background: #08090caa;
+}
+
+.discovery-bio-panel {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    max-height: min(84vh, 700px);
+    max-height: min(84dvh, 700px);
+    overflow: hidden;
+    border: 1px solid var(--discovery-line);
+    border-radius: 20px;
+    background: var(--discovery-surface);
+    box-shadow: 0 12px 42px #0009;
+    animation: discovery-bio-slide .22s ease-out both;
+}
+
+.discovery-bio-dialog.is-closing .discovery-bio-panel {
+    animation: discovery-bio-slide-out .18s ease-in both;
+}
+
+@keyframes discovery-bio-slide {
+    from { transform: translateY(100%); opacity: 0; }
+}
+
+@keyframes discovery-bio-slide-out {
+    to { transform: translateY(100%); opacity: 0; }
+}
+
+.discovery-bio-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--discovery-line);
+}
+
+.discovery-bio-photo {
+    width: 48px;
+    height: 48px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--discovery-bg);
+    object-fit: cover;
+}
+
+.discovery-bio-header h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 17px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.discovery-bio-close {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border: 1px solid var(--discovery-line);
+    border-radius: 50%;
+    background: var(--discovery-bg);
+    color: inherit;
+    font: inherit;
+    font-size: 25px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.discovery-bio-text {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 16px;
+    font-size: 15px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.discovery-bio-dialog :focus-visible {
+    outline: 2px solid var(--discovery-accent);
+    outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .discovery-bio-dialog .discovery-bio-panel,
+    .discovery-bio-dialog.is-closing .discovery-bio-panel {
+        animation: none;
+    }
 }
 
 .people-discovery .pc-buttons {
@@ -313,6 +496,7 @@
     align-items: center;
     margin: 0;
     border-top: 1px solid var(--discovery-line);
+    background: var(--discovery-surface);
 }
 
 .people-discovery .pc-buttons > :is(button, a),
@@ -432,7 +616,18 @@
 
 @media (max-width: 579px) {
     .people-discovery .swipe-container {
-        height: clamp(340px, 52vh, 560px);
-        height: clamp(340px, 52svh, 560px);
+        height: clamp(270px, 52vh, 560px);
+        height: clamp(270px, min(52svh, 100svh - 350px), 560px);
+    }
+
+    .discovery-bio-dialog {
+        inset: auto 0 0;
+        width: 100%;
+        margin: 0;
+    }
+
+    .discovery-bio-panel {
+        padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        border-radius: 20px 20px 0 0;
     }
 }
