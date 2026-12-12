@@ -3,23 +3,31 @@
 
 {% block title %}みんな｜SPIRYTUS{% endblock %}
 
+{% block body_class %}user-list-page{% endblock %}
+
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'accounts/css/profile_edit.css' %}">
 <link rel="stylesheet" href="{% static 'accounts/css/user_list.css' %}">
 <link rel="stylesheet" href="{% static 'accounts/css/spirit_title.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'accounts/css/user_discovery.css' %}">
 {% endblock %}
 
 {% block body %}
+<section class="people-discovery" aria-labelledby="people-title">
+<header class="people-heading">
+    <h1 id="people-title">みんな</h1>
+</header>
 {% if request.user.is_authenticated %}
 <form method="get" class="user-discovery">
     <input type="hidden" name="search" value="1">
-    <fieldset class="editor-chips">
+    <fieldset class="discovery-filters">
         <legend>プロフィールの共通点で絞り込む</legend>
         {% for value, label in discovery_options %}
         <label><input type="checkbox" name="similar" value="{{ value }}" {% if value in discovery_filters %}checked{% endif %}> {{ label }}</label>
         {% endfor %}
-        <button type="submit">絞り込む</button>
-        <a href="{% url 'accounts:user_list' %}?search=1">すべてクリア</a>
+        <div class="discovery-filter-actions">
+            <button type="submit">絞り込む</button>
+            <a href="{% url 'accounts:user_list' %}?search=1">すべてクリア</a>
+        </div>
     </fieldset>
 </form>
 {% endif %}
@@ -36,147 +44,149 @@
     </div>
     {% endif %}
 
+    <button type="button" class="nav-arrow left" id="prevBtn" aria-label="前のカード">‹</button>
+    <button type="button" class="nav-arrow right" id="nextBtn" aria-label="次のカード">›</button>
+
     <div class="swipe-container">
-
-        <!-- 左矢印 -->
-        <button type="button" class="nav-arrow left" id="prevBtn">‹</button>
-
-        <!-- 右矢印 -->
-        <button type="button" class="nav-arrow right" id="nextBtn">›</button>
-
         {% for user in users %}
         <div class="card" data-user-id="{{ user.id }}">
 
-            <a href="{% url 'accounts:user_detail' user.username %}">
-                <img src="{{ user.get_profile_image }}" class="card-img" alt="プロフィール画像">
-            </a>
+            <div class="discovery-portrait">
+                <a class="discovery-photo{% if not user.profile.profile_image %} is-placeholder{% endif %}"
+                    href="{% url 'accounts:user_detail' user.username %}" aria-label="{{ user.username }}のプロフィール">
+                    <img src="{{ user.get_profile_image }}" class="card-img" alt="">
+                    {% if not user.profile.profile_image %}<span>写真未登録</span>{% endif %}
+                </a>
 
-            <div class="profile-card">
-            
-                {# 🌟 SPIRITオリジナル称号 #}
-                {% with display_user=user %}
-                {% include "accounts/includes/spirit_title.html" %}
-                {% endwith %}
-            
-                <h2>
-                    {{ user.username }}
-            
-                    {% if request.user.is_authenticated and request.user.verification_status == "verified" %}
-                    <span class="kyc-badge">✔</span>
-                    {% else %}
-                    <span class="kyc-badge gray">未認証</span>
+                <div class="profile-card">
+                    {% with display_user=user %}
+                    {% include "accounts/includes/spirit_title.html" %}
+                    {% endwith %}
+
+                    <div class="discovery-identity">
+                        <h2>{{ user.username }}</h2>
+                        {% if request.user.is_authenticated and request.user.verification_status == "verified" %}
+                        <span class="kyc-badge" aria-label="認証済み">✔</span>
+                        {% else %}
+                        <span class="kyc-badge gray">未認証</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="discovery-meta">
+                        {% if user.public_age_band or user.public_gender %}
+                            {% if user.public_age_band %}<span>{{ user.public_age_band }}</span>{% endif %}
+                            {% if user.public_gender %}<span>{{ user.public_gender }}</span>{% endif %}
+                        {% endif %}
+                        {% if user.profile.show_region and "residence" not in user.profile.declined_fields and user.discovery_region %}
+                            <span>{{ user.discovery_region }}</span>
+                        {% endif %}
+                        {% if user.profile.show_tags and "tags" not in user.profile.declined_fields %}
+                            {% for item in user.profile.discovery_tags %}
+                            <span class="discovery-chip">{{ item.tag.name }}</span>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+
+                    {% if user.profile.show_bio and user.profile.bio %}
+                    <p class="user-bio">{{ user.profile.bio|linebreaksbr }}</p>
                     {% endif %}
-            
-                    {% if user.public_age_band %}, {{ user.public_age_band }}{% endif %}
-                </h2>
+                </div>
+            </div>
 
-                {% if user.public_gender %}
-                <p>{{ user.public_gender }}</p>
+            <div class="pc-buttons">
+
+                {% if is_match_page or user.id in matched_user_ids %}
+
+                {% if request.user.is_authenticated and request.user.verification_status == "verified" %}
+
+                <a href="{% url 'user_messages:send_message' user.username %}" class="chat-btn" aria-label="メッセージを送る">
+                    <!--
+                    category: Communication
+                    version: "2.10"
+                    unicode: "f93f"
+                    -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#607d8b"
+                        stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.5 19h-5.5a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v4" />
+                        <path d="M3 7l9 6l2.983 -1.989l6.017 -4.011" />
+                        <path
+                            d="M18 22l3.35 -3.284a2.143 2.143 0 0 0 .005 -3.071a2.242 2.242 0 0 0 -3.129 -.006l-.224 .22l-.223 -.22a2.242 2.242 0 0 0 -3.128 -.006a2.143 2.143 0 0 0 -.006 3.071l3.355 3.296z" />
+                    </svg>
+
+                </a>
+
+                {% else %}
+
+                <a href="{% url 'accounts:kyc_submit' %}" class="chat-btn lock" aria-label="年齢確認へ進む" title="年齢確認が必要です">
+                    <!--
+                    category: System
+                    version: "2.10"
+                    unicode: "f936"
+                    -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#607d8b"
+                        stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M13 21h-6a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v.5" />
+                        <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" />
+                        <path d="M8 11v-4a4 4 0 1 1 8 0v4" />
+                        <path d="M22 22l-5 -5" />
+                        <path d="M17 22l5 -5" />
+                    </svg>
+
+                </a>
+
                 {% endif %}
 
-                {% if user.profile.show_bio and user.profile.bio %}
-                <p class="user-bio">
-                    {{ user.profile.bio|linebreaksbr }}
-                </p>
-                {% endif %}
+                {% else %}
 
-                <div class="pc-buttons">
-                
-                    {% if is_match_page or user.id in matched_user_ids %}
-                
-                    {% if request.user.is_authenticated and request.user.verification_status == "verified" %}
-                
-                    <a href="{% url 'user_messages:send_message' user.username %}" class="chat-btn">
-                        <!--
-                        category: Communication
-                        version: "2.10"
-                        unicode: "f93f"
-                        -->
-                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#607d8b"
-                            stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M10.5 19h-5.5a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v4" />
-                            <path d="M3 7l9 6l2.983 -1.989l6.017 -4.011" />
-                            <path
-                                d="M18 22l3.35 -3.284a2.143 2.143 0 0 0 .005 -3.071a2.242 2.242 0 0 0 -3.129 -.006l-.224 .22l-.223 -.22a2.242 2.242 0 0 0 -3.128 -.006a2.143 2.143 0 0 0 -.006 3.071l3.355 3.296z" />
-                        </svg>
+                {% if request.user.is_authenticated %}
 
-                    </a>
-                
-                    {% else %}
-                
-                    <a href="{% url 'accounts:kyc_submit' %}" class="chat-btn lock" title="年齢確認が必要です">
-                        <!--
-                        category: System
-                        version: "2.10"
-                        unicode: "f936"
-                        -->
-                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#607d8b"
-                            stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M13 21h-6a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v.5" />
-                            <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" />
-                            <path d="M8 11v-4a4 4 0 1 1 8 0v4" />
-                            <path d="M22 22l-5 -5" />
-                            <path d="M17 22l5 -5" />
-                        </svg>
+                <button type="button" aria-label="LIKE" class="likeBtn
+                    {% if user.id in liked_user_ids %}liked{% endif %}
+                    {% if user.id in matched_user_ids %}matched{% endif %}" data-user-id="{{ user.id }}">
 
-                    </a>
-                
-                    {% endif %}
-                
-                    {% else %}
-                
-                    {% if request.user.is_authenticated %}
-                    
-                    <button type="button" class="likeBtn
-                        {% if user.id in liked_user_ids %}liked{% endif %}
-                        {% if user.id in matched_user_ids %}matched{% endif %}" data-user-id="{{ user.id }}">
-                    
-                        <!-- ライク前 -->
-                        <span class="like-icon default-icon">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    
-                                <path d="M12 20l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.96 6.053" />
-                                <path d="M16 19h6" />
-                                <path d="M19 16v6" />
-                            </svg>
-                        </span>
-                    
-                        <!-- LIKE済み -->
-                        <span class="like-icon liked-icon">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    
-                                <path
-                                    d="M19.5 12.572l-3 2.928m-5.5 3.5a8916.99 8916.99 0 0 0 -6.5 -6.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572" />
-                                <path d="M15 19l2 2l4 -4" />
-                            </svg>
-                        </span>
-                    
-                    </button>
-                    
-                    {% else %}
-                    
-                    <button type="button" class="guest-like-btn guestLikeBtn">
-                    
-                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    
+                    <!-- ライク前 -->
+                    <span class="like-icon default-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+
                             <path d="M12 20l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.96 6.053" />
                             <path d="M16 19h6" />
                             <path d="M19 16v6" />
-                    
                         </svg>
-                    
-                    </button>
-                    
-                    {% endif %}
-                    {% endif %}
-                
-                </div>
+                    </span>
+
+                    <!-- LIKE済み -->
+                    <span class="like-icon liked-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+
+                            <path
+                                d="M19.5 12.572l-3 2.928M11 19l-6.5 -6.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572" />
+                            <path d="M15 19l2 2l4 -4" />
+                        </svg>
+                    </span>
+
+                </button>
+
+                {% else %}
+
+                <button type="button" class="guest-like-btn guestLikeBtn" aria-label="LIKEするには登録">
+
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+
+                        <path d="M12 20l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.96 6.053" />
+                        <path d="M16 19h6" />
+                        <path d="M19 16v6" />
+
+                    </svg>
+
+                </button>
+
+                {% endif %}
+                {% endif %}
 
             </div>
-
         </div>
 
         <!-- とりあえず一旦クローズあとで復活させるかも -->
@@ -225,11 +235,11 @@
 
     <div class="empty-actions">
         <a href="{% url 'accounts:user_list' %}" class="btn primary">
-            👀 ユーザーを見る
+            ユーザーを見る
         </a>
 
         <a href="{% url 'accounts:profile_edit' %}" class="btn ghost">
-            🛠 プロフィールを充実させる
+            プロフィールを充実させる
         </a>
     </div>
 
@@ -260,6 +270,7 @@
 
 {% endif %}
 
+</section>
 {% endblock %}
 
 {% block extra_js %}

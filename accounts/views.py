@@ -26,7 +26,7 @@ from videos.recruit_access import is_blocked
 from accounts.models import SavedPost, JobCategory      # 保存した投稿
 from user_messages.models import Message   # メッセージ（※名前は実物に合わせて）
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, F, Exists, OuterRef, Subquery
+from django.db.models import Count, Q, F, Exists, OuterRef, Subquery, Prefetch, Case, When
 from django.utils.encoding import force_str, force_bytes
 from django.utils.decorators import method_decorator
 from .forms import ActivateProfileImageForm, CustomUserCreationForm, UserForm, ProfileEditorForm, ProfileForm, KYCForm, SpiritTitleForm
@@ -37,7 +37,7 @@ from collections import defaultdict
 from itertools import groupby
 from .utils import compatibility, save_page_log
 from random_call.models import CallSession
-from .profile_catalog import DECLINED, DRINKING, INCOME, PURPOSES, SMOKING, catalog_groups
+from .profile_catalog import DECLINED, DRINKING, INCOME, PREFECTURES, PURPOSES, SMOKING, catalog_groups
 from .profile_editing import apply_profile_changes, discard_rolled_back_avatar
 from .profile_matching import discover_people
 from .profile_progress import PROFILE_ITEMS, profile_progress, residence
@@ -79,7 +79,26 @@ def user_list(request):
             request.session["profile_search_filters"] = discovery_filters
         elif "similar" not in request.GET:
             discovery_filters = request.session.get("profile_search_filters", [])
-    users = discover_people(users, request.user, discovery_filters).select_related("profile")
+    users = discover_people(users, request.user, discovery_filters).select_related(
+        "profile", "spirit_title",
+    ).annotate(
+        discovery_region=Case(
+            When(
+                profile__show_region=True,
+                recruitpreference__residence_prefecture__in=PREFECTURES,
+                then=F("recruitpreference__residence_prefecture"),
+            ),
+        ),
+    ).prefetch_related(
+        Prefetch(
+            "profile__profile_tags",
+            queryset=ProfileTag.objects.filter(
+                profile__show_tags=True, level__in=(1, 2, 3),
+                tag__is_active=True, tag__category__is_active=True,
+            ).select_related("tag").order_by("pk")[:2],
+            to_attr="discovery_tags",
+        ),
+    )
 
     matched_user_ids = []
     liked_user_ids = []

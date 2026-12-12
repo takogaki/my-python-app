@@ -1,4 +1,6 @@
+from django.db import connection
 from django.test import Client, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from blog.models import Post, PrivateImage, PrivatePost, PrivateVideo
@@ -105,6 +107,42 @@ class PublicProfileTests(TestCase):
             self.assertNotContains(response, text)
         self.assertEqual(self.client.get(reverse("blog:private_image", args=[image.pk])).status_code, 404)
         self.assertEqual(self.client.get(reverse("blog:private_video", args=[private.pk])).status_code, 404)
+
+    def test_user_list_honors_field_visibility_and_retired_tags(self):
+        group = TagCategory.objects.create(name="card-fixture")
+        inactive = Tag.objects.create(category=group, name="retired-list-marker", is_active=False)
+        visible = Tag.objects.create(category=group, name="public-list-marker")
+        for tag in (inactive, visible):
+            ProfileTag.objects.create(profile=self.owner.profile, tag=tag, level=2)
+        Profile.objects.filter(user=self.owner).update(
+            show_age=False, show_gender=False, show_bio=False, bio="hidden-list-marker",
+            show_region=True, show_tags=True,
+        )
+        RecruitPreference.objects.create(user=self.owner, residence_prefecture="legacy-private-region")
+        url = reverse("accounts:user_list")
+        response = self.client.get(url)
+        self.assertContains(response, visible.name)
+        for value in (inactive.name, "hidden-list-marker", "legacy-private-region", "30代", "女性"):
+            self.assertNotContains(response, value)
+        Profile.objects.filter(user=self.owner).update(show_tags=False, show_region=False)
+        RecruitPreference.objects.filter(user=self.owner).update(residence_prefecture="東京都")
+        response = self.client.get(url)
+        self.assertNotContains(response, visible.name)
+        self.assertNotContains(response, "東京都")
+
+    def test_user_list_title_queries_do_not_grow_with_card_count(self):
+        url = reverse("accounts:user_list")
+        SpiritTitle.objects.create(user=self.owner, slot1="card-title-first")
+        with CaptureQueriesContext(connection) as single:
+            self.assertContains(self.client.get(url), "card-title-first")
+        for index in range(5):
+            user = member(f"title-user-{index}")
+            SpiritTitle.objects.create(user=user, slot1=f"extra-card-title-{index}")
+        with CaptureQueriesContext(connection) as many:
+            self.assertContains(self.client.get(url), "extra-card-title-4")
+        for queries in (single, many):
+            self.assertEqual(sum('"accounts_spirittitle"' in query["sql"] for query in queries), 1)
+        self.assertEqual(len(single), len(many))
 
     def test_existing_like_dm_and_footprint_permissions(self):
         dm = reverse("user_messages:send_message", args=[self.owner.username])
