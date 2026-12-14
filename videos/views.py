@@ -285,12 +285,14 @@ def upload(request):
     protected_media = staging_media.enabled()
     status = 400
 
-    if media_type == "video":
+    if media_type == "video" and not protected_media:
         error = "動画アップロードは準備中です。画像またはテキストを投稿できます。"
-    elif media_type != "image" or request.FILES.keys() - {"media"}:
+    elif media_type not in ("image", "video") or request.FILES.keys() - {"media"}:
         error = "画像またはテキストを投稿してください。"
     elif "\x00" in caption or len(caption) > 20000:
         error = "本文は20,000文字以内で入力してください。"
+    elif media_type == "video" and len(images) != 1:
+        error = "動画は1本だけ選択してください。"
     elif not images and not caption.strip():
         error = "本文を入力するか、画像を選択してください。"
     elif protected_media and (len(images) > 6 or any(item.size > staging_media.MAX_BYTES for item in images)):
@@ -300,24 +302,29 @@ def upload(request):
         saved = False
         try:
             validator = forms.ImageField(error_messages={"invalid_image": "有効な画像ファイルを選択してください。"})
-            for image in images:
-                validator.clean(image)
+            if media_type == "image":
+                for image in images:
+                    validator.clean(image)
             for image in images:
                 if protected_media:
-                    asset = staging_media.save_original(image, "image")
+                    asset = staging_media.save_original(image, media_type)
                 else:
                     asset = uploader.upload_resource(image, type="upload", resource_type="image")
                 assets.append(asset)
             with transaction.atomic():
                 # The existing image card also renders text-only posts.
-                post = PostVideo.objects.create(user=request.user, media_type="image", caption=caption)
-                PostVideoImage.objects.bulk_create([
-                    PostVideoImage(post=post, image=asset) for asset in assets
-                ])
+                video = f"{assets[0].public_id}.{assets[0].format}" if media_type == "video" else ""
+                post = PostVideo.objects.create(
+                    user=request.user, media_type=media_type, caption=caption, video=video,
+                )
+                if media_type == "image":
+                    PostVideoImage.objects.bulk_create([
+                        PostVideoImage(post=post, image=asset) for asset in assets
+                    ])
             saved = True
         except ValidationError as exc:
             error = exc.messages[0]
-        except (DatabaseError, CloudinaryError, RequestException, OSError):
+        except (DatabaseError, CloudinaryError, RequestException, OSError, StagingQuotaExceeded):
             logger.error("Feed post save failed")
             error = "投稿を保存できませんでした。少し待ってからお試しください。"
             status = 503
@@ -325,8 +332,8 @@ def upload(request):
             if not saved:
                 for asset in assets:
                     try:
-                        if protected_media and getattr(settings, "STAGING_LOCAL_MEDIA", False):
-                            default_storage.delete(f"{asset.public_id}.{asset.format}")
+                        if protected_media:
+                            staging_media.delete_original(asset)
                         else:
                             uploader.destroy(asset.public_id, type=asset.type, resource_type="image")
                     except (CloudinaryError, RequestException, OSError):
@@ -595,6 +602,17 @@ def cleanup_new_recruit_image(image):
         return False
 
 
+def render_recruit_save_failure(request, template, context):
+    try:
+        return render(request, template, context(), status=503)
+    except DatabaseError:
+        # An unavailable catalog or context processor must not mask the
+        # original save failure. This page has no request context or DB reads.
+        return HttpResponse(
+            render_to_string("videos/recruit_save_unavailable.html"), status=503,
+        )
+
+
 @never_cache
 @login_required
 def recruit_create(request):
@@ -661,10 +679,15 @@ def recruit_create(request):
         return render_create(draft_fields(request.POST), token or uuid.uuid4(), error.messages, 400,
                              list(getattr(error, "error_dict", ())))
     except RECRUIT_SAVE_ERRORS:
-        cleanup_pending = not cleanup_new_recruit_image(saved_image)
+        cleanup_pending = stage == "save_image" or not cleanup_new_recruit_image(saved_image)
         capture_recruit_save_failure(request, "create", stage, cleanup_pending=cleanup_pending)
-        return render_create(draft_fields(request.POST), token or uuid.uuid4(),
-                             ["募集を保存できませんでした。時間をおいてもう一度お試しください。"], 503)
+        return render_recruit_save_failure(request, "videos/recruit_create.html", lambda: {
+            **recruit_form_context(),
+            "draft_fields": draft_fields(request.POST),
+            "creation_token": token or uuid.uuid4(),
+            "recruit_errors": ["募集を保存できませんでした。時間をおいてもう一度お試しください。"],
+            "photo_needs_reselection": bool(request.FILES),
+        })
     request.session.pop(draft_key, None)
     messages.success(request, "募集を作成しました。")
     return redirect("recruit_detail", pk=recruit.pk)
@@ -753,14 +776,14 @@ def recruit_edit(request, pk):
         return redirect("recruit_edit", pk=pk)
 
     except RECRUIT_SAVE_ERRORS:
-        cleanup_pending = not cleanup_new_recruit_image(saved_image)
+        cleanup_pending = stage == "save_image" or not cleanup_new_recruit_image(saved_image)
         capture_recruit_save_failure(request, "edit", stage, cleanup_pending=cleanup_pending)
-        return render(request, "videos/recruit_edit.html", {
+        return render_recruit_save_failure(request, "videos/recruit_edit.html", lambda: {
             **recruit_form_context(original),
             "draft_fields": draft_fields(request.POST),
             "save_failed": True,
             "photo_needs_reselection": bool(request.FILES),
-        }, status=503)
+        })
     messages.success(request, "募集内容を更新しました。")
     return redirect("recruit_detail", pk=pk)
 
