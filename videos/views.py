@@ -30,6 +30,7 @@ from accounts.profile_catalog import available_choices, catalog_groups
 from accounts.spirit import grant_if_complete, lock_profile_owner, schedule_celebration
 from accounts.utils import save_page_log
 from advertisements.utils import get_random_advertisements
+from myproject.error_notifications import capture_recruit_save_failure
 from myproject.staging_storage import StagingQuotaExceeded
 
 from . import staging_media
@@ -578,6 +579,22 @@ def recruit_form_context(recruit=None):
     return context
 
 
+RECRUIT_SAVE_ERRORS = (DatabaseError, CloudinaryError, RequestException, OSError, StagingQuotaExceeded)
+
+
+def cleanup_new_recruit_image(image):
+    """Try cleanup only for a new, known image whose lack of references is confirmed."""
+    if image is None:
+        return True
+    try:
+        # A commit can succeed even when its acknowledgement is lost.
+        if not Recruit.objects.filter(image=image.name).exists():
+            image.delete(save=False)
+        return True
+    except RECRUIT_SAVE_ERRORS:
+        return False
+
+
 @never_cache
 @login_required
 def recruit_create(request):
@@ -609,12 +626,14 @@ def recruit_create(request):
 
     token = None
     saved_image = None
+    stage = "lookup"
     try:
         token = create_token(request.POST.get("creation_token"))
         if token:
             duplicate = Recruit.objects.filter(user=request.user, creation_token=token).first()
             if duplicate:
                 return redirect("recruit_detail", pk=duplicate.pk)
+        stage = "validate"
         fields = read_recruit_fields(request)
         audience, industries, conditions = read_recruit_audience(request, fields)
         fields.update(audience)
@@ -622,30 +641,28 @@ def recruit_create(request):
             return render_create(draft_fields(request.POST), token or uuid.uuid4(),
                                  ["募集の作成回数が上限に達しました。少し待ってからお試しください。"], 429)
         photo = fields.pop("image", None)
+        stage = "write_recruit"
         with transaction.atomic():
             if token:
                 recruit, created = Recruit.objects.get_or_create(user=request.user, creation_token=token, defaults=fields)
             else:
                 recruit, created = Recruit.objects.create(user=request.user, **fields), True
             if created:
+                stage = "save_conditions"
                 save_recruit_conditions(recruit, conditions, industries)
                 if photo:
+                    stage = "save_image"
                     recruit.image.save(photo.name, photo.file, save=False)
                     saved_image = recruit.image
+                    stage = "save_image_reference"
                     recruit.save(update_fields=["image"])
+            stage = "commit"
     except ValidationError as error:
         return render_create(draft_fields(request.POST), token or uuid.uuid4(), error.messages, 400,
                              list(getattr(error, "error_dict", ())))
-    except (DatabaseError, CloudinaryError, RequestException, OSError, StagingQuotaExceeded) as error:
-        logger.error("Recruit creation failed (%s)", type(error).__name__)
-        if saved_image:
-            try:
-                # In autocommit the failed transaction has ended. Retain the
-                # asset if the commit actually succeeded before the disconnect.
-                if not Recruit.objects.filter(image=saved_image.name).exists():
-                    saved_image.delete(save=False)
-            except (DatabaseError, CloudinaryError, RequestException, OSError) as cleanup_error:
-                logger.error("Recruit image cleanup failed (%s)", type(cleanup_error).__name__)
+    except RECRUIT_SAVE_ERRORS:
+        cleanup_pending = not cleanup_new_recruit_image(saved_image)
+        capture_recruit_save_failure(request, "create", stage, cleanup_pending=cleanup_pending)
         return render_create(draft_fields(request.POST), token or uuid.uuid4(),
                              ["募集を保存できませんでした。時間をおいてもう一度お試しください。"], 503)
     request.session.pop(draft_key, None)
@@ -668,56 +685,82 @@ def recruit_edit(request, pk):
         })
     if not within_limit("edit", request.user.pk, 30, 3600):
         return JsonResponse({"error": "募集の編集回数が上限に達しました。"}, status=429)
+    original = recruit
+    saved_image = None
+    stage = "validate"
     try:
         fields = read_recruit_fields(request)
+        photo = fields.pop("image", None)
+        stage = "lookup"
+        with transaction.atomic():
+            recruit = lock_recruit(queryset, pk=pk)
+            if recruit.status in ("closed", "cancel"):
+                messages.error(request, "終了または中止した募集は編集できません。")
+                return redirect("recruit_detail", pk=pk)
+            try:
+                stage = "validate"
+                audience, industries, conditions = read_recruit_audience(request, fields, recruit)
+                fields.update(audience)
+            except ValidationError as error:
+                request.session[draft_key] = draft_fields(request.POST)
+                messages.error(request, " ".join(error.messages))
+                return redirect("recruit_edit", pk=pk)
+            approved_count = recruit.approved_count
+            if fields["max_people"] < approved_count:
+                request.session[draft_key] = draft_fields(request.POST)
+                messages.error(request, f"参加確定の{approved_count}人より少ない人数には変更できません。")
+                return redirect("recruit_edit", pk=pk)
+
+            # Free-form legacy area data stays in storage and remains hidden.
+            if not fields["prefecture"] and recruit.prefecture and not recruit.public_area:
+                fields.pop("prefecture")
+            time_changed = any(getattr(recruit, name) != fields[name] for name in ("start_time", "end_time"))
+            location_changed = any(getattr(recruit, name) != fields[name] for name in ("place", "latitude", "longitude"))
+            was_full = recruit.status == "full"
+            if location_changed:
+                fields["meeting_paused"] = True
+            if time_changed or location_changed or recruit.meeting_release != fields["meeting_release"]:
+                fields["meeting_published"] = False
+                fields["meeting_notification_sent"] = False
+            for name, value in fields.items():
+                setattr(recruit, name, value)
+            recruit.status = "full" if approved_count >= recruit.max_people else "open"
+            stage = "write_recruit"
+            recruit.save(update_fields=[*fields, "status", "updated_at"])
+            stage = "save_conditions"
+            save_recruit_conditions(recruit, conditions, industries)
+            stage = "update_participation"
+            if time_changed:
+                recruit.participants.filter(attendance_confirmed=True).update(attendance_confirmed=False)
+            stage = "notify"
+            if was_full and recruit.status == "open":
+                notify_waitlist(recruit)
+            if not recruit.is_moderated and (time_changed or location_changed):
+                change = "開催日時と集合場所" if time_changed and location_changed else "開催日時" if time_changed else "集合場所"
+                notify_participants(recruit, f"参加予定の募集の{change}が変更されました。")
+            if not was_full and recruit.status == "full":
+                notify_users([recruit.user_id], "作成した募集が満員になりました。")
+            if photo:
+                stage = "save_image"
+                recruit.image.save(photo.name, photo.file, save=False)
+                saved_image = recruit.image
+                stage = "save_image_reference"
+                recruit.save(update_fields=["image"])
+            stage = "commit"
     except ValidationError as error:
         request.session[draft_key] = draft_fields(request.POST)
         messages.error(request, " ".join(error.messages))
         return redirect("recruit_edit", pk=pk)
 
-    with transaction.atomic():
-        recruit = lock_recruit(queryset, pk=pk)
-        if recruit.status in ("closed", "cancel"):
-            messages.error(request, "終了または中止した募集は編集できません。")
-            return redirect("recruit_detail", pk=pk)
-        try:
-            audience, industries, conditions = read_recruit_audience(request, fields, recruit)
-            fields.update(audience)
-        except ValidationError as error:
-            request.session[draft_key] = draft_fields(request.POST)
-            messages.error(request, " ".join(error.messages))
-            return redirect("recruit_edit", pk=pk)
-        approved_count = recruit.approved_count
-        if fields["max_people"] < approved_count:
-            request.session[draft_key] = draft_fields(request.POST)
-            messages.error(request, f"参加確定の{approved_count}人より少ない人数には変更できません。")
-            return redirect("recruit_edit", pk=pk)
-
-        # Free-form legacy area data stays in storage and remains hidden.
-        if not fields["prefecture"] and recruit.prefecture and not recruit.public_area:
-            fields.pop("prefecture")
-        time_changed = any(getattr(recruit, name) != fields[name] for name in ("start_time", "end_time"))
-        location_changed = any(getattr(recruit, name) != fields[name] for name in ("place", "latitude", "longitude"))
-        was_full = recruit.status == "full"
-        if location_changed:
-            fields["meeting_paused"] = True
-        if time_changed or location_changed or recruit.meeting_release != fields["meeting_release"]:
-            fields["meeting_published"] = False
-            fields["meeting_notification_sent"] = False
-        for name, value in fields.items():
-            setattr(recruit, name, value)
-        recruit.status = "full" if approved_count >= recruit.max_people else "open"
-        recruit.save(update_fields=[*fields, "status", "updated_at"])
-        save_recruit_conditions(recruit, conditions, industries)
-        if time_changed:
-            recruit.participants.filter(attendance_confirmed=True).update(attendance_confirmed=False)
-        if was_full and recruit.status == "open":
-            notify_waitlist(recruit)
-        if not recruit.is_moderated and (time_changed or location_changed):
-            change = "開催日時と集合場所" if time_changed and location_changed else "開催日時" if time_changed else "集合場所"
-            notify_participants(recruit, f"参加予定の募集の{change}が変更されました。")
-        if not was_full and recruit.status == "full":
-            notify_users([recruit.user_id], "作成した募集が満員になりました。")
+    except RECRUIT_SAVE_ERRORS:
+        cleanup_pending = not cleanup_new_recruit_image(saved_image)
+        capture_recruit_save_failure(request, "edit", stage, cleanup_pending=cleanup_pending)
+        return render(request, "videos/recruit_edit.html", {
+            **recruit_form_context(original),
+            "draft_fields": draft_fields(request.POST),
+            "save_failed": True,
+            "photo_needs_reselection": bool(request.FILES),
+        }, status=503)
     messages.success(request, "募集内容を更新しました。")
     return redirect("recruit_detail", pk=pk)
 

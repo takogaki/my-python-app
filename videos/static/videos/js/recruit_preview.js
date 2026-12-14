@@ -48,7 +48,6 @@
         const city = form.elements.required_residence_municipality;
         if (gender.value !== "all") conditions.push(gender.selectedOptions[0].textContent.trim());
         if (area?.value) conditions.push("必須・居住エリア " + area.value + (city?.value ? " " + city.selectedOptions[0].textContent.trim() : ""));
-        if (form.elements.requires_verification.checked) conditions.push("必須・本人確認済み");
         const term = document.createElement("dt");
         const value = document.createElement("dd");
         term.textContent = "募集条件";

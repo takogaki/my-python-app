@@ -71,6 +71,13 @@
         <form method="post" enctype="multipart/form-data" class="recruit-edit-form recruit-form">
 
             {% csrf_token %}
+            {% if save_failed %}
+            <section class="recruit-errors" role="alert">
+                <strong>募集の変更を保存できませんでした。</strong>
+                <p>入力内容を表示しています。時間をおいてもう一度お試しください。</p>
+                {% if photo_needs_reselection %}<p>写真を変更する場合は、もう一度選択してください。</p>{% endif %}
+            </section>
+            {% endif %}
 
             <!-- =========================
                  📍 開催場所GPS
@@ -252,7 +259,8 @@
                 </label>
             
             
-                <input type="file" id="recruit_image" name="image" accept="image/*" capture="environment" hidden>
+                <input type="file" id="recruit_image" name="image" accept="image/*" capture="environment" hidden aria-describedby="recruit-photo-privacy">
+                {% include "videos/recruit_photo_privacy.html" %}
             
             
                 <small>

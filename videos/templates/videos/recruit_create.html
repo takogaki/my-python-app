@@ -86,8 +86,9 @@
 
             <div class="recruit-field recruit-photo-field">
                 <label for="recruit_image">募集画像 <small>任意</small></label>
-                <input type="file" id="recruit_image" name="image" accept="image/*">
+                <input type="file" id="recruit_image" name="image" accept="image/*" aria-describedby="recruit-photo-privacy">
                 <p id="recruit-photo-status" role="status" aria-live="polite">画像を1枚選べます（10 MBまで）。</p>
+                {% include "videos/recruit_photo_privacy.html" %}
                 <div id="recruit-photo-preview" hidden>
                     <img id="recruit-photo-preview-image" alt="選択した募集画像">
                     <button type="button" id="recruit-photo-remove">画像を取り外す</button>

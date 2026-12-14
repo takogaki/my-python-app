@@ -22,6 +22,7 @@ from django.views.decorators.http import require_safe
 
 from .models import PostVideo, PostVideoImage, Recruit
 from .recruit_access import is_blocked, visible_recruits
+from .recruit_discovery import audience_visible_recruits
 from .recruit_safety import within_limit
 
 MAX_BYTES = 20 * 1024 * 1024
@@ -167,10 +168,10 @@ def staging_local_media(request, name):
     if not re.fullmatch(r"recruits/[a-f0-9]{32}\.jpg", name):
         raise Http404
     recruit = get_object_or_404(Recruit, image=name)
-    if recruit.user_id != request.user.pk and not visible_recruits(
-        Recruit.objects.filter(is_active=True, pk=recruit.pk), request.user,
-    ).exists():
-        raise Http404
+    if recruit.user_id != request.user.pk:
+        visible = visible_recruits(Recruit.objects.filter(is_active=True, pk=recruit.pk), request.user)
+        if not audience_visible_recruits(visible, request.user).exists():
+            raise Http404
     if not within_limit("stage-feed-media", request.user.pk, 90, 60):
         return HttpResponse(status=429)
     return local_response(request, name)
