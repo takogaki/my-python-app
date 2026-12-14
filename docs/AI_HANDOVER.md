@@ -1,5 +1,9 @@
 # ChatGPT と Codex の引き継ぎ
 
+## 2026-12-14 募集レビュー追加修正
+
+募集レビュー追加修正の基準 `1bb98732a1ecc8bf2ee242a942b600e2ff57730a`、アプリ差分 `583288fdfdad15aa430e3cefa9e1f1dc858a3eb4`、ブランチ `codex/recruit-create-stability`。編集POSTの503、既存画像の保持、新画像の条件付き回収、通知とRenderログの照合を隔離検証済み。ステージング用メディア差分との競合はBRANCHESを参照。候補は未push・未配備。
+
 ## 2026-12-14 募集作成レビュー候補
 
 募集のレビュー候補は `codex/recruit-create-stability` のアプリ差分 `75fb2faa06043db4b9c0b87d873f8d805e771c67`。基準はGitHub main `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。入口は `/videos/recruit/create/`。有効な最小入力はカテゴリーとタイトル。400・429・503の再表示、本人確認状態に依存しない応募、必須条件のFeed・近隣・詳細・共有制御を確認する。実障害の例外は未特定。隔離試験はTESTING、配備状態はDEPLOYMENTを参照。

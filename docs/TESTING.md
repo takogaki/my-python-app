@@ -1,5 +1,9 @@
 # テスト方法と実施結果
 
+## 2026-12-14 募集レビュー追加修正
+
+隔離PostgreSQL・Redisで222件成功、失敗0、スキップ0。Django標準のマイグレーション差分確認とJavaScript 2件も成功。二重タップはJavaScriptイベント模擬、通信切断後は同じトークンの再送で模擬した。実機・実Cloudinary・位置情報拒否・実運用SMTP・実際の回線切断は未検証。
+
 ## 2026-12-14 募集作成レビュー候補
 
 試験の入口は `python manage.py test --settings=myproject.recruit_test_settings`、`node --test videos/tests_js/*.cjs`、`python manage.py makemigrations --check --dry-run --settings=myproject.recruit_test_settings`。Chrome 390/360/1280pxで横はみ出しを確認し、隔離SQLite上でカテゴリーとタイトルからの公開を確認。隔離PostgreSQL 18.7・RedisでDjango 215件すべて成功・スキップ0。隔離SQLiteは215件中201件成功・14件スキップ。JavaScript 1件成功、マイグレーション差分なし。iOS Safari・Android実機、位置情報拒否の実ブラウザー操作、実Cloudinaryは未確認。

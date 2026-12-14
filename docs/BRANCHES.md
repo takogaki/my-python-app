@@ -1,5 +1,9 @@
 # ブランチ監査
 
+## 2026-12-14 募集レビュー追加修正
+
+レビュー基準 `1bb98732a1ecc8bf2ee242a942b600e2ff57730a`、アプリ差分 `583288fdfdad15aa430e3cefa9e1f1dc858a3eb4`。現在の本番mainは `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`、ステージングLiveは `3c88058071cc470a830104ad7fd2c1a930d28fd6`。後者は候補の祖先。未統合のメディア修正 `fc5f9ff25d08eee38f3d4182527a32b2b7281ef4` との試験統合では `videos/views.py` が競合。掲示板ワークツリーには未コミットのステージング起動設定があり、候補に混ぜていない。
+
 ## 2026-12-14 募集作成レビュー候補
 
 レビュー用ローカルブランチ `codex/recruit-create-stability` は `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5` 起点。アプリ差分の先端 `75fb2faa06043db4b9c0b87d873f8d805e771c67`。旧募集リリースブランチ `release/feed-recruit-phase5` は `560ff9872f533611850914b0b14e7894e33ae817`。候補は未push・未統合。
