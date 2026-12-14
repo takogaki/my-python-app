@@ -2,6 +2,39 @@
     const form = document.querySelector(".recruit-create-form");
     if (!form) return;
 
+    const examples = {
+        drink: "例：今日、一緒に飲みに行きませんか？",
+        food: "例：焼肉を食べに行ける人募集！",
+        karaoke: "例：カラオケに行きませんか？",
+        cafe: "例：土曜日にカフェで話しませんか？",
+        sports: "例：週末に一緒にバドミントンしませんか？",
+        game: "例：一緒にゲームで遊びませんか？",
+        drive: "例：週末のドライブ仲間募集",
+        study: "例：一緒に資格の勉強をしませんか？",
+    };
+    function updateTitleExample() {
+        const category = form.querySelector('[name="category"]:checked')?.value;
+        form.elements.title.placeholder = examples[category] || "例：週末のイベントに一緒に行きませんか？";
+    }
+    form.addEventListener("change", (event) => {
+        if (event.target.name === "category") updateTitleExample();
+    });
+    updateTitleExample();
+
+    const invalid = document.getElementById("recruitInvalidFields");
+    if (invalid) {
+        for (const name of JSON.parse(invalid.textContent)) {
+            for (const input of form.querySelectorAll(`[name="${CSS.escape(name)}"]`)) {
+                input.setAttribute("aria-invalid", "true");
+                let group = input.closest("details");
+                while (group) {
+                    group.open = true;
+                    group = group.parentElement.closest("details");
+                }
+            }
+        }
+    }
+
     const dateShortcuts = form.querySelector("[data-date-shortcuts]");
     const {start_time: start, end_time: end, max_people: people, image} = form.elements;
     const startDate = new Intl.DateTimeFormat("en-CA", {
@@ -29,6 +62,7 @@
     for (const button of form.querySelectorAll("[data-people-step]")) {
         button.hidden = false;
         button.addEventListener("click", () => {
+            if (people.value === "") people.value = "2";
             if (button.dataset.peopleStep === "1") people.stepUp();
             else people.stepDown();
             people.dispatchEvent(new Event("input", {bubbles: true}));

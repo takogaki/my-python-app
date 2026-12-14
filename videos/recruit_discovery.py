@@ -15,13 +15,46 @@ from .recruit_access import PREFECTURES, visible_recruits
 
 def discover_recruits(user):
     now = timezone.now()
-    return visible_recruits(
+    queryset = visible_recruits(
         Recruit.objects.filter(is_active=True, status__in=("open", "full"))
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
         .filter(Q(end_time__isnull=True) | Q(end_time__gt=now))
         .filter(Q(start_time__isnull=True) | Q(start_time__gt=now)),
         user,
     )
+
+    return audience_visible_recruits(queryset, user)
+
+
+def audience_visible_recruits(queryset, user):
+    from .recruit_profile import demographic_match, with_audience_match
+
+    queryset = with_target_requirements(queryset)
+    unrestricted = Q(audience_mode="none", target_gender="all") | Q(audience_mode="preferred")
+    if not user.is_authenticated:
+        return queryset.filter(unrestricted | Q(
+            audience_mode="legacy", target_gender="all", required_age_bands=0,
+            required_residence_prefecture="", has_job_requirements=False, has_tag_requirements=False,
+        ))
+
+    profile = Profile.objects.select_related("job").filter(user=user).first()
+    preference = RecruitPreference.objects.filter(user=user, residence_matching=True).first()
+    queryset, demographics = demographic_match(queryset, user, profile, preference)
+    current = Recruit.objects.filter(pk=OuterRef("pk"))
+    jobs = Q(has_job_requirements=False)
+    if profile and profile.job_id and profile.allow_matching:
+        jobs |= Q(Exists(current.filter(
+            Q(required_jobs=profile.job_id) | Q(required_job_categories=profile.job.category_id),
+        )))
+    tags = Q(has_tag_requirements=False)
+    if profile and (profile.show_tags or profile.allow_matching):
+        tags |= Q(Exists(current.filter(required_tags__in=profile.profile_tags.filter(
+            level__in=(1, 2, 3),
+        ).values("tag_id"))))
+    mandatory = demographics & jobs & tags & (
+        Q(audience_mode="legacy") | Q(audience_mode="required", audience_match=1)
+    )
+    return with_audience_match(queryset, profile).filter(Q(user=user) | unrestricted | mandatory)
 
 
 def with_profile_matches(queryset, user):

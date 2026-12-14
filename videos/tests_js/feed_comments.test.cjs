@@ -36,6 +36,8 @@ test("comment loading and posting keep API text out of HTML and validate URLs", 
     const count = new Element("span");
     const input = { value: text, focus() {} };
     const feed = new Element("div");
+    feed.dataset = {};
+
     feed.querySelectorAll = () => [];
     const modal = new Element("div");
     const listeners = new Map();

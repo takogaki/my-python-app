@@ -399,7 +399,6 @@ Spirytus動画｜SPIRYTUS
                             {% if recruit.has_tag_requirements %} 趣味条件あり{% endif %}
                         </p>
                         {% endif %}
-                        {% if recruit.requires_verification %}<p>本人確認済みユーザーを募集</p>{% endif %}
                         {% if request.user.is_authenticated %}
                         <form method="post" action="{% url 'set_recruit_favorite' recruit.id %}" class="feed-favorite">
                             {% csrf_token %}

@@ -22,7 +22,6 @@ from django.template.loader import render_to_string
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
@@ -31,9 +30,11 @@ from accounts.profile_catalog import available_choices, catalog_groups
 from accounts.spirit import grant_if_complete, lock_profile_owner, schedule_celebration
 from accounts.utils import save_page_log
 from advertisements.utils import get_random_advertisements
+from myproject.staging_storage import StagingQuotaExceeded
 
 from . import staging_media
 from .context_processors import unread_recruit_messages
+from .forms import RecruitFieldsForm
 from .models import (
     PostVideo, PostVideoComment, PostVideoImage, PostVideoLike, Recruit, RecruitBlock,
     RecruitChatMessage, RecruitChatRead, RecruitChatRoom, RecruitFavorite, RecruitParticipant,
@@ -44,16 +45,16 @@ from .recruit_access import (
     is_blocked, lock_recruit, meeting_candidates, can_access_chat, signal_access_change, visible_recruits,
 )
 from .recruit_discovery import (
-    discover_recruits, filter_recruits, limited_integer, with_profile_matches,
+    audience_visible_recruits, discover_recruits, filter_recruits, limited_integer, with_profile_matches,
     with_target_requirements, with_viewer_state,
 )
 from .recruit_notifications import notify_meeting_released, notify_participants, notify_users
-from .recruit_safety import clean_recruit_image, public_location_warning, within_limit
+from .recruit_safety import within_limit
 from .recruit_drafts import copy_public_fields, create_token, draft_fields
 from .recruit_areas import checked_municipality
 from .recruit_profile import (
     AGE_BANDS, MODE_CHOICES, RECRUIT_GENDERS, age_band_mask, audience_choices, audience_matches,
-    choices_for_editor, demographic_match, demographic_allowed, read_audience, with_audience_match,
+    choices_for_editor, demographic_allowed, read_audience,
 )
 from .recruit_publication import MEETING_RELEASE_CHOICES, can_view_meeting, has_meeting_window, meeting_is_released
 
@@ -67,8 +68,6 @@ logger = logging.getLogger(__name__)
 def can_apply_with_profile(user, recruit):
     if user.pk == recruit.user_id:
         return True
-    if recruit.requires_verification and not user.is_verified:
-        return False
     if recruit.audience_mode in ("none", "preferred"):
         return True
     profile = getattr(user, "profile", None)
@@ -116,66 +115,13 @@ def recruitment_restricted(user):
 def eligible_recruits(queryset, user):
     if not user.is_authenticated or recruitment_restricted(user):
         return queryset.none()
-    profile = Profile.objects.select_related("job").filter(user=user).first()
-    residence = RecruitPreference.objects.filter(user=user, residence_matching=True).first()
-    now = timezone.now()
-    queryset, required_profile = demographic_match(queryset, user, profile, residence)
-    queryset = with_audience_match(queryset, profile).filter(
+    return queryset.filter(
         status="open", approved_total__lt=F("max_people"),
-    ).exclude(user=user).filter(Q(start_time__isnull=True) | Q(start_time__gt=now)).filter(
-        Q(viewer_status__isnull=True) | Q(viewer_status="cancelled")
+    ).exclude(user=user).filter(
+        Q(start_time__isnull=True) | Q(start_time__gt=timezone.now()),
+        Q(viewer_status__isnull=True) | Q(viewer_status="cancelled"),
     )
-    if not user.is_verified:
-        queryset = queryset.filter(requires_verification=False)
-    current = Recruit.objects.filter(pk=OuterRef("pk"))
-    job_matches = Q(has_job_requirements=False)
-    if profile and profile.job_id and profile.allow_matching:
-        job_matches |= Q(Exists(current.filter(
-            Q(required_jobs=profile.job_id) | Q(required_job_categories=profile.job.category_id),
-        )))
-    tag_matches = Q(has_tag_requirements=False)
-    if profile and (profile.show_tags or profile.allow_matching):
-        tag_matches |= Q(Exists(current.filter(
-            required_tags__in=profile.profile_tags.filter(level__in=(1, 2, 3)).values("tag_id"),
-        )))
-    mandatory = (
-        required_profile & job_matches & tag_matches
-        & (Q(audience_mode="legacy") | Q(audience_mode="required", audience_match=1))
-    )
-    return queryset.filter(Q(audience_mode__in=("none", "preferred")) | mandatory)
 
-
-
-def eligible_recruits(queryset, user):
-    if not user.is_authenticated or recruitment_restricted(user):
-        return queryset.none()
-    profile = Profile.objects.select_related("job").filter(user=user).first()
-    residence = RecruitPreference.objects.filter(user=user, residence_matching=True).first()
-    now = timezone.now()
-    queryset, required_profile = demographic_match(queryset, user, profile, residence)
-    queryset = with_audience_match(queryset, profile).filter(
-        status="open", approved_total__lt=F("max_people"),
-    ).exclude(user=user).filter(Q(start_time__isnull=True) | Q(start_time__gt=now)).filter(
-        Q(viewer_status__isnull=True) | Q(viewer_status="cancelled")
-    )
-    if not user.is_verified:
-        queryset = queryset.filter(requires_verification=False)
-    current = Recruit.objects.filter(pk=OuterRef("pk"))
-    job_matches = Q(has_job_requirements=False)
-    if profile and profile.job_id and profile.allow_matching:
-        job_matches |= Q(Exists(current.filter(
-            Q(required_jobs=profile.job_id) | Q(required_job_categories=profile.job.category_id),
-        )))
-    tag_matches = Q(has_tag_requirements=False)
-    if profile and (profile.show_tags or profile.allow_matching):
-        tag_matches |= Q(Exists(current.filter(
-            required_tags__in=profile.profile_tags.filter(level__in=(1, 2, 3)).values("tag_id"),
-        )))
-    mandatory = (
-        required_profile & job_matches & tag_matches
-        & (Q(audience_mode="legacy") | Q(audience_mode="required", audience_match=1))
-    )
-    return queryset.filter(Q(audience_mode__in=("none", "preferred")) | mandatory)
 
 @never_cache
 def feed(request):
@@ -241,8 +187,6 @@ def feed(request):
             "place", "latitude", "longitude",
         ).annotate(approved_total=Coalesce(Subquery(approved), Value(0)))
         if request.user.is_authenticated:
-            gender = RECRUIT_GENDERS.get(request.user.gender)
-            recruits = recruits.filter(Q(audience_mode="preferred") | Q(target_gender__in=("all", gender) if gender else ("all",)))
             recruits = with_viewer_state(recruits, request.user)
             if recruit_only:
                 recruits = with_profile_matches(recruits, request.user)
@@ -324,16 +268,6 @@ def feed(request):
         "filter_jobs": available_choices(JobCategory.objects.order_by("order", "pk")) if recruit_only else (),
         "filter_tags": catalog_groups("tag") if recruit_only else (),
     })
-
-
-def recruit_coordinates(request):
-    latitude, longitude = (request.POST.get(field) for field in ("latitude", "longitude"))
-    if not latitude and not longitude:
-        return None, None
-    latitude, longitude = float(latitude), float(longitude)
-    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
-        raise ValueError
-    return latitude, longitude
 
 
 # =========================
@@ -583,40 +517,18 @@ def save_recruit_conditions(recruit, conditions, industries):
     recruit.audience_industries.set(industries)
 
 
-def recruit_datetime(value):
-    if not value:
-        return None
-    parsed = parse_datetime(value)
-    if parsed is None:
-        raise ValueError
-    return timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
-
-
 def read_recruit_fields(request):
     post = request.POST
-    fields = {
-        name: post.get(name, "").strip()
-        for name in ("title", "description", "place", "prefecture", "category", "industry")
-    }
-    fields["meeting_release"] = post.get("meeting_release", "manual")
-    if fields["meeting_release"] not in dict(MEETING_RELEASE_CHOICES):
-        raise ValidationError("集合場所の公開方法を選択してください。")
-    if public_location_warning(*(fields[name] for name in ("title", "description", "industry", "place"))):
-        raise ValidationError("公開するタイトル・本文・業界欄から住所、地図URL、座標、集合場所の名称を取り除いてください。")
-    fields["target_gender"] = post.get("target_gender", "all")
-    fields["requires_verification"] = post.get("requires_verification") == "1"
-    if not fields["title"]:
-        raise ValidationError("募集タイトルを入力してください。")
-    if any(len(fields[name]) > maximum for name, maximum in (
-        ("title", 100), ("place", 100), ("industry", 50), ("description", 10000),
-    )):
-        raise ValidationError("タイトル・本文・集合場所・業界の文字数を確認してください。")
-    if fields["prefecture"] and fields["prefecture"] not in PREFECTURES:
-        raise ValidationError("都道府県を一覧から選択してください。")
-    if fields["category"] not in dict(Recruit.CATEGORY_CHOICES) or fields["target_gender"] not in dict(Recruit.GENDER_CHOICES):
-        raise ValidationError("カテゴリーと募集対象を選択してください。")
-
-    fields["municipality"] = checked_municipality(post.get("municipality", ""), fields["prefecture"])
+    form = RecruitFieldsForm(post, request.FILES)
+    if not form.is_valid():
+        raise ValidationError({
+            name: [f"{form.fields[name].label}：{message}" if name in form.fields else message
+                   for message in errors]
+            for name, errors in form.errors.items()
+        })
+    fields = form.cleaned_data
+    if not fields["image"]:
+        fields.pop("image")
     residence = post.get("required_residence_prefecture", "")
     if residence and residence not in PREFECTURES:
         raise ValidationError("対象の居住都道府県を選択してください。")
@@ -629,22 +541,6 @@ def read_recruit_fields(request):
     if post.get("audience_mode") == "none":
         fields.update(target_gender="all", required_age_bands=0,
                       required_residence_prefecture="", required_residence_municipality="")
-    fields["max_people"] = limited_integer(post.get("max_people", "2"))
-    if fields["max_people"] is None:
-        raise ValidationError("募集人数は1人以上で設定してください。")
-    try:
-        fields["latitude"], fields["longitude"] = recruit_coordinates(request)
-    except (TypeError, ValueError) as exc:
-        raise ValidationError("地図の地点が正しくありません。") from exc
-    try:
-        start, end, expires = map(recruit_datetime, (post.get("start_time"), post.get("end_time"), post.get("expires_at")))
-        if (start and end and start >= end) or (start and expires and expires > start) or (end and expires and expires > end):
-            raise ValueError
-    except ValueError as exc:
-        raise ValidationError("日時を確認してください。") from exc
-    fields.update(start_time=start, end_time=end, expires_at=expires)
-    if image := clean_recruit_image(request.FILES.get("image")):
-        fields["image"] = image
     return fields
 
 
@@ -686,15 +582,20 @@ def recruit_form_context(recruit=None):
 @login_required
 def recruit_create(request):
     draft_key = f"recruit-draft:{request.user.pk}"
+    def render_create(initial, token, errors=(), status=200, invalid_fields=()):
+        return render(request, "videos/recruit_create.html", {
+            **recruit_form_context(), "draft_fields": initial, "creation_token": token,
+            "recruit_errors": errors, "invalid_fields": invalid_fields,
+            "photo_needs_reselection": bool(request.FILES),
+        }, status=status)
+
     if request.method != "POST":
         initial = request.session.get(draft_key, {})
         copy_id = limited_integer(request.GET.get("copy"))
         if copy_id:
             source = get_object_or_404(Recruit, user=request.user, pk=copy_id)
             initial = copy_public_fields(source)
-        return render(request, "videos/recruit_create.html", {
-            **recruit_form_context(), "draft_fields": initial, "creation_token": uuid.uuid4(),
-        })
+        return render_create(initial, uuid.uuid4())
     if request.POST.get("action") == "discard_draft":
         request.session.pop(draft_key, None)
         messages.success(request, "下書きを削除しました。")
@@ -706,28 +607,47 @@ def recruit_create(request):
         messages.success(request, "下書きを保存しました。写真は公開時に選択してください。")
         return redirect("recruit_management")
 
+    token = None
+    saved_image = None
     try:
         token = create_token(request.POST.get("creation_token"))
         if token:
             duplicate = Recruit.objects.filter(user=request.user, creation_token=token).first()
             if duplicate:
                 return redirect("recruit_detail", pk=duplicate.pk)
-        if not within_limit("create", request.user.pk, 5, 3600):
-            return JsonResponse({"error": "募集の作成回数が上限に達しました。"}, status=429)
         fields = read_recruit_fields(request)
         audience, industries, conditions = read_recruit_audience(request, fields)
         fields.update(audience)
+        if not within_limit("create", request.user.pk, 5, 3600):
+            return render_create(draft_fields(request.POST), token or uuid.uuid4(),
+                                 ["募集の作成回数が上限に達しました。少し待ってからお試しください。"], 429)
+        photo = fields.pop("image", None)
+        with transaction.atomic():
+            if token:
+                recruit, created = Recruit.objects.get_or_create(user=request.user, creation_token=token, defaults=fields)
+            else:
+                recruit, created = Recruit.objects.create(user=request.user, **fields), True
+            if created:
+                save_recruit_conditions(recruit, conditions, industries)
+                if photo:
+                    recruit.image.save(photo.name, photo.file, save=False)
+                    saved_image = recruit.image
+                    recruit.save(update_fields=["image"])
     except ValidationError as error:
-        request.session[draft_key] = draft_fields(request.POST)
-        messages.error(request, error.message)
-        return redirect("recruit_create")
-    with transaction.atomic():
-        if token:
-            recruit, created = Recruit.objects.get_or_create(user=request.user, creation_token=token, defaults=fields)
-        else:
-            recruit, created = Recruit.objects.create(user=request.user, **fields), True
-        if created:
-            save_recruit_conditions(recruit, conditions, industries)
+        return render_create(draft_fields(request.POST), token or uuid.uuid4(), error.messages, 400,
+                             list(getattr(error, "error_dict", ())))
+    except (DatabaseError, CloudinaryError, RequestException, OSError, StagingQuotaExceeded) as error:
+        logger.error("Recruit creation failed (%s)", type(error).__name__)
+        if saved_image:
+            try:
+                # In autocommit the failed transaction has ended. Retain the
+                # asset if the commit actually succeeded before the disconnect.
+                if not Recruit.objects.filter(image=saved_image.name).exists():
+                    saved_image.delete(save=False)
+            except (DatabaseError, CloudinaryError, RequestException, OSError) as cleanup_error:
+                logger.error("Recruit image cleanup failed (%s)", type(cleanup_error).__name__)
+        return render_create(draft_fields(request.POST), token or uuid.uuid4(),
+                             ["募集を保存できませんでした。時間をおいてもう一度お試しください。"], 503)
     request.session.pop(draft_key, None)
     messages.success(request, "募集を作成しました。")
     return redirect("recruit_detail", pk=recruit.pk)
@@ -752,7 +672,7 @@ def recruit_edit(request, pk):
         fields = read_recruit_fields(request)
     except ValidationError as error:
         request.session[draft_key] = draft_fields(request.POST)
-        messages.error(request, error.message)
+        messages.error(request, " ".join(error.messages))
         return redirect("recruit_edit", pk=pk)
 
     with transaction.atomic():
@@ -765,7 +685,7 @@ def recruit_edit(request, pk):
             fields.update(audience)
         except ValidationError as error:
             request.session[draft_key] = draft_fields(request.POST)
-            messages.error(request, error.message)
+            messages.error(request, " ".join(error.messages))
             return redirect("recruit_edit", pk=pk)
         approved_count = recruit.approved_count
         if fields["max_people"] < approved_count:
@@ -1010,7 +930,7 @@ def recruit_detail(request, pk):
     user = request.user
     queryset = Recruit.objects.defer("place", "latitude", "longitude")
     recruit = get_object_or_404(queryset, pk=pk)
-    if recruit.user_id != user.pk and not visible_recruits(queryset, user).filter(pk=pk).exists():
+    if recruit.user_id != user.pk and not audience_visible_recruits(visible_recruits(queryset, user), user).filter(pk=pk).exists():
         raise Http404
     is_owner = user.is_authenticated and recruit.user_id == user.pk
     if not recruit.is_active and not is_owner:
@@ -1060,6 +980,7 @@ def recruit_detail(request, pk):
 @require_safe
 def share_recruit(request, pk):
     queryset = visible_recruits(Recruit.objects.filter(is_active=True, status__in=("open", "full")), request.user)
+    queryset = audience_visible_recruits(queryset, request.user)
     if not request.user.is_authenticated:
         queryset = queryset.filter(status="open", target_gender="all")
     recruit = queryset.filter(pk=pk).only("category", "prefecture", "municipality", "start_time", "end_time").first()
@@ -1433,7 +1354,7 @@ def recruit_residence(request):
             raise ValidationError("都道府県を選択してください。")
         municipality = checked_municipality(request.POST.get("residence_municipality", ""), prefecture)
     except ValidationError as error:
-        messages.error(request, error.message)
+        messages.error(request, " ".join(error.messages))
         return redirect("recruit_management")
     owner = lock_profile_owner(request.user.pk)
     RecruitPreference.objects.update_or_create(user=owner, defaults={
