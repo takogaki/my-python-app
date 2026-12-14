@@ -1,5 +1,9 @@
 # テスト方法と実施結果
 
+## 2026-12-15 募集統合検証
+
+隔離PostgreSQL 18.7・Redisで228件成功、失敗・スキップ0。node --test videos/tests_js/*.cjs は2件成功。makemigrations --check --dry-run は変更なし。障害は注入、一部は実コミットに例外を重ねて再現。実機、実サービス未検証。
+
 ## 2026-12-14 募集レビュー追加修正
 
 隔離PostgreSQL・Redisで222件成功、失敗0、スキップ0。Django標準のマイグレーション差分確認とJavaScript 2件も成功。二重タップはJavaScriptイベント模擬、通信切断後は同じトークンの再送で模擬した。実機・実Cloudinary・位置情報拒否・実運用SMTP・実際の回線切断は未検証。

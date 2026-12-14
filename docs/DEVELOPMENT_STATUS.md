@@ -1,5 +1,9 @@
 # 開発状況とローカル作業
 
+## 2026-12-15 募集統合検証
+
+隔離PostgreSQL・Redis 228件成功、失敗・スキップ0。JavaScript 2件成功。候補は未push・未配備。
+
 ## 2026-12-14 募集レビュー追加修正
 
 追加修正 `583288fdfdad15aa430e3cefa9e1f1dc858a3eb4` を隔離PostgreSQL・Redisで確認。Django 222件成功、失敗・スキップ0。JavaScript 2件成功。Render稼働環境は読み取り確認のみ。共有ZIPはローカル保管。

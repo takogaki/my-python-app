@@ -1,5 +1,9 @@
 # ChatGPT と Codex の引き継ぎ
 
+## 2026-12-15 募集統合検証
+
+統合検証ブランチは codex/recruit-staging-integration。ステージングLiveから開始し、統合アプリSHAは 28de60cb6da5d98670bdde74553e2dffb03cd3ea。同時投稿・編集障害・メディア保護を隔離検証済み。計画と承認条件はDEPLOYMENTを参照。
+
 ## 2026-12-14 募集レビュー追加修正
 
 募集レビュー追加修正の基準 `1bb98732a1ecc8bf2ee242a942b600e2ff57730a`、アプリ差分 `583288fdfdad15aa430e3cefa9e1f1dc858a3eb4`、ブランチ `codex/recruit-create-stability`。編集POSTの503、既存画像の保持、新画像の条件付き回収、通知とRenderログの照合を隔離検証済み。ステージング用メディア差分との競合はBRANCHESを参照。候補は未push・未配備。
