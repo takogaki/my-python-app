@@ -1,0 +1,60 @@
+# 機能台帳
+
+## 2026-12-14 募集作成レビュー候補
+
+募集作成がタイトルとカテゴリーから可能。写真・日時・地域は任意。人数は主催者を除く1〜100人で空欄時は2人。写真、公開プレビュー、下書き、地図手入力を維持。必須プロフィール条件は一覧と詳細でも適用する。
+
+確認日時 2026-12-12 16:21 JST。GitHub `main` `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。ローカル `security/p0-fixes` `3ae6c9914f8be893d3883f60359c83accae66707` と作業ツリーは別基準。
+
+基準は GitHub main。表の「実装済み」はコード上の入口と処理の確認。「開発中」は作業ツリーにある追加差分。既定ブランチの各アプリのテスト実行は [TESTING.md](TESTING.md) を参照。各機能の実ブラウザー試験、現時点の本番反映、外部サービス連携試験は未確認。12月10日の過去の本番疎通範囲は [DEPLOYMENT.md](DEPLOYMENT.md)。モデル・ルートの一覧は [DATABASE.md](DATABASE.md)・[API_REFERENCE.md](API_REFERENCE.md)。
+
+| 機能 | コード・範囲 | 状態と確認事項 |
+| --- | --- | --- |
+| 登録・ログイン・退会・パスワード | accounts の View/Form、CustomUser、/accounts/、Django auth | 実装済み。無効アカウント・退会の既存データとの整合、復旧メールを確認 |
+| メール認証 | accounts の signup/activate、CustomUser、SMTP | 実装済み。送達・期限・トークン再使用を確認。ログインと連動 |
+| 本人・年齢確認 | accounts KYCSubmission / VerificationLog、/accounts/kyc/ と運営審査 | main に実装済み。環境フラグがあり受付稼働は未確認。審査証跡・期限削除・AgeDocument は作業ツリーで開発中。書類の保管・閲覧権限が要検証 |
+| マイページ・プロフィール・公開範囲 | accounts/profile系・templates/accounts、Profile・ProfileTag、/accounts/mypage/ と users/ | main に実装済み。公開範囲と探索カードを更新。作業ツリーにも編集・公開条件の変更。DM・募集・マッチへの波及を確認 |
+| プロフィール達成率・報酬 | accounts/profile_progress 系、ProfileCompletionGrant、アカウントのマイページ | main にコードあり。作業ツリーに集計・報酬処理の変更。重複付与と欠落項目を確認 |
+| ユーザー検索・タグ・職種 | accounts のユーザー一覧・タグ画面・カタログ、Tag/Job系 | 実装済み。非公開項目と検索条件の組み合わせ、既存選択肢の移行を確認 |
+| Feed・投稿・コメント・保存・反応 | videos views/静的資材、PostVideo系、/feed/・/videos/ | 実装済み。JSコメント試験1件失敗。投稿ポリシー、公開状態、保存・SPIRIT連動を確認 |
+| 掲示板・コメント・投稿保存 | blog views/forms/validators、Post・Comment・PostLike・SavedPost、/blog/ | 実装済み。掲示板系ブランチは main 到達済み。一時制限・投稿際のURLと画像扱い、既存投稿表示に注意 |
+| 非公開コレクション | blog の private_*、PrivatePost / PrivateImage / PrivateVideo、/blog/ | main と collection に実装済み。本人限定のメディア取得・公開切替の試験が必要 |
+| 募集・待機・参加・集合・チャット | videos/recruit_*、Recruit・RecruitParticipant・RecruitWaitlist・RecruitChat*、/videos/recruit/、WS | main に実装済み。Phase 5由来。作業ツリーに並行整理あり。集合場所の開示、応募・承認、通知、ブロックの整合性を確認 |
+| 位置・距離・地図 | locations views/utils、UserLocation、/locations/ と募集位置UI | 距離・募集検索の入口を確認。Google Mapsの実通信・プロバイダ設定は未確認。位置の公開条件と精度を確認 |
+| LIKE・相互マッチ | accounts views、UserLike・Match、/accounts/like/・matches/ | 実装済み。作業ツリーに対象条件・表示差分。相互成立とDMの認可を確認 |
+| 足跡 | accounts の詳細と footprints、Footprint | 実装済み。閲覧者・訪問先の表示条件と重複集計を確認 |
+| DM | user_messages views/consumers、Message、/user_messages/、WS | 実装済み。作業ツリーにアクセス制御差分。相手との関係・停止ユーザー・既読を HTTP/WS 双方で検証 |
+| ランダム通話 | random_call views/consumers/config/turn、CallSession / CallPreference / CallReport、/random-call/、WS | main に実装済み、公開条件は環境依存。作業ツリーで選好と安全対策を並行変更。参加者限定・TURN・再接続は未確認 |
+| LIVE配信 | videochat views/consumers、VideoRoom・JoinRequest・RoomParticipant、/videochat/、WS | main にルーム・視聴・参加を実装済み。共同操作とLiveKitはローカル開発中。権限・切断・ジョブ再試行要検証 |
+| 通知・お知らせ | notifications、accounts/consumers、diary のお知らせ、Notification / SiteNotice、/notifications/ と WS | 実装済み。未読反映、リンク先アクセス、募集・マッチ連動を確認 |
+| SPIRIT・称号 | accounts のユーザー・称号・達成報酬、Feed LIKE、通話報酬、マイページ | 実装済み。付与の原子性・重複、残高と表示の整合を確認 |
+| 広告・収益化 | advertisements、Advertisement、管理画面とテンプレート、EXTERNAL_ADS設定 | 広告表示コードあり。配信の稼働・収益化・決済は未確認 |
+| 通報・ブロック | blog Report/CommentReport、videos RecruitReport/RecruitBlock、random_call CallReport、該当画面の操作 | 機能別に実装済み。アプリ共通のブロック効力と対応状況は未確認。通報閲覧・通知と疎通を検証 |
+| 運営機能 | 各 admin.py、Django /admin/、本人確認・通報・ユーザー・広告 | 実装済み。スタッフ権限の実割当は未確認 |
+| 自動処理・定期実行 | 各 management/commands、障害メール、募集リマインダー | コマンドの存在を確認。Render cron等の実行設定は未確認。LiveKit outbox・審査書類削除は作業ツリー |
+| SNS共有・外部埋め込み | videos の recruit_share、blog の動画埋め込み・検証 | ブラウザー共有・外部動画の入口を実装済み。SNSログイン・自動投稿は未確認。共有情報の公開条件に注意 |
+| 日記・お知らせ・サイト導線 | diary Page・LikeRecord、/diary/、サイトお知らせ、問い合わせ・規約・robots/sitemap | 実装済み。公開範囲、匿名・会員の反応、問い合わせメールを確認 |
+| PWA・ネイティブ | static/manifest.json、templates/service-worker.js、共通テンプレート | PWA資材あり。端末試験・ネイティブ配布は未確認 |
+| 障害応答・通知 | myproject error_views / error_notifications / middleware | main に400/403/404/500応答と診断の実装あり。過去404の配備記録あり。実障害に対する通知到達は未確認 |
+
+個別のコミット系統は [BRANCHES.md](BRANCHES.md)。各機能の旧ブランチでの完全な同等性は未確認。対照は対象の SHA を指定し、該当アプリのモデル・URL・テストを比較する。
+
+## ブランチ別の追加機能のコード確認
+
+代表的なモデル宣言・ルートの有無。— は記載した指標を確認できない状態。同じ宣言があっても仕様・動作・配備は個別に確認する。ローカルの既存先端は [BRANCHES.md](BRANCHES.md) のSHAに対応する。
+
+| ブランチまたはSHA | 掲示板非公開コレクション | 募集待機 | プロフィール報酬 | 通話選好 | 審査書類分離 | LIVE LiveKit連携 | 独立障害画面 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `codex/spirytus-500-diagnostics` | あり | あり | あり | あり | — | — | — |
+| `codex/spirytus-blog-collection` | あり | あり | — | — | — | — | — |
+| `codex/spirytus-blog-release` | — | — | — | — | — | — | — |
+| `codex/spirytus-dec06-hotfix` | あり | あり | あり | あり | — | — | — |
+| `codex/spirytus-dec06-image-url` | あり | あり | あり | あり | — | — | — |
+| `codex/spirytus-dec06-staging-media` | あり | あり | あり | あり | — | — | — |
+| `codex/spirytus-isolate-error-pages` | あり | あり | あり | あり | — | — | あり |
+| `codex/spirytus-pwa-install-prompt` | あり | あり | あり | あり | — | — | — |
+| `main` | あり | あり | あり | あり | — | — | あり |
+| `release/feed-recruit-phase5` | — | あり | — | — | — | — | — |
+| `00a9072` | — | — | — | — | — | — | — |
+| `3ae6c99` | — | — | — | — | — | — | — |
+| `作業ツリー` | — | あり | あり | あり | あり | あり | — |

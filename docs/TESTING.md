@@ -1,0 +1,16 @@
+# テスト方法と実施結果
+
+## 2026-12-14 募集作成レビュー候補
+
+試験の入口は `python manage.py test --settings=myproject.recruit_test_settings`、`node --test videos/tests_js/*.cjs`、`python manage.py makemigrations --check --dry-run --settings=myproject.recruit_test_settings`。Chrome 390/360/1280pxで横はみ出しを確認し、隔離SQLite上でカテゴリーとタイトルからの公開を確認。隔離PostgreSQL 18.7・RedisでDjango 215件すべて成功・スキップ0。隔離SQLiteは215件中201件成功・14件スキップ。JavaScript 1件成功、マイグレーション差分なし。iOS Safari・Android実機、位置情報拒否の実ブラウザー操作、実Cloudinaryは未確認。
+
+確認日時 2026-12-12 16:21 JST。GitHub `main` `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。ローカル `security/p0-fixes` `3ae6c9914f8be893d3883f60359c83accae66707` と作業ツリーは別基準。
+
+一時ディレクトリに GitHub main のアーカイブを展開し、既存Python環境の Django 5.2.19 を利用。実行環境から通常の環境変数を除外し、`myproject.recruit_test_settings` のインメモリSQLite、キャッシュ、チャンネル層を使用した。
+
+| コマンド | 結果 |
+| --- | --- |
+| `python manage.py test accounts blog videos diary locations notifications user_messages random_call videochat advertisements myproject --settings=myproject.recruit_test_settings --noinput` | 209件検出、195件成功・14件スキップ、失敗0。Django system check 指摘なし |
+| `node --test videos/tests_js/feed_comments.test.cjs` | 1件失敗。テスト側89行目の読み込みで `focusPost` 参照時に TypeError |
+
+上記はmainの試験結果。ローカルの既存作業や他ブランチの機能試験、本番疎通には適用しない。スキップ条件の例は PostgreSQL 行ロックと隔離 Redis。PostgreSQL・Redis・ブラウザー等の構成はそれぞれ別途実行し、適用した設定・サービスの種類、テスト件数・スキップ理由、失敗内容、基準SHAを記録する。募集向け隔離設定、ランダム通話専用設定、リリースステージング設定はリポジトリの各 settings モジュールを参照。試験で実SMTP・実ストレージ・本番DBに接続しない。

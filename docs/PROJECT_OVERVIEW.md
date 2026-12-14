@@ -1,0 +1,24 @@
+# SPIRYTUS プロジェクト概要
+
+## 2026-12-14 募集作成レビュー候補
+
+募集はログイン済みのユーザーがカテゴリー・タイトルから作成できる。本人確認の有無は作成・応募の判定に使わず、アカウント・募集制限、定員、必須プロフィール条件を引き続き判定する。
+
+確認日時 2026-12-12 16:21 JST。GitHub `main` `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。ローカル `security/p0-fixes` `3ae6c9914f8be893d3883f60359c83accae66707` と作業ツリーは別基準。
+
+SPIRYTUS は、投稿、交流、募集、メッセージ、通話を一つのWebサービスで提供する。中心画面は Feed。Django のテンプレートとブラウザーJavaScriptで画面を提供し、リアルタイム機能は Channels を使用する。
+
+| パス | 担当 |
+| --- | --- |
+| myproject/、manage.py | 設定、HTTP/ASGI/WSGIの入口、ミドルウェア、障害応答 |
+| accounts/ | ユーザー、公開範囲、本人確認、訪問・LIKE・マッチ、SPIRIT |
+| blog/、diary/ | 掲示板、投稿・コメント・通報・コレクション、日記・サイトお知らせ |
+| videos/、locations/ | Feed・投稿メディア、募集・参加・チャット、位置と距離 |
+| user_messages/、notifications/ | DM、通知、未読・開封 |
+| random_call/、videochat/ | ランダム通話、LIVEルーム・参加 |
+| advertisements/ | 広告配置・管理と外部広告表示の設定 |
+| templates/、static/、各アプリ内 templates/・static/ | 共通画面、アプリ画面、CSS・JS・PWA |
+| 各アプリの migrations/ と tests* | スキーマ履歴、テスト |
+| docs/ | 設計・開発状況・運用・AI引き継ぎ |
+
+[システム構成](ARCHITECTURE.md) · [機能台帳](FEATURES.md) · [AI引き継ぎ](AI_HANDOVER.md)

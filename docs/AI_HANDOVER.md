@@ -1,0 +1,32 @@
+# ChatGPT と Codex の引き継ぎ
+
+## 2026-12-14 募集作成レビュー候補
+
+募集のレビュー候補は `codex/recruit-create-stability` のアプリ差分 `75fb2faa06043db4b9c0b87d873f8d805e771c67`。基準はGitHub main `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。入口は `/videos/recruit/create/`。有効な最小入力はカテゴリーとタイトル。400・429・503の再表示、本人確認状態に依存しない応募、必須条件のFeed・近隣・詳細・共有制御を確認する。実障害の例外は未特定。隔離試験はTESTING、配備状態はDEPLOYMENTを参照。
+
+確認日時 2026-12-12 16:21 JST。GitHub `main` `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。ローカル `security/p0-fixes` `3ae6c9914f8be893d3883f60359c83accae66707` と作業ツリーは別基準。
+
+SPIRYTUSは、Feed、掲示板、募集、プロフィール、DM、通話・LIVEを提供するDjangoサービス。用途・実装の根拠はGitHubの対象ブランチと完全なSHA。管理文書の作成時点の確認済み情報と、最新取得結果を照合してから設計・修正指示を作成する。
+
+## 現況
+
+- GitHub main の最新変更は、ユーザー探索カードの動きと公開自己紹介の表示。12月10日のRender Liveの記録は [DEPLOYMENT.md](DEPLOYMENT.md)。現在稼働中のブランチとSHAは未確認。
+- 現在のローカル開発は `security/p0-fixes` の未コミット差分が中心。本人確認書類、プロフィール、募集、ランダム通話、LIVE・LiveKit、DM等が含まれる。別ワークツリーの掲示板コレクションにもステージング作業がある。
+- Django隔離試験は成功195・スキップ14。FeedのJS試験は `focusPost` で失敗。旧鍵類の失効確認と、現稼働SHAの確認を優先。次の作業は [ROADMAP.md](ROADMAP.md)。
+- `accounts/models.py` やプロフィール公開範囲はマッチ・募集・DMに影響。 `videos/views.py` と募集関連モジュールは Feed・参加・集合情報・チャットへ影響。 `myproject/settings.py` と ASGI は全アプリと外部サービスに影響。本人確認書類・非公開メディア、通報、位置は特に権限を確認する。
+
+## 引き継ぎ方法
+
+1. GitHubへの閲覧権限があるChatGPT環境で、対象refと完全SHA、最新のこのファイルを取得する。既定ブランチ以外の調査では、対象refの取得可否とSHAを明示する。
+2. 直接参照できない場合、Codexが [BRANCHES.md](BRANCHES.md) と [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) を基に、日時・起点・先端・差分の機能要約・対象パス・試験・残作業を共有する。未コミット・未push・stash・Render画面の状態も同様に要約する。共有前に秘密値・ユーザー識別子・非公開データ・機密ログを除く。
+3. ChatGPTからCodexへの指示に、対象SHA、入口、期待動作、既存制約、影響範囲、受入テスト、更新対象文書を含める。作業後、Codexが差分・試験結果・未確認事項を同じ形式で返し、運営責任者が採否と配備を決める。
+
+## 文書索引
+
+- [開発ルール](../AGENTS.md) · [概要](PROJECT_OVERVIEW.md) · [構成](ARCHITECTURE.md)
+- [全ブランチ](BRANCHES.md) · [機能台帳](FEATURES.md) · [開発状況](DEVELOPMENT_STATUS.md)
+- [DB設計](DATABASE.md) · [APIとURL](API_REFERENCE.md) · [変更履歴](CHANGELOG.md)
+- [ロードマップ](ROADMAP.md) · [既知の問題](KNOWN_ISSUES.md) · [セキュリティ](SECURITY.md)
+- [配備](DEPLOYMENT.md) · [テスト](TESTING.md)
+
+禁止事項はAGENTSに従う。既存の作業を保全し、機密情報の共有、承認のない配備・履歴操作は行わない。
