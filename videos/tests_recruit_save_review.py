@@ -10,9 +10,11 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError, close_old_connections
+from django.db import DatabaseError, OperationalError, close_old_connections, connection
 from django.test import Client, TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.urls import reverse
+
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from accounts.models import Tag, TagCategory
 
@@ -95,6 +97,54 @@ class RecruitEditFailureTests(TestCase):
         self.assertNotEqual(new_name, self.old_name)
         self.assertFalse(self.storage.exists(new_name))
 
+    def test_database_unavailable_during_error_render_uses_static_503(self):
+        with patch("videos.views.save_recruit_conditions", side_effect=OperationalError), patch(
+            "videos.views.recruit_form_context", side_effect=OperationalError,
+        ):
+            response = self.client.post(self.url, self.payload)
+        self.assertContains(response, "現在、募集フォームを表示できません", status_code=503)
+        self.assertNotContains(response, "編集中", status_code=503)
+        self.recruit.refresh_from_db()
+        self.assertEqual(self.recruit.title, "編集前")
+
+    def test_response_lost_after_storage_save_preserves_old_image_and_reports_uncertainty(self):
+        save = self.storage.save
+
+        def save_without_response(*args, **kwargs):
+            save(*args, **kwargs)
+            raise OSError("simulated lost storage response")
+
+        with patch.object(self.storage, "save", side_effect=save_without_response), patch.object(
+            self.storage, "delete", wraps=self.storage.delete,
+        ) as delete:
+            response = self.client.post(self.url, self.payload | {"image": self.photo()})
+        self.assert_preserved(response)
+        delete.assert_not_called()
+        self.assertEqual(response.wsgi_request._recruit_save_failure, ("edit", "save_image", True))
+
+    def test_failed_image_cleanup_reports_uncertainty_without_deleting_prior_image(self):
+        save = Recruit.save
+
+        def fail_reference(instance, *args, **kwargs):
+            if kwargs.get("update_fields") == ["image"]:
+                raise DatabaseError
+            return save(instance, *args, **kwargs)
+
+        with patch.object(Recruit, "save", fail_reference), patch.object(
+            self.storage, "delete", side_effect=OSError,
+        ) as delete:
+            response = self.client.post(self.url, self.payload | {"image": self.photo()})
+        self.assert_preserved(response)
+        delete.assert_called_once()
+        self.assertNotEqual(delete.call_args.args[0], self.old_name)
+        self.assertEqual(response.wsgi_request._recruit_save_failure, ("edit", "save_image_reference", True))
+
+    def test_redis_disconnect_refuses_edit_without_writing(self):
+        with patch("videos.recruit_safety.cache.add", side_effect=RedisConnectionError):
+            self.assertEqual(self.client.post(self.url, self.payload).status_code, 429)
+        self.recruit.refresh_from_db()
+        self.assertEqual(self.recruit.title, "編集前")
+
     @override_settings(DEBUG=False, ADMINS=[("SPIRYTUS", "ops@example.test")])
     def test_handled_503_sends_one_correlated_sanitized_notification_per_operation(self):
         for operation, url in (("create", reverse("recruit_create")), ("edit", self.url)):
@@ -120,6 +170,32 @@ class RecruitEditFailureTests(TestCase):
 
 
 class RecruitCreationReplayTests(TransactionTestCase):
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_lost_database_commit_ack_preserves_image_and_reuses_token(self):
+        cache.clear()
+        owner = make_user("commit_ack_owner")
+        self.client.force_login(owner)
+        url = reverse("recruit_create")
+        payload = {"title": "コミット照合", "category": "cafe", "creation_token": str(uuid4())}
+        sample = BytesIO()
+        Image.new("RGB", (16, 16)).save(sample, "PNG")
+        commit = connection.commit
+
+        def commit_then_disconnect():
+            commit()
+            raise OperationalError("simulated lost commit response")
+
+        with patch.object(connection, "commit", side_effect=commit_then_disconnect):
+            response = self.client.post(url, payload | {
+                "image": SimpleUploadedFile("fixture.png", sample.getvalue(), "image/png"),
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.wsgi_request._recruit_save_failure, ("create", "commit", False))
+        recruit = Recruit.objects.get(user=owner)
+        self.assertTrue(recruit.image.storage.exists(recruit.image.name))
+        self.assertEqual(self.client.post(url, payload).url, reverse("recruit_detail", args=[recruit.pk]))
+        self.assertEqual(Recruit.objects.filter(user=owner).count(), 1)
+
     @skipUnlessDBFeature("has_select_for_update")
     def test_parallel_submission_and_retry_after_lost_response_keep_one_recruit(self):
         cache.clear()

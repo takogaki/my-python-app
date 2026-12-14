@@ -38,7 +38,8 @@ def enabled():
     return getattr(settings, "STAGING_FEED_MEDIA", False)
 
 
-def _validate_local_video(upload, extension):
+def validate_video(upload):
+    extension = Path(upload.name).suffix.lower()
     header = upload.read(4096)
     upload.seek(0)
     if extension == ".mp4" and len(header) >= 16:
@@ -69,8 +70,6 @@ def save_original(upload, resource_type):
                     image.verify()
             except (OSError, KeyError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
                 raise ValidationError("画像形式を確認してください。") from exc
-        else:
-            _validate_local_video(upload, extension)
         upload.seek(0)
         name = default_storage.save(f"videos/{uuid4().hex}{extension}", upload)
         stem, _, media_format = name.rpartition(".")

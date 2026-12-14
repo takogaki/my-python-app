@@ -302,7 +302,9 @@ def upload(request):
         saved = False
         try:
             validator = forms.ImageField(error_messages={"invalid_image": "有効な画像ファイルを選択してください。"})
-            if media_type == "image":
+            if media_type == "video":
+                staging_media.validate_video(images[0])
+            else:
                 for image in images:
                     validator.clean(image)
             for image in images:

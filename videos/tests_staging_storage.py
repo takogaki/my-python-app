@@ -30,6 +30,17 @@ class StagingStorageTests(TestCase):
             async def read():
                 return b"".join([chunk async for chunk in response.streaming_content])
             self.assertEqual(asyncio.run(read()), b"ixt")
+            recruit = owner.recruits.get()
+            recruit.is_active = False
+            recruit.status = "closed"
+            recruit.save(update_fields=["is_active", "status"])
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.client.force_login(owner)
+            self.assertEqual(self.client.head(url).status_code, 200)
+            recruit.is_active = True
+            recruit.status = "open"
+            recruit.save(update_fields=["is_active", "status"])
+            self.client.force_login(viewer)
             RecruitBlock.objects.create(blocker=owner, blocked=viewer)
             self.assertEqual(self.client.get(url).status_code, 404)
             self.client.force_login(owner)
