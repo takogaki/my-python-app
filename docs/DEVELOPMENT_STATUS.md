@@ -231,3 +231,8 @@ GitHub main はユーザー探索カード、公開自己紹介のシート表�
 - `myproject/recruit_test_settings.py`（双方変更）
 - `myproject/tests_error_notifications.py`（双方変更）
 - `myproject/tests_http_validation.py`（双方変更）
+
+
+### 募集応募の修正（2026-12-15 JST）
+
+応募403をステージングで再現し、ローカル修正と隔離検証を完了。修正版のステージング反映待ち。

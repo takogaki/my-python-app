@@ -21,3 +21,8 @@
 - DBはローカルSQLite／配備構成のPostgreSQL。静的資材はWhiteNoise、投稿画像は設定に応じてCloudinary。SMTPは登録・通知・障害連絡。Stripeの設定項目は存在し、決済の現行利用は未確認。
 - Django セッション・CSRF・認可、閲覧範囲、所有者・参加者・スタッフの判定を用途ごとに用いる。認証と認可の監査方針は [SECURITY.md](SECURITY.md)。
 - PWA は manifest と Service Worker、アプリ導線とインストール案内を持つ。iOS/Android実端末、オフライン時の機能範囲、インストール条件は今回未検証。ネイティブのビルド・署名・ストア配布・専用SDKは確認できず、対応状況は未確認。
+
+
+### 募集応募の修正（2026-12-15 JST）
+
+HTTPSの応募POSTでは、Originが省略された場合にDjangoが同一オリジンのRefererを検証する。募集詳細のブラウザー向けポリシーで同一オリジンの送信を許可する。

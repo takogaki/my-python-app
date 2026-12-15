@@ -499,3 +499,8 @@ Django URLconf を静的抽出。HTTP のマウント先は `myproject/urls.py`�
 
 | パターン（モジュール相対） | View / Consumer / include |
 | --- | --- |
+
+
+### 募集応募の修正（2026-12-15 JST）
+
+募集詳細は Referrer-Policy: same-origin。応募POSTは詳細と同じ募集対象の可視性を適用し、非対象への応答は404。利用制限中の応募は403。

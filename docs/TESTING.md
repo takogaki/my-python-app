@@ -22,3 +22,8 @@
 | `node --test videos/tests_js/feed_comments.test.cjs` | 1件失敗。テスト側89行目の読み込みで `focusPost` 参照時に TypeError |
 
 上記はmainの試験結果。ローカルの既存作業や他ブランチの機能試験、本番疎通には適用しない。スキップ条件の例は PostgreSQL 行ロックと隔離 Redis。PostgreSQL・Redis・ブラウザー等の構成はそれぞれ別途実行し、適用した設定・サービスの種類、テスト件数・スキップ理由、失敗内容、基準SHAを記録する。募集向け隔離設定、ランダム通話専用設定、リリースステージング設定はリポジトリの各 settings モジュールを参照。試験で実SMTP・実ストレージ・本番DBに接続しない。
+
+
+### 募集応募の修正（2026-12-15 JST）
+
+隔離PostgreSQL・RedisのDjangoテスト230件成功、失敗・スキップ各0。JavaScriptテスト2件成功。390×844pxのChromeで応募完了を確認。実端末は未確認。
