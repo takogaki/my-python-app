@@ -663,6 +663,8 @@ recruit-detail-body
 
         {% elif not request.user.is_authenticated %}
         <p>応募するにはログインしてください。</p>
+        {% elif apply_restricted and recruit.status == "open" %}
+        <p>現在、新規応募はできません。</p>
         {% elif recruit.status == "open" %}
         <p>応募条件または応募期限をご確認ください。</p>
         {% elif recruit.status == "full" %}

@@ -87,5 +87,5 @@ class RecruitCreationTests(TestCase):
         self.client.force_login(viewer)
         self.assertNotContains(self.client.get(feed, {"mode": "recruits"}), recruit.title)
         self.assertEqual(self.client.get(detail).status_code, 404)
-        self.client.post(reverse("apply_recruit", args=[recruit.pk]))
+        self.assertEqual(self.client.post(reverse("apply_recruit", args=[recruit.pk])).status_code, 404)
         self.assertFalse(recruit.participants.exists())

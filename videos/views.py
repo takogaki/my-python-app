@@ -1004,6 +1004,7 @@ def recruit_detail(request, pk):
     if not recruit.is_active and not is_owner:
         raise Http404
 
+    apply_restricted = not is_owner and recruitment_restricted(user)
     participation = None
     if user.is_authenticated and not is_owner:
         participation = RecruitParticipant.objects.filter(recruit=recruit, user=user).first()
@@ -1030,8 +1031,9 @@ def recruit_detail(request, pk):
         "meeting_override_allowed": is_owner and recruit.is_active and not recruit.is_moderated,
         "meeting_sharing_enabled": settings.RECRUIT_SHARE_MEETING_DETAILS,
         "meeting_window_ready": has_meeting_window(recruit, timezone.now()),
+        "apply_restricted": apply_restricted,
         "can_apply": (
-            user.is_authenticated and not is_owner and accepting_applications(recruit)
+            user.is_authenticated and not is_owner and not apply_restricted and accepting_applications(recruit)
             and can_apply_with_profile(user, recruit)
         ),
         "report_reasons": RecruitReport.REASONS,
@@ -1040,7 +1042,9 @@ def recruit_detail(request, pk):
         "required_tags": recruit.required_tags.all(),
         "is_favorite": user.is_authenticated and RecruitFavorite.objects.filter(recruit=recruit, user=user).exists(),
     })
-    response["Referrer-Policy"] = "no-referrer"
+    # Some browsers omit Origin on same-origin form POSTs. Django then
+    # requires an HTTPS Referer. Never send this page URL cross-origin.
+    response["Referrer-Policy"] = "same-origin"
     return response
 
 
@@ -1123,6 +1127,8 @@ def apply_recruit(request, pk):
     if not within_limit("apply", request.user.pk, 25, 3600):
         return JsonResponse({"error": "応募回数が上限に達しました。"}, status=429)
     queryset = visible_recruits(Recruit.objects.filter(is_active=True), request.user)
+    if not audience_visible_recruits(queryset, request.user).filter(pk=pk).exists():
+        raise Http404
     recruit = lock_recruit(queryset, pk=pk)
     detail = redirect("recruit_detail", pk=pk)
     if recruit.user_id == request.user.pk or not accepting_applications(recruit) or recruit.remaining_count == 0:
