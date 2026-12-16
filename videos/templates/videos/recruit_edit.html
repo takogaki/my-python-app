@@ -71,6 +71,13 @@
         <form method="post" enctype="multipart/form-data" class="recruit-edit-form recruit-form">
 
             {% csrf_token %}
+            {% if recruit_errors %}
+            <section class="recruit-errors" role="alert">
+                <strong>入力内容を確認してください。</strong>
+                <ul>{% for error in recruit_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+                {% if photo_needs_reselection %}<p>写真はもう一度選択してください。</p>{% endif %}
+            </section>
+            {% endif %}
             {% if save_failed %}
             <section class="recruit-errors" role="alert">
                 <strong>募集の変更を保存できませんでした。</strong>
@@ -97,7 +104,7 @@
                     タイトル
                 </label>
 
-                <input type="text" id="title" name="title" maxlength="100" value="{{ recruit.title }}" required>
+                <input type="text" id="title" name="title" maxlength="100" value="{% if draft_fields.title %}{{ draft_fields.title.0 }}{% else %}{{ recruit.title }}{% endif %}" required>
 
             </div>
 
@@ -111,7 +118,7 @@
                 </label>
 
                 <textarea id="description" name="description"
-                    placeholder="募集内容を入力してください...">{{ recruit.description }}</textarea>
+                    placeholder="募集内容を入力してください...">{% if draft_fields.description %}{{ draft_fields.description.0 }}{% else %}{{ recruit.description }}{% endif %}</textarea>
 
             </div>
 
@@ -132,35 +139,7 @@
             </select>
             <small>市区町村は<a href="https://www.digital.go.jp/policies/base_registry_address" rel="noreferrer">デジタル庁の市区町村マスター</a>を加工して使用しています。</small>
 
-            <!-- 開始・終了 -->
-
-            <div class="recruit-edit-row">
-
-                <div class="recruit-edit-field">
-
-                    <label for="start_time">
-                        開始日時
-                    </label>
-
-                    <input type="datetime-local" id="start_time" name="start_time"
-                        value="{% if recruit.start_time %}{{ recruit.start_time|date:'Y-m-d\TH:i' }}{% endif %}">
-
-                </div>
-
-
-                <div class="recruit-edit-field">
-
-                    <label for="end_time">
-                        終了日時
-                    </label>
-
-                    <input type="datetime-local" id="end_time" name="end_time"
-                        value="{% if recruit.end_time %}{{ recruit.end_time|date:'Y-m-d\TH:i' }}{% endif %}">
-
-                </div>
-
-            </div>
-
+            {% include "videos/recruit_schedule.html" %}
 
                 <div class="recruit-edit-field">
 
@@ -169,7 +148,7 @@
                     </label>
 
                     <input type="number" id="max_people" name="max_people" min="{{ recruit.approved_count|default:1 }}"
-                        value="{{ recruit.max_people }}" required>
+                        value="{% if draft_fields.max_people %}{{ draft_fields.max_people.0 }}{% else %}{{ recruit.max_people }}{% endif %}" required>
 
                 </div>
 
@@ -177,20 +156,6 @@
             <details class="recruit-form-options" {% if draft_fields %}open{% endif %}>
                 <summary>任意の設定・集合場所</summary>
             {% include "videos/recruit_location_fields.html" %}
-            <!-- 募集終了期限 -->
-
-            <div class="recruit-edit-field">
-
-                <label for="expires_at">
-                    募集終了期限
-                </label>
-
-                <input type="datetime-local" id="expires_at" name="expires_at"
-                    value="{% if recruit.expires_at %}{{ recruit.expires_at|date:'Y-m-d\TH:i' }}{% endif %}">
-
-            </div>
-
-
             <label>プロフィールによる募集対象
                 <select name="audience_mode">
                     {% for value, label in audience_modes %}
@@ -313,6 +278,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'videos/js/recruit_schedule.js' %}" defer></script>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <script src="{% static 'videos/js/recruit_location.js' %}"></script>

@@ -641,3 +641,7 @@
         max-height: 500px;
         object-fit: cover;
     }
+.recruit-lifecycle { font-size: .875rem; font-weight: 600; margin-inline-start: .4rem; }
+.recruit-info-card .recruit-progress { inline-size: 100%; accent-color: #6548ae; }
+.recruit-detail-container { padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+.recruit-info-card form button { min-height: 2.75rem; padding: .4rem .7rem; }

@@ -2333,3 +2333,26 @@ body:has(.feed-post-image.image-fullscreen) .site-footer {
         padding: .15rem .5rem;
     }
 }
+
+/* Recruitment metadata stays legible on image and text-only cards. */
+#tiktok-root .video-card.recruit-card .recruit-caption {
+    background: #fff;
+    color: #222232;
+    border-radius: 1rem;
+    padding: clamp(.8rem, 3vw, 1.4rem);
+    text-shadow: none;
+}
+#tiktok-root .recruit-caption :is(.recruit-title, .recruit-username, .recruit-info-item) {
+    color: #222232;
+    overflow-wrap: anywhere;
+}
+.recruit-progress {
+    display: block;
+    inline-size: 100%;
+    accent-color: #6548ae;
+}
+#tiktok-root .recruit-caption .recruit-card-status { color: #43335c; }
+#tiktok-root .recruit-caption :is(.recruit-title, .recruit-username) { text-shadow: none; }
+#tiktok-root .recruit-caption .recruit-info { background: #f3eff8; }
+#tiktok-root .recruit-caption .recruit-match-reason { color: #423353; }
+.recruit-categories a[aria-current="true"] { background: #efe6fc; color: #271a3c; }

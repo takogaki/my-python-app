@@ -1,30 +1,44 @@
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+from django.db import transaction
+
 from notifications.models import Notification
 
 from .models import RecruitPreference
 from .recruit_access import blocked_ids
 
 
-def notify_users(user_ids, message):
+def notify_users(user_ids, message, *, target_url=""):
     """Store only application-defined text in the existing My Page inbox."""
     if not user_ids:
         return
     muted_ids = RecruitPreference.objects.filter(
         user_id__in=user_ids, mute_notifications=True
     ).values_list("user_id", flat=True)
+    recipients = set(user_ids) - set(muted_ids)
     Notification.objects.bulk_create([
-        Notification(recipient_id=user_id, type="system", verb=message)
-        for user_id in set(user_ids) - set(muted_ids)
+        Notification(recipient_id=user_id, type="system", verb=message, target_url=target_url)
+        for user_id in recipients
     ])
 
+    def refresh_badges():
+        layer = get_channel_layer()
+        if layer is not None:
+            for user_id in recipients:
+                async_to_sync(layer.group_send)(f"user_{user_id}", {"type": "recruit.notification"})
 
-def notify_participants(recruit, message, statuses=("approved",)):
+    if recipients:
+        transaction.on_commit(refresh_badges, robust=True)
+
+
+def notify_participants(recruit, message, statuses=("approved",), *, target_url=""):
     recipients = list(recruit.participants.filter(
         status__in=statuses, user__is_active=True,
     ).exclude(user_id__in=blocked_ids(recruit.user_id)).values_list("user_id", flat=True))
     restricted = RecruitPreference.objects.filter(
         user_id__in=recipients, restricted=True,
     ).values_list("user_id", flat=True)
-    notify_users(set(recipients) - set(restricted), message)
+    notify_users(set(recipients) - set(restricted), message, target_url=target_url)
 
 
 

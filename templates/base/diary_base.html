@@ -217,11 +217,8 @@
                 
                         {{ request.user.username }}
                 
-                        {% if notification_unread_total %}
-                        <span class="notification-badge">
-                            {{ notification_unread_total }}
-                        </span>
-                        {% endif %}
+                        <span class="notification-badge" data-recruit-notification-badge aria-live="polite"
+                              {% if not notification_unread_total %}hidden{% endif %}>{{ notification_unread_total|default:0 }}</span>
                 
                     </a>
                 </span>

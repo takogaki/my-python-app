@@ -29,8 +29,7 @@
             </h2>
 
             <p>
-                募集主：
-                {{ recruit.user.username }}
+                募集グループチャット · {{ members|length }}人
             </p>
 
         </div>
@@ -47,6 +46,16 @@
          ★ここだけスクロール
     ========================================= -->
 
+    <details class="recruit-chat-members">
+        <summary>参加者 {{ members|length }}人</summary>
+        <ul>{% for member in members %}
+            <li>
+                {% if member.get_profile_image %}<img src="{{ member.get_profile_image }}" alt="">{% endif %}
+                {{ member.username }}
+                {% if member.pk == recruit.user_id %}<small>募集主</small>{% endif %}
+            </li>
+        {% endfor %}</ul>
+    </details>
     <div id="recruit-chat-messages" class="recruit-chat-messages">
 
         {% for message in chat_messages %}

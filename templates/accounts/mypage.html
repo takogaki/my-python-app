@@ -286,7 +286,7 @@
         {% for n in notifications %}
         <div class="list-item {% if not n.is_read %}unread{% endif %}">
     
-            <a href="{% url 'accounts:notification_read' n.id %}">
+            <a href="{% if n.target_url %}{% url 'notifications:open_notification' n.id %}{% else %}{% url 'accounts:notification_read' n.id %}{% endif %}">
             
                 {% if n.type == "like" %}
                 ❤️

@@ -24,20 +24,6 @@ recruit-detail-body
          募集タイトル
     ================================================== -->
 
-    <div class="recruit-header">
-
-        <span class="recruit-category">
-            {{ recruit.get_category_display }}
-        </span>
-
-        <h2>
-            {{ recruit.title }}
-        </h2>
-
-        {% include "accounts/components/user_link.html" with user=recruit.user %}
-
-    </div>
-
     <!-- ==================================================
          募集画像
     ================================================== -->
@@ -53,13 +39,31 @@ recruit-detail-body
     {% endif %}
 
 
+    <div class="recruit-header">
+
+        <span class="recruit-category">
+            {{ recruit.get_category_display }}
+        </span>
+        <span class="recruit-lifecycle">{{ recruit.lifecycle_display }}</span>
+
+        <h2>
+            {{ recruit.title }}
+        </h2>
+
+        {% include "accounts/components/user_link.html" with user=recruit.user %}
+
+    </div>
+
     <!-- ==================================================
          募集情報
     ================================================== -->
 
     <div class="recruit-info-card">
 
-        <h3>📋 募集情報</h3>
+        <h3>開催情報</h3>
+        {% if not recruit.start_time %}<p>日時は相談して決定</p>{% endif %}
+        <progress class="recruit-progress" value="{{ recruit.approved_count }}" max="{{ recruit.max_people }}" aria-label="参加確定人数"></progress>
+        <p>参加確定 {{ recruit.approved_count }} / {{ recruit.max_people }}人 · 残り{{ recruit.remaining_count }}枠</p>
 
         {% if recruit.public_area %}
         <div class="recruit-info-row">
@@ -68,7 +72,34 @@ recruit-detail-body
         </div>
         {% endif %}
 
-        <p>{{ recruit.lifecycle_display }}</p>
+
+        {% if recruit.start_time %}
+        <div class="recruit-info-row">
+            <span>開催日時</span>
+            <strong>
+                {{ recruit.start_time|date:"Y/m/d H:i" }}
+            </strong>
+        </div>
+        {% endif %}
+
+        {% if recruit.end_time %}
+        <div class="recruit-info-row">
+            <span>終了予定日時</span>
+            <strong>
+                {{ recruit.end_time|date:"Y/m/d H:i" }}
+            </strong>
+        </div>
+        {% endif %}
+
+        {% if recruit.expires_at %}
+        <div class="recruit-info-row">
+            <span>応募締切</span>
+            <strong>
+                {{ recruit.expires_at|date:"Y/m/d H:i" }}
+            </strong>
+        </div>
+        {% endif %}
+
         {% if share_available %}
         <a href="{% url 'share_recruit' recruit.pk %}">共有用ページを開く</a>
         {% endif %}
@@ -144,33 +175,6 @@ recruit-detail-body
             </p>
             {% endif %}
         </details>
-        {% endif %}
-
-        {% if recruit.start_time %}
-        <div class="recruit-info-row">
-            <span>🕒 開始日時</span>
-            <strong>
-                {{ recruit.start_time|date:"Y/m/d H:i" }}
-            </strong>
-        </div>
-        {% endif %}
-
-        {% if recruit.end_time %}
-        <div class="recruit-info-row">
-            <span>🕘 終了日時</span>
-            <strong>
-                {{ recruit.end_time|date:"Y/m/d H:i" }}
-            </strong>
-        </div>
-        {% endif %}
-
-        {% if recruit.expires_at %}
-        <div class="recruit-info-row">
-            <span>⏰ 応募締切</span>
-            <strong>
-                {{ recruit.expires_at|date:"Y/m/d H:i" }}
-            </strong>
-        </div>
         {% endif %}
 
         {% if recruit.industry %}

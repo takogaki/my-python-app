@@ -1,5 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from .models import Recruit
 from .recruit_access import PREFECTURES
@@ -21,10 +22,14 @@ class RecruitFieldsForm(forms.Form):
     max_people = forms.IntegerField(min_value=1, max_value=100, required=False, label="募集人数")
     latitude = forms.FloatField(min_value=-90, max_value=90, required=False, label="緯度")
     longitude = forms.FloatField(min_value=-180, max_value=180, required=False, label="経度")
-    start_time = forms.DateTimeField(required=False, label="開始日時")
-    end_time = forms.DateTimeField(required=False, label="終了日時")
-    expires_at = forms.DateTimeField(required=False, label="募集受付期限")
+    start_time = forms.DateTimeField(required=False, label="開催日時", error_messages={"invalid": "正しい日時を入力してください。"})
+    end_time = forms.DateTimeField(required=False, label="終了日時", error_messages={"invalid": "正しい日時を入力してください。"})
+    expires_at = forms.DateTimeField(required=False, label="応募締切日時", error_messages={"invalid": "正しい日時を入力してください。"})
     image = forms.FileField(required=False, label="写真")
+
+    def __init__(self, *args, new_recruit=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.new_recruit = new_recruit
 
     def clean(self):
         data = super().clean()
@@ -34,10 +39,15 @@ class RecruitFieldsForm(forms.Form):
             if (data["latitude"] is None) != (data["longitude"] is None):
                 raise ValidationError("地図の地点は緯度と経度を両方指定してください。")
             start, end, expires = (data[name] for name in ("start_time", "end_time", "expires_at"))
+            if self.new_recruit:
+                now = timezone.now()
+                for name in ("start_time", "expires_at"):
+                    if data[name] is not None and data[name] < now:
+                        self.add_error(name, "現在より後の日時を設定してください。")
             if start and end and start >= end:
                 self.add_error("end_time", "終了日時は開始日時より後にしてください。")
             if expires and (start and expires > start or end and expires > end):
-                self.add_error("expires_at", "募集受付期限は開始日時・終了日時を超えないようにしてください。")
+                self.add_error("expires_at", "応募締切日時は開催日時以前に設定してください。")
             try:
                 data["municipality"] = checked_municipality(data["municipality"], data["prefecture"])
             except ValidationError as error:

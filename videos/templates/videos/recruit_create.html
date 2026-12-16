@@ -37,18 +37,7 @@
                 <input type="text" id="title" name="title" value="{{ draft_fields.title.0 }}" maxlength="100" placeholder="例：土曜日にカフェで話しませんか？" required>
             </div>
 
-            <fieldset class="recruit-form-group">
-                <legend>開催日時 <small>任意</small></legend>
-                <div class="recruit-form-shortcuts" data-date-shortcuts hidden>
-                    <button type="button" data-recruit-day="0">今日</button>
-                    <button type="button" data-recruit-day="1">明日</button>
-                    <button type="button" data-recruit-day="custom">日時指定</button>
-                    <button type="button" data-recruit-day="unset">日時未定</button>
-                </div>
-                <div class="recruit-input-pair">
-                    <div class="recruit-field"><label for="start_time">開始日時</label><input type="datetime-local" id="start_time" name="start_time" value="{{ draft_fields.start_time.0 }}"></div>
-                </div>
-            </fieldset>
+            {% include "videos/recruit_schedule.html" %}
 
             <fieldset class="recruit-form-group">
                 <legend>公開開催エリア <small>任意</small></legend>
@@ -117,15 +106,8 @@
             </details>
 
             <details class="recruit-form-options">
-                <summary>詳細な集合場所・終了日時・応募受付期限</summary>
-                <div class="recruit-field"><label for="end_time">終了日時</label><input type="datetime-local" id="end_time" name="end_time" value="{{ draft_fields.end_time.0 }}"></div>
-                <small>終了日時・受付期限は未定なら空欄で公開できます。日時は日本時間です。</small>
+                <summary>詳細な集合場所</summary>
                 {% include "videos/recruit_location_fields.html" %}
-                <div class="recruit-field">
-                    <label for="expires_at">募集受付期限</label>
-                    <input type="datetime-local" id="expires_at" name="expires_at" value="{{ draft_fields.expires_at.0 }}">
-                    <small>この日時以降は新規応募を受け付けません。</small>
-                </div>
             </details>
 
             {% include "videos/recruit_preview_fields.html" %}
@@ -142,6 +124,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'videos/js/recruit_schedule.js' %}" defer></script>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <script src="{% static 'videos/js/recruit_location.js' %}"></script>

@@ -1,0 +1,18 @@
+<fieldset class="recruit-form-group recruit-schedule">
+    <legend>開催と応募の日時 <small>任意 · 日本時間</small></legend>
+    <div class="recruit-form-shortcuts" data-date-shortcuts hidden>
+        <button type="button" data-recruit-day="unset">未定・相談</button>
+        <button type="button" data-recruit-day="0">今日</button>
+        <button type="button" data-recruit-day="1">明日</button>
+        <button type="button" data-recruit-day="custom">日時を指定</button>
+    </div>
+    {% for name, label, value, errors in schedule_fields %}
+    <div class="recruit-field recruit-edit-field">
+        <label for="{{ name }}">{{ label }}</label>
+        <input type="datetime-local" step="any" id="{{ name }}" name="{{ name }}" value="{{ value }}"
+               {% if errors %}aria-invalid="true" aria-describedby="{{ name }}-errors"{% endif %}>
+        {% if errors %}<ul class="recruit-errors" id="{{ name }}-errors">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+        {% if name == "expires_at" %}<small>この時刻から新規応募を受け付けません。</small>{% endif %}
+    </div>
+    {% endfor %}
+</fieldset>

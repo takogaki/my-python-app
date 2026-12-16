@@ -34,6 +34,12 @@ Spirytus動画｜SPIRYTUS
 
     {% if recruit_only %}
     {% if feed_mode == "recruits" %}
+    <nav class="recruit-quick-filters recruit-categories" aria-label="募集カテゴリー">
+        <a href="{% querystring category=None page=None %}" {% if not filters.category %}aria-current="true"{% endif %}>全カテゴリー</a>
+        {% for value, label in category_choices %}
+        <a href="{% querystring category=value page=None %}" {% if filters.category == value %}aria-current="true"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
     <nav class="recruit-quick-filters" aria-label="募集の主要な絞り込み">
         {% if request.user.is_authenticated %}<a href="?mode=recruits&amp;sort=match&amp;matching=1">おすすめ</a>{% endif %}<a href="?mode=recruits">新着</a>
         <a href="?mode=recruits&amp;day=today">今日</a><a href="?mode=recruits&amp;day=now">今から</a>
@@ -348,18 +354,22 @@ Spirytus動画｜SPIRYTUS
                             <div class="recruit-info-item">
                                 <span>🕒</span>
                                 <span>
-                                    {{ recruit.start_time|date:"m月d日 H:i" }}
+                                    {{ recruit.start_time|date:"m月d日 H:i" }}{% if recruit.end_time %}〜{{ recruit.end_time|date:"m月d日 H:i" }}{% endif %}
                                 </span>
                             </div>
+                            {% else %}
+                            <div class="recruit-info-item"><span>日時は相談して決定</span></div>
                             {% endif %}
-                
-                
+                            {% if recruit.expires_at %}
+                            <div class="recruit-info-item">応募締切 {{ recruit.expires_at|date:"m月d日 H:i" }}</div>
+                            {% endif %}
+                            <progress class="recruit-progress" value="{{ recruit.approved_count }}" max="{{ recruit.max_people }}"
+                                      aria-label="参加確定人数"></progress>
                             <div class="recruit-info-item">
                                 <span>👥</span>
                                 <span>
-                                    あと
-                                    <strong>{{ recruit.remaining_count }}</strong>
-                                    / {{ recruit.max_people }} 人
+                                    参加確定 {{ recruit.approved_count }} / {{ recruit.max_people }}人
+                                    · 残り<strong>{{ recruit.remaining_count }}</strong>枠
                                 </span>
                             </div>
                 

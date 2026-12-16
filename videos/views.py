@@ -527,9 +527,9 @@ def save_recruit_conditions(recruit, conditions, industries):
     recruit.audience_industries.set(industries)
 
 
-def read_recruit_fields(request):
+def read_recruit_fields(request, *, new_recruit=False):
     post = request.POST
-    form = RecruitFieldsForm(post, request.FILES)
+    form = RecruitFieldsForm(post, request.FILES, new_recruit=new_recruit)
     if not form.is_valid():
         raise ValidationError({
             name: [f"{form.fields[name].label}：{message}" if name in form.fields else message
@@ -551,6 +551,17 @@ def read_recruit_fields(request):
     if post.get("audience_mode") == "none":
         fields.update(target_gender="all", required_age_bands=0,
                       required_residence_prefecture="", required_residence_municipality="")
+    return fields
+
+
+def recruit_schedule_fields(recruit=None, draft=None, field_errors=None):
+    draft = draft or {}
+    field_errors = field_errors or {}
+    fields = []
+    for name, label in (("start_time", "開催日時"), ("end_time", "終了予定日時"), ("expires_at", "応募締切日時")):
+        stored = getattr(recruit, name, None)
+        initial = timezone.localtime(stored).replace(tzinfo=None).isoformat() if stored else ""
+        fields.append((name, label, draft.get(name, [initial])[0], field_errors.get(name, ())))
     return fields
 
 
@@ -619,10 +630,11 @@ def render_recruit_save_failure(request, template, context):
 @login_required
 def recruit_create(request):
     draft_key = f"recruit-draft:{request.user.pk}"
-    def render_create(initial, token, errors=(), status=200, invalid_fields=()):
+    def render_create(initial, token, errors=(), status=200, invalid_fields=(), field_errors=None):
         return render(request, "videos/recruit_create.html", {
             **recruit_form_context(), "draft_fields": initial, "creation_token": token,
             "recruit_errors": errors, "invalid_fields": invalid_fields,
+            "schedule_fields": recruit_schedule_fields(draft=initial, field_errors=field_errors),
             "photo_needs_reselection": bool(request.FILES),
         }, status=status)
 
@@ -654,7 +666,7 @@ def recruit_create(request):
             if duplicate:
                 return redirect("recruit_detail", pk=duplicate.pk)
         stage = "validate"
-        fields = read_recruit_fields(request)
+        fields = read_recruit_fields(request, new_recruit=True)
         audience, industries, conditions = read_recruit_audience(request, fields)
         fields.update(audience)
         if not within_limit("create", request.user.pk, 5, 3600):
@@ -679,7 +691,7 @@ def recruit_create(request):
             stage = "commit"
     except ValidationError as error:
         return render_create(draft_fields(request.POST), token or uuid.uuid4(), error.messages, 400,
-                             list(getattr(error, "error_dict", ())))
+                             list(getattr(error, "error_dict", ())), getattr(error, "message_dict", {}))
     except RECRUIT_SAVE_ERRORS:
         cleanup_pending = stage == "save_image" or not cleanup_new_recruit_image(saved_image)
         capture_recruit_save_failure(request, "create", stage, cleanup_pending=cleanup_pending)
@@ -687,6 +699,7 @@ def recruit_create(request):
             **recruit_form_context(),
             "draft_fields": draft_fields(request.POST),
             "creation_token": token or uuid.uuid4(),
+            "schedule_fields": recruit_schedule_fields(draft=draft_fields(request.POST)),
             "recruit_errors": ["募集を保存できませんでした。時間をおいてもう一度お試しください。"],
             "photo_needs_reselection": bool(request.FILES),
         })
@@ -705,11 +718,22 @@ def recruit_edit(request, pk):
         return redirect("recruit_detail", pk=pk)
     draft_key = f"recruit-edit:{request.user.pk}:{pk}"
     if request.method != "POST":
+        draft = request.session.pop(draft_key, {})
         return render(request, "videos/recruit_edit.html", {
-            **recruit_form_context(recruit), "draft_fields": request.session.pop(draft_key, {}),
+            **recruit_form_context(recruit), "draft_fields": draft,
+            "schedule_fields": recruit_schedule_fields(recruit, draft),
         })
     if not within_limit("edit", request.user.pk, 30, 3600):
         return JsonResponse({"error": "募集の編集回数が上限に達しました。"}, status=429)
+    def render_invalid(errors, field_errors=None):
+        draft = draft_fields(request.POST)
+        request.session[draft_key] = draft
+        return render(request, "videos/recruit_edit.html", {
+            **recruit_form_context(original), "draft_fields": draft,
+            "recruit_errors": errors, "schedule_fields": recruit_schedule_fields(original, draft, field_errors),
+            "photo_needs_reselection": bool(request.FILES),
+        }, status=400)
+
     original = recruit
     saved_image = None
     stage = "validate"
@@ -727,9 +751,7 @@ def recruit_edit(request, pk):
                 audience, industries, conditions = read_recruit_audience(request, fields, recruit)
                 fields.update(audience)
             except ValidationError as error:
-                request.session[draft_key] = draft_fields(request.POST)
-                messages.error(request, " ".join(error.messages))
-                return redirect("recruit_edit", pk=pk)
+                return render_invalid(error.messages)
             approved_count = recruit.approved_count
             if fields["max_people"] < approved_count:
                 request.session[draft_key] = draft_fields(request.POST)
@@ -773,9 +795,7 @@ def recruit_edit(request, pk):
                 recruit.save(update_fields=["image"])
             stage = "commit"
     except ValidationError as error:
-        request.session[draft_key] = draft_fields(request.POST)
-        messages.error(request, " ".join(error.messages))
-        return redirect("recruit_edit", pk=pk)
+        return render_invalid(error.messages, getattr(error, "message_dict", {}))
 
     except RECRUIT_SAVE_ERRORS:
         cleanup_pending = stage == "save_image" or not cleanup_new_recruit_image(saved_image)
@@ -784,8 +804,10 @@ def recruit_edit(request, pk):
             **recruit_form_context(original),
             "draft_fields": draft_fields(request.POST),
             "save_failed": True,
+            "schedule_fields": recruit_schedule_fields(original, draft_fields(request.POST)),
             "photo_needs_reselection": bool(request.FILES),
         })
+    request.session.pop(draft_key, None)
     messages.success(request, "募集内容を更新しました。")
     return redirect("recruit_detail", pk=pk)
 
@@ -869,7 +891,8 @@ def cancel_recruit(request, pk):
     # =========================
     participant_action = request.POST.get("participant_action", "keep")
 
-    notify_participants(recruit, "応募または参加予定の募集が中止になりました。", ("approved", "pending"))
+    notify_participants(recruit, "応募または参加予定の募集が中止になりました。", ("approved", "pending"),
+                        target_url=reverse("recruit_management"))
     if participant_action == "reset":
 
         # 応募者をキャンセル扱い
@@ -1149,7 +1172,8 @@ def apply_recruit(request, pk):
         recruit=recruit, user=request.user, defaults={"status": "pending", "message": message, "attendance_confirmed": False},
     )
     RecruitWaitlist.objects.filter(recruit=recruit, user=request.user).delete()
-    notify_users([recruit.user_id], "募集に新しい応募がありました。")
+    notify_users([recruit.user_id], "募集に新しい応募がありました。",
+                 target_url=reverse("recruit_participants", args=[recruit.pk]))
     messages.success(request, "応募しました。")
     return detail
 
@@ -1175,12 +1199,19 @@ def recruit_participants(request, pk):
         .order_by("created_at")
     )
 
+    participants = list(participants)
+    status_order = {"pending": 0, "approved": 1, "rejected": 2, "cancelled": 3}
+    participants.sort(key=lambda participant: status_order.get(participant.status, 4))
     return render(
         request,
         "videos/recruit_participants.html",
         {
             "recruit": recruit,
             "participants": participants,
+            "pending_total": sum(participant.status == "pending" for participant in participants),
+            "approved_total": sum(participant.status == "approved" for participant in participants),
+            "applications_open": accepting_applications(recruit),
+            "chat_available": can_access_chat(recruit, request.user),
             "hide_external_ads": True,
             "report_reasons": RecruitReport.REASONS,
         },
@@ -1216,7 +1247,8 @@ def approve_recruit_participant(request, pk):
             recruit.status = "full"
             recruit.save(update_fields=["status", "updated_at"])
             notify_users([recruit.user_id], "作成した募集が満員になりました。")
-        notify_users([participant.user_id], "募集への参加が承認されました。")
+        notify_users([participant.user_id], "募集への参加が承認されました。",
+                     target_url=reverse("recruit_chat", args=[recruit.pk]))
         messages.success(request, "参加を承認しました。")
     return redirect("recruit_participants", pk=recruit.pk)
 
@@ -1310,7 +1342,7 @@ def reject_recruit_participant(request, pk):
         if not is_blocked(request.user.pk, participant.user_id):
             notify_users([participant.user_id], (
                 "募集への参加承認が取り消されました。" if was_approved else "募集への応募が見送られました。"
-            ))
+            ), target_url=reverse("recruit_management"))
         messages.success(request, "応募の拒否または参加承認の取り消しが完了しました。")
     return redirect("recruit_participants", pk=recruit.pk)
 
@@ -1327,7 +1359,8 @@ def withdraw_recruit(request, pk):
     if participant.status in ("pending", "approved"):
         end_participation(recruit, participant, "cancelled")
         if not is_blocked(request.user.pk, recruit.user_id):
-            notify_users([recruit.user_id], "募集への応募または参加が取り消されました。")
+            notify_users([recruit.user_id], "募集への応募または参加が取り消されました。",
+                         target_url=reverse("recruit_participants", args=[recruit.pk]))
         messages.success(request, "応募または参加を取り消しました。")
     return redirect("recruit_management")
 
@@ -1523,6 +1556,14 @@ def recruit_chat(request, pk):
             }
         )
 
+    approved_ids = recruit.participants.filter(status="approved").values("user_id")
+    members = User.objects.filter(
+        Q(pk=recruit.user_id) | Q(pk__in=approved_ids), is_active=True,
+    ).exclude(pk__in=blocked_ids(request.user.pk)).exclude(
+        pk__in=blocked_ids(recruit.user_id),
+    ).exclude(pk__in=RecruitPreference.objects.filter(restricted=True).values("user_id"))
+    members = members.select_related("profile").order_by("username")
+
     return render(
         request,
         "videos/recruit_chat.html",
@@ -1530,6 +1571,7 @@ def recruit_chat(request, pk):
             "recruit": recruit,
             "room": room,
             "chat_messages": chat_messages,
+            "members": list(members),
             "hide_external_ads": True,
             "report_reasons": RecruitReport.REASONS,
         }

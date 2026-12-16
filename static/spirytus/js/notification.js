@@ -9,7 +9,13 @@ document.addEventListener("DOMContentLoaded", function () {
     socket.onmessage = function(e) {
         const data = JSON.parse(e.data);
 
-        console.log("通知受信:", data);
+        if (data.type === "recruit_notification") {
+            for (const badge of document.querySelectorAll("[data-recruit-notification-badge]")) {
+                badge.textContent = String(Number(badge.textContent.trim() || 0) + 1);
+                badge.hidden = false;
+            }
+            return;
+        }
 
         if (data.type === "notification") {
 

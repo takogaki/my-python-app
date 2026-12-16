@@ -35,29 +35,7 @@
         }
     }
 
-    const dateShortcuts = form.querySelector("[data-date-shortcuts]");
-    const {start_time: start, end_time: end, max_people: people, image} = form.elements;
-    const startDate = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
-    });
-    dateShortcuts.hidden = false;
-    dateShortcuts.addEventListener("click", (event) => {
-        const day = event.target.dataset.recruitDay;
-        if (day === undefined) return;
-        if (day === "custom") {
-            start.focus();
-            return;
-        }
-        if (day === "unset") {
-            start.value = end.value = "";
-        } else {
-            const parts = Object.fromEntries(startDate.formatToParts(new Date()).map(({type, value}) => [type, value]));
-            const date = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + Number(day)));
-            start.value = date.toISOString().slice(0, 10) + "T" + (start.value.slice(11) || "12:00");
-            start.focus();
-        }
-        start.dispatchEvent(new Event("input", {bubbles: true}));
-    });
+    const {max_people: people, image} = form.elements;
 
     for (const button of form.querySelectorAll("[data-people-step]")) {
         button.hidden = false;
