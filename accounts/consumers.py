@@ -91,3 +91,6 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                 ensure_ascii=False,
             )
         )
+
+    async def recruit_notification(self, event):
+        await self.send(text_data=json.dumps({"type": "recruit_notification"}))

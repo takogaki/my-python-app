@@ -1,0 +1,52 @@
+# 配備と外部依存
+
+## 2026-12-15 募集統合検証
+
+本番Live 1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5、ステージングLive 3c88058071cc470a830104ad7fd2c1a930d28fd6。承認後に特定コミットでステージング手動配備。切り戻しは現Live、追加マイグレーション・環境変数なし。操作手順は同梱RELEASE_PLAN。
+
+## 2026-12-14 募集レビュー追加修正
+
+候補は未push・未配備。本番Live `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`、ステージングLive `3c88058071cc470a830104ad7fd2c1a930d28fd6`。設定・シークレット・料金の変更なし。ステージングは競合解消後に承認を受けて反映し、その後に実Cloudinaryと実機、Renderログとメールの相関を確認する。
+
+## 2026-12-14 募集作成レビュー候補
+
+2026-12-14にRenderで本番Live `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`、ステージングLive `3c88058071cc470a830104ad7fd2c1a930d28fd6` を照合。今回の候補は両環境に未配備。追加環境変数・依存・マイグレーションなし。本番への投稿・DB更新は実施していない。
+
+確認日時 2026-12-12 16:21 JST。GitHub `main` `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。ローカル `security/p0-fixes` `3ae6c9914f8be893d3883f60359c83accae66707` と作業ツリーは別基準。
+
+GitHub の既定ブランチは main。Render の現在の接続ブランチ、Live SHA、環境変数、cron、プレビュー設定は未確認。2026-12-10 23:34:32 JST の既存配備記録では、当時の GitHub main と Render Live は `3c88058071cc470a830104ad7fd2c1a930d28fd6`。同日それ以前にはエラー診断の `33c3932bc3fe4073334884218eada343ae20ba7a` のLive記録がある。後日の main のSHAだけで本番を判定しない。
+
+12月10日後段の記録で確認された範囲は、匿名GETのログイン・Feed・掲示板・募集・PWA資材の200、認証が必要な機能のログイン誘導、404画面。ログイン後の一連の操作と外部サービスの実通信は今回未確認。配備単位で Render のLive SHA・Live時刻・ヘルスチェック・適用マイグレーション・切り戻し先を記録する。
+
+既存の運用手順は GitHub main の [掲示板統合手順](blog-production-runbook.md) と [運営チェックリスト](blog-release-operator-checklist.md)。バックアップ、Djangoの起動ランタイム、RenderのPre-Deployでのマイグレーション、静的資材、隔離ステージング、Cloudinary疎通、切り戻しは既存手順に従う。今回の文書作業で配備設定の変更は行わない。
+
+| 設定名 | 用途・設定条件 |
+| --- | --- |
+| `DJANGO_ENV` / `DJANGO_DEBUG` / `DJANGO_SECRET_KEY` | 環境選択、デバッグ制御、Django署名。本番の署名鍵は秘密管理 |
+| `RENDER_EXTERNAL_HOSTNAME` / `RENDER_INTERNAL_HOSTNAME` | Renderのホスト設定 |
+| `DATABASE_URL` / `REDIS_URL` | PostgreSQL とキャッシュ／チャンネル層。必要な環境ごとに管理 |
+| `CLOUDINARY_URL` | main のCloudinary連携。作業ツリーには `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` の個別設定方式あり |
+| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` / `ADMIN_EMAIL` | メール送信と運営通知。使用環境で設定 |
+| `BLOG_TRUSTED_PROXY_NETWORKS` | プロキシ信頼範囲。ネットワーク構成と照合 |
+| `KYC_SUBMISSIONS_ENABLED` / `RECRUIT_SHARE_MEETING_DETAILS` / `PROFILE_COMPLETION_SPIRIT` | main の本人確認受付、集合情報共有、報酬の設定 |
+| `RANDOM_CALL_ENABLED` / `RANDOM_CALL_PUBLIC` / `RANDOM_CALL_ALLOWED_ORIGINS` / `RANDOM_CALL_TEST_USER_IDS` | 通話の許可範囲と接続元。適用先の設定と照合 |
+| `CLOUDFLARE_TURN_KEY_ID` / `CLOUDFLARE_TURN_API_TOKEN` | TURNを使用する場合の発行設定 |
+| `LIVEKIT_ENABLED` / `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | ローカル開発中のLIVEプロバイダ。設定・ジョブ・監視は導入時に検証 |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | 設定参照あり。現行の決済利用・必要性は未確認 |
+
+テストは合成データ・隔離DB／Redis／メディアを使用。本番は実データがあるため、接続環境と作業目的を別に扱う。
+
+
+### 募集応募の修正（2026-12-15 JST）
+
+応募修正のpushと環境反映は個別承認後。ステージング反映後は許可された架空のA/Bで応募POSTと募集主の応募者一覧を確認する。
+
+
+### 募集の総合改善（2026-12-16 JST）
+
+今回の変更はローカルまで。本番とステージングの稼働SHAは指示と一致。追加環境変数・依存ライブラリ・マイグレーションなし。
+
+
+### 本番反映の事前確認（2026-12-16 JST）
+
+本番Auto-DeployはOffを確認。GitHub mainとRender本番は基準SHA。本番候補は未push。配備条件と切り戻しは同梱RELEASE_PLAN.md。

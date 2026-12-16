@@ -285,14 +285,10 @@ class RecruitmentTests(TestCase):
         self.assertIn("public_text_requiring_review: 1", output.getvalue())
         self.assertNotIn(PLACE, output.getvalue())
 
-    def test_verified_requirement_and_csrf(self):
+    def test_legacy_verification_flag_no_longer_blocks_application_and_csrf_is_required(self):
         self.recruit.requires_verification = True
         self.recruit.save(update_fields=["requires_verification"])
         self.client.force_login(self.applicant)
-        self.client.post(self.url("apply_recruit"))
-        self.assertFalse(self.recruit.participants.exists())
-        self.applicant.verification_status = "verified"
-        self.applicant.save(update_fields=["verification_status"])
         checked = Client(enforce_csrf_checks=True)
         checked.force_login(self.applicant)
         self.assertEqual(checked.post(self.url("apply_recruit")).status_code, 403)

@@ -43,14 +43,14 @@
         </div>
 
         <div class="recruit-count-number">
-            {{ recruit.approved_count }}
+            {{ approved_total }}
             /
             {{ recruit.max_people }}
             人
         </div>
 
         <div class="recruit-count-label">
-            応募待ち：{{ recruit.pending_count }} 人
+            承認待ち {{ pending_total }}人
         </div>
 
         {% if recruit.status == "full" %}
@@ -68,6 +68,9 @@
          応募者一覧
     ========================== -->
 
+    {% if chat_available %}
+    <a href="{% url 'recruit_chat' recruit.pk %}" class="recruit-back-button">募集グループチャットを開く</a>
+    {% endif %}
     {% for participant in participants %}
 
     <div class="participant-card">
@@ -162,10 +165,10 @@
         {% endif %}
 
         <div class="participant-actions">
-            {% if participant.status == "pending" and recruit.status == "open" and not participant.viewer_blocked %}
+            {% if participant.status == "pending" and applications_open and not participant.viewer_blocked %}
             <form method="post" action="{% url 'approve_recruit_participant' participant.id %}">
                 {% csrf_token %}
-                <button type="submit" class="approve-button">承認する</button>
+                <button type="submit" class="approve-button">参加を承認</button>
             </form>
             {% endif %}
             {% if participant.status == "pending" or participant.status == "approved" %}

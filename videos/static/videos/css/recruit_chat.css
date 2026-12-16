@@ -801,3 +801,8 @@ body:has(.recruit-chat-container) .feed-footer {
         padding-right: 14px !important;
     }
 }
+.recruit-chat-members { padding: .45rem .9rem; flex-shrink: 0; background: #fff; color: #28263a; }
+.recruit-chat-members summary { cursor: pointer; min-block-size: 2.75rem; align-content: center; }
+.recruit-chat-members ul { display: flex; flex-wrap: wrap; gap: .55rem 1rem; margin: 0; padding: 0; max-height: 7rem; overflow: auto; list-style: none; }
+.recruit-chat-members li { display: flex; align-items: center; gap: .4rem; overflow-wrap: anywhere; }
+.recruit-chat-members img { inline-size: 2rem; block-size: 2rem; border-radius: 50%; object-fit: cover; }

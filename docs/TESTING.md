@@ -1,0 +1,39 @@
+# テスト方法と実施結果
+
+## 2026-12-15 募集統合検証
+
+隔離PostgreSQL 18.7・Redisで228件成功、失敗・スキップ0。node --test videos/tests_js/*.cjs は2件成功。makemigrations --check --dry-run は変更なし。障害は注入、一部は実コミットに例外を重ねて再現。実機、実サービス未検証。
+
+## 2026-12-14 募集レビュー追加修正
+
+隔離PostgreSQL・Redisで222件成功、失敗0、スキップ0。Django標準のマイグレーション差分確認とJavaScript 2件も成功。二重タップはJavaScriptイベント模擬、通信切断後は同じトークンの再送で模擬した。実機・実Cloudinary・位置情報拒否・実運用SMTP・実際の回線切断は未検証。
+
+## 2026-12-14 募集作成レビュー候補
+
+試験の入口は `python manage.py test --settings=myproject.recruit_test_settings`、`node --test videos/tests_js/*.cjs`、`python manage.py makemigrations --check --dry-run --settings=myproject.recruit_test_settings`。Chrome 390/360/1280pxで横はみ出しを確認し、隔離SQLite上でカテゴリーとタイトルからの公開を確認。隔離PostgreSQL 18.7・RedisでDjango 215件すべて成功・スキップ0。隔離SQLiteは215件中201件成功・14件スキップ。JavaScript 1件成功、マイグレーション差分なし。iOS Safari・Android実機、位置情報拒否の実ブラウザー操作、実Cloudinaryは未確認。
+
+確認日時 2026-12-12 16:21 JST。GitHub `main` `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。ローカル `security/p0-fixes` `3ae6c9914f8be893d3883f60359c83accae66707` と作業ツリーは別基準。
+
+一時ディレクトリに GitHub main のアーカイブを展開し、既存Python環境の Django 5.2.19 を利用。実行環境から通常の環境変数を除外し、`myproject.recruit_test_settings` のインメモリSQLite、キャッシュ、チャンネル層を使用した。
+
+| コマンド | 結果 |
+| --- | --- |
+| `python manage.py test accounts blog videos diary locations notifications user_messages random_call videochat advertisements myproject --settings=myproject.recruit_test_settings --noinput` | 209件検出、195件成功・14件スキップ、失敗0。Django system check 指摘なし |
+| `node --test videos/tests_js/feed_comments.test.cjs` | 1件失敗。テスト側89行目の読み込みで `focusPost` 参照時に TypeError |
+
+上記はmainの試験結果。ローカルの既存作業や他ブランチの機能試験、本番疎通には適用しない。スキップ条件の例は PostgreSQL 行ロックと隔離 Redis。PostgreSQL・Redis・ブラウザー等の構成はそれぞれ別途実行し、適用した設定・サービスの種類、テスト件数・スキップ理由、失敗内容、基準SHAを記録する。募集向け隔離設定、ランダム通話専用設定、リリースステージング設定はリポジトリの各 settings モジュールを参照。試験で実SMTP・実ストレージ・本番DBに接続しない。
+
+
+### 募集応募の修正（2026-12-15 JST）
+
+隔離PostgreSQL・RedisのDjangoテスト230件成功、失敗・スキップ各0。JavaScriptテスト2件成功。390×844pxのChromeで応募完了を確認。実端末は未確認。
+
+
+### 募集の総合改善（2026-12-16 JST）
+
+隔離PostgreSQL・Redisで233件成功。JavaScriptは2件成功。隔離Chromiumで7画面を5幅で確認。実端末、実SMTP、実Cloudinaryは未検証。
+
+
+### 本番反映の事前確認（2026-12-16 JST）
+
+本番候補を隔離PostgreSQL・Redisで検証。実配備後検証は本番が未反映のため対象外。試験条件と件数は同梱CODE_CHANGES.md。

@@ -28,6 +28,20 @@ def capture_request_exception(sender, request, **kwargs):
         request._error_notification_exception = exception_lines(exc_info)
 
 
+RECRUIT_SAVE_STAGES = {
+    "lookup", "validate", "write_recruit", "save_conditions",
+    "save_image", "save_image_reference", "update_participation", "notify", "commit",
+}
+
+
+def capture_recruit_save_failure(request, operation, stage, *, cleanup_pending=False):
+    # django.request reports the resulting 503 once. Capture frames while the
+    # original exception is active and never attach its message or locals.
+    if operation in {"create", "edit"} and stage in RECRUIT_SAVE_STAGES:
+        request._recruit_save_failure = (operation, stage, cleanup_pending)
+        capture_request_exception(None, request)
+
+
 class SafeAdminEmailHandler(AdminEmailHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -68,6 +82,14 @@ class SafeAdminEmailHandler(AdminEmailHandler):
                     request_id = str(uuid4())
                 request._error_notification_id = request_id
             lines.append(f"Request ID: {request_id}")
+
+        failure = getattr(request, "_recruit_save_failure", None)
+        if failure is not None:
+            operation, stage, cleanup_pending = failure
+            lines.append(f"Recruitment operation: {operation}")
+            lines.append(f"Save stage: {stage}")
+            if cleanup_pending:
+                lines.append("New image cleanup: unconfirmed")
 
         captured = getattr(request, "_error_notification_exception", None)
         if captured or (exception and exception[0]):

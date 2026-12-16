@@ -269,3 +269,5 @@
         }
 
     }
+.participant-actions button { min-height: 2.75rem; }
+.participant-user, .participant-name { min-width: 0; overflow-wrap: anywhere; }
