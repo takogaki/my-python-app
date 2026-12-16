@@ -316,3 +316,8 @@ Feed・募集 Phase 5 とステージング
 ### 募集応募の修正（2026-12-15 JST）
 
 codex/recruit-apply-fix はステージング 9030c8ddc0fdbbcfec57b67e359c442762933470 から分離。アプリ差分 a4b9de4270ddbd4e671f1cd8699aa37af014355d。
+
+
+### 募集の総合改善（2026-12-16 JST）
+
+開発は独立した codex/recruit-experience-improvement。GitHub mainと本番の確認SHAは 1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5。

@@ -504,3 +504,8 @@ Django URLconf を静的抽出。HTTP のマウント先は `myproject/urls.py`�
 ### 募集応募の修正（2026-12-15 JST）
 
 募集詳細は Referrer-Policy: same-origin。応募POSTは詳細と同じ募集対象の可視性を適用し、非対象への応答は404。利用制限中の応募は403。
+
+
+### 募集の総合改善（2026-12-16 JST）
+
+募集編集の入力検証失敗はフォームをHTTP 400で再表示。既存URLとPOSTキーは維持。通知WebSocketに内容を含まない recruit_notification を追加。

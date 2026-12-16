@@ -27,3 +27,8 @@
 ### 募集応募の修正（2026-12-15 JST）
 
 隔離PostgreSQL・RedisのDjangoテスト230件成功、失敗・スキップ各0。JavaScriptテスト2件成功。390×844pxのChromeで応募完了を確認。実端末は未確認。
+
+
+### 募集の総合改善（2026-12-16 JST）
+
+隔離PostgreSQL・Redisで233件成功。JavaScriptは2件成功。隔離Chromiumで7画面を5幅で確認。実端末、実SMTP、実Cloudinaryは未検証。

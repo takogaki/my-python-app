@@ -253,3 +253,8 @@ Django ORM と各アプリの migrations がスキーマの根拠。main と作�
 | `RecruitFavorite` | `user` → `settings.AUTH_USER_MODEL` (ForeignKey), `recruit` → `Recruit` (ForeignKey) | — |
 | `RecruitPreference` | `user` → `settings.AUTH_USER_MODEL` (OneToOneField) | `mute_notifications`, `residence_prefecture`, `residence_matching`, `residence_municipality`, `restricted` |
 | `RecruitWaitlist` | `recruit` → `Recruit` (ForeignKey), `user` → `settings.AUTH_USER_MODEL` (ForeignKey) | `notified` |
+
+
+### 募集の総合改善（2026-12-16 JST）
+
+既存の募集日時フィールド、参加者、チャットルーム、メッセージ、既読、通知を使用。スキーマ変更やデータ移行なし。
