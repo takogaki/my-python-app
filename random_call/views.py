@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 @login_required
 @never_cache
 def random_call(request):
+    if getattr(settings, "STAGING_HOST", None) and not settings.REDIS_URL:
+        return HttpResponseForbidden("この検証環境ではランダム通話を利用できません。")
     if use_legacy_call(request.user.pk):
         return render(request, "random_call/legacy.html")
     if not enabled():
