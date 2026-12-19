@@ -1,5 +1,11 @@
 # テスト方法と実施結果
 
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+python manage.py test user_messages videos accounts blog myproject --settings=myproject.recruit_test_settings （220件、成功210、skip 10）。python manage.py test random_call --settings=random_call.test_settings （23件、成功17、skip 6）。SQLite・メモリ層。Chromeの架空メール画面で320/375/390/430/768/1280/844横向き、モーダル、入力時縮小、模擬通知とApp Badgeを検証。実機と実ネットワークは未確認。
+
 ## 2026-12-15 募集統合検証
 
 隔離PostgreSQL 18.7・Redisで228件成功、失敗・スキップ0。node --test videos/tests_js/*.cjs は2件成功。makemigrations --check --dry-run は変更なし。障害は注入、一部は実コミットに例外を重ねて再現。実機、実サービス未検証。

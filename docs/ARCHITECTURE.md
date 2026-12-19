@@ -1,5 +1,11 @@
 # システム構成
 
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+diary_base から topbar と navigation を include。navigation_items が resolver_match を判定。通知Socketは共通JSで管理し、HTTPでのDM変更もDB確定後に本人グループへ通知する。
+
 ## 2026-12-15 募集統合検証
 
 専用ステージング設定でだけFeedの動画保存を有効化し、形式検査は保存前。募集のエラー描画もDBに失敗した場合はリクエストコンテキストを使わない503を返す。

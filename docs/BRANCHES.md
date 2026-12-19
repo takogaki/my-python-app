@@ -1,5 +1,11 @@
 # ブランチ監査
 
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+feature/header-footer-improvement は GitHub main d4402b1563c63a2a934de34075809882a772c6b1 起点の隔離作業。security/p0-fixes の未コミット作業は含まない。
+
 ## 2026-12-15 募集統合検証
 
 ステージングLive 3c88058071cc470a830104ad7fd2c1a930d28fd6 起点の独立ブランチ。31e60bb まで早送りし fc5f9ff をマージ。views.pyのimportとuploadを解消。既存mainの探索画面2件も起点差分に含む。pushなし。

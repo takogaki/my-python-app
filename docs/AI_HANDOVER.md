@@ -1,5 +1,11 @@
 # ChatGPT と Codex の引き継ぎ
 
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+入口は templates/base/diary_base.html。ログイン済みでメールを開き、DM詳細を既読にして別タブのバッジ消去を確認する。既存Channelsと未読APIに依存。TESTINGの隔離試験後、実機・Redis環境での追試が必要。
+
 ## 2026-12-15 募集統合検証
 
 統合検証ブランチは codex/recruit-staging-integration。ステージングLiveから開始し、統合アプリSHAは 28de60cb6da5d98670bdde74553e2dffb03cd3ea。同時投稿・編集障害・メディア保護を隔離検証済み。計画と承認条件はDEPLOYMENTを参照。

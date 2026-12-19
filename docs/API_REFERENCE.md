@@ -1,5 +1,11 @@
 # URL・API・WebSocket
 
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+user_messages:unread_count はログイン必須かつ no-store。従来の count に dm_count、notification_count、recruit_count を追加。/ws/notifications/ の notification に event=inbox_changed を追加。件数は本人のHTTP応答を採用。
+
 ## 2026-12-15 募集統合検証
 
 編集・作成の再描画もDB障害になった場合、リクエストコンテキストなしの503を返す。既存URLと同じ。専用ステージング以外では動画アップロード停止を維持。
