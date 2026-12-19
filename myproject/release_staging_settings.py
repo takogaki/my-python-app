@@ -15,8 +15,8 @@ def required(name):
     return value
 
 
-host = required("STAGING_HOST")
-if not re.fullmatch(r"[a-z0-9-]+\.onrender\.com", host):
+STAGING_HOST = required("STAGING_HOST")
+if not re.fullmatch(r"[a-z0-9-]+\.onrender\.com", STAGING_HOST):
     raise ImproperlyConfigured("STAGING_HOST must be the dedicated Render service hostname.")
 if os.environ.get("DJANGO_ENV") != "production" or os.environ.get("DJANGO_DEBUG") != "False":
     raise ImproperlyConfigured("Staging requires production security settings with DEBUG disabled.")
@@ -96,13 +96,13 @@ if not re.fullmatch(r"[a-z0-9-]+", CLOUDINARY_PUBLIC_CLOUD_NAME):
 CONTENT_SECURITY_POLICY["DIRECTIVES"]["img-src"] += (
     f"https://res.cloudinary.com/{CLOUDINARY_PUBLIC_CLOUD_NAME}/",
 )
-CONTENT_SECURITY_POLICY["DIRECTIVES"]["connect-src"] += (f"wss://{host}",)
+CONTENT_SECURITY_POLICY["DIRECTIVES"]["connect-src"] += (f"wss://{STAGING_HOST}",)
 
-ALLOWED_HOSTS = [host]
-CSRF_TRUSTED_ORIGINS = [f"https://{host}"]
-SITE_URL = f"https://{host}"
+ALLOWED_HOSTS = [STAGING_HOST]
+CSRF_TRUSTED_ORIGINS = [f"https://{STAGING_HOST}"]
+SITE_URL = f"https://{STAGING_HOST}"
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = f"no-reply@{host}"
+DEFAULT_FROM_EMAIL = f"no-reply@{STAGING_HOST}"
 STRIPE_SECRET_KEY = None
 STRIPE_WEBHOOK_SECRET = None
 

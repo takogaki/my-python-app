@@ -100,6 +100,7 @@ class StageDirectRedisSettingsTests(SimpleTestCase):
 
     def test_stage_does_not_inherit_redis_endpoint_for_direct_consumers(self):
         result = self.run_staging_settings(
+            "assert s.STAGING_HOST == 'fixture.onrender.com';"
             "assert s.REDIS_URL is None;"
             "assert s.CACHES['default']['BACKEND'].endswith('LocMemCache');"
             "assert s.CHANNEL_LAYERS['default']['BACKEND'].endswith('InMemoryChannelLayer')",
@@ -126,3 +127,58 @@ class StageDirectRedisSettingsTests(SimpleTestCase):
                     "assert False", STAGING_REDIS_URL=url, STAGING_REDIS_HOST=expected,
                 )
                 self.assertIn(b"Staging Redis must match its dedicated host", result.stderr)
+
+    def test_stage_blocks_call_pages_apis_and_sockets_before_redis(self):
+        result = self.run_staging_settings(
+            """
+import django
+django.setup()
+from types import SimpleNamespace
+from unittest.mock import patch
+from uuid import uuid4
+
+from asgiref.sync import async_to_sync
+from channels.testing import WebsocketCommunicator
+from django.test import RequestFactory
+from random_call import consumers, legacy_consumer, views
+
+user = SimpleNamespace(is_authenticated=True, pk=1)
+factory = RequestFactory()
+for legacy in (False, True):
+    with patch.object(views, "use_legacy_call", return_value=legacy) as select_legacy:
+        for view in (views.random_call, views.random_call_test):
+            request = factory.get("/random-call/")
+            request.user = user
+            response = view(request)
+            assert response.status_code == 403
+            assert "この検証環境ではランダム通話を利用できません。" in response.content.decode()
+            assert "<button" not in response.content.decode()
+        select_legacy.assert_not_called()
+
+with patch.object(views.Redis, "from_url", side_effect=AssertionError("Redis connection")):
+    for view, method, args in (
+        (views.turn_credentials, factory.post, (uuid4(),)),
+        (views.safety_action, factory.post, (uuid4(),)),
+        (views.call_summary, factory.get, (uuid4(),)),
+        (views.reset_preferences, factory.post, ()),
+    ):
+        request = method("/random-call/")
+        request.user = user
+        assert view(request, *args).status_code == 403
+
+async def check_socket(consumer):
+    async def application(scope, receive, send):
+        scope["user"] = user
+        await consumer.as_asgi()(scope, receive, send)
+
+    socket = WebsocketCommunicator(application, "/ws/random-call/")
+    assert await socket.connect() == (False, 4403)
+    await socket.disconnect()
+
+for module in (consumers, legacy_consumer):
+    with patch.object(module.Redis, "from_url", side_effect=AssertionError("Redis connection")):
+        async_to_sync(check_socket)(module.RandomCallConsumer)
+""",
+            DJANGO_SETTINGS_MODULE="myproject.release_staging_settings",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode())

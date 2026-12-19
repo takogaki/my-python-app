@@ -23,7 +23,7 @@ from videos.models import RecruitBlock
 from videos.recruit_access import signal_access_change
 from videos.recruit_safety import within_limit
 
-from .config import allowed_origins, enabled, local_hostname, max_call_seconds, positive_setting, reconnect_seconds, relax_seconds, spirit_rules, use_legacy_call
+from .config import allowed_origins, enabled, local_hostname, max_call_seconds, positive_setting, reconnect_seconds, relax_seconds, spirit_rules, unavailable_in_staging, use_legacy_call
 from .consumers import LIMIT
 from .eligibility import account_eligible, blocked_pair, eligible_user
 from .history import settle, summary
@@ -36,11 +36,15 @@ from .turn import configuration
 logger = logging.getLogger(__name__)
 
 
+def staging_call_unavailable():
+    return HttpResponseForbidden("この検証環境ではランダム通話を利用できません。")
+
+
 @login_required
 @never_cache
 def random_call(request):
-    if getattr(settings, "STAGING_HOST", None) and not settings.REDIS_URL:
-        return HttpResponseForbidden("この検証環境ではランダム通話を利用できません。")
+    if unavailable_in_staging():
+        return staging_call_unavailable()
     if use_legacy_call(request.user.pk):
         return render(request, "random_call/legacy.html")
     if not enabled():
@@ -90,6 +94,8 @@ def participant(request, call_id, recent=False):
 @require_POST
 @never_cache
 def turn_credentials(request, call_id):
+    if unavailable_in_staging():
+        return JsonResponse({}, status=403)
     call = participant(request, call_id)
     if not enabled() or not eligible_user(request.user) or call is None or call.ended_at:
         return JsonResponse({}, status=403)
@@ -122,6 +128,8 @@ def turn_credentials(request, call_id):
 @require_POST
 @never_cache
 def safety_action(request, call_id):
+    if unavailable_in_staging():
+        return JsonResponse({}, status=403)
     action = request.POST.get("action")
     call = participant(request, call_id, recent=action != "block")
     if call is None:
@@ -178,6 +186,8 @@ def stop_blocked_call(call, user, peer, reason="blocked"):
 
 @never_cache
 def call_summary(request, call_id):
+    if unavailable_in_staging():
+        return JsonResponse({}, status=403)
     if participant(request, call_id, recent=True) is None:
         return JsonResponse({}, status=403)
     return JsonResponse(summary(call_id, request.user.pk))
@@ -186,6 +196,8 @@ def call_summary(request, call_id):
 @require_POST
 @never_cache
 def reset_preferences(request):
+    if unavailable_in_staging():
+        return JsonResponse({}, status=403)
     if not enabled() or not eligible_user(request.user):
         return JsonResponse({}, status=403)
     if not within_limit("random-call-reset", request.user.pk, 12, 60):
@@ -197,6 +209,8 @@ def reset_preferences(request):
 @login_required
 @never_cache
 def random_call_test(request):
+    if unavailable_in_staging():
+        return staging_call_unavailable()
     if use_legacy_call(request.user.pk):
         return render(request, "random_call/test.html")
     return random_call(request)

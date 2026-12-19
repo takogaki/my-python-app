@@ -16,6 +16,10 @@ def spirit_rules():
     )
 
 
+def unavailable_in_staging():
+    return bool(getattr(settings, "STAGING_HOST", None) and not settings.REDIS_URL)
+
+
 def enabled():
     default = "0" if os.environ.get("RENDER") else "1"
     return os.environ.get("RANDOM_CALL_ENABLED", default) == "1"
