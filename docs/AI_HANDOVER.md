@@ -1,5 +1,11 @@
 # ChatGPT と Codex の引き継ぎ
 
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+templates/base/navigation.html と user_messages/templatetags/navigation.py が入口。作成から投稿と日記へ遷移し、LIVEは公開準備中を表示。既存通知・権限を継承。TESTINGの再現手順、KNOWN_ISSUESの実機確認を参照。
+
 ## 共通ナビ（隔離作業）
 
 2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d

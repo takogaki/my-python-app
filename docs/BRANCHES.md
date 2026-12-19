@@ -1,5 +1,11 @@
 # ブランチ監査
 
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+feature/header-footer-improvement を継続。Phase 2 基準 597293f313b76141a0bf510194bd191c0043367e。元ツリーは別基準。
+
 ## 共通ナビ（隔離作業）
 
 2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d

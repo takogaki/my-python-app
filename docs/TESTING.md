@@ -1,5 +1,15 @@
 # テスト方法と実施結果
 
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+隔離PostgreSQL 18.7（専用Unixソケット、55481）とRedis（専用Unixソケット）を起動。RECRUIT_TEST_PG_SOCKET と RANDOM_CALL_TEST_PG_SOCKET にディレクトリ、RECRUIT_TEST_REDIS_SOCKET と RANDOM_CALL_TEST_REDIS_SOCKET にRedisソケットを設定。
+- python manage.py test user_messages videos accounts blog myproject diary --settings=myproject.recruit_test_settings（222成功）
+- python manage.py test random_call --settings=random_call.test_settings（23成功）
+
+前回の行ロック・Redis依存によるスキップを再試験。Chromeは架空データと模擬通知で320、375、390、430、768、1280、844横向き、DMと募集チャットは390幅で高さ760→460。
+
 ## 共通ナビ（隔離作業）
 
 2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d

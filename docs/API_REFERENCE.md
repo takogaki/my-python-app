@@ -1,5 +1,11 @@
 # URL・API・WebSocket
 
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+GET /live/（live_directory）は匿名閲覧可能な案内専用TemplateView。既存videochatの一覧と分離。API・WebSocketの変更なし。
+
 ## 共通ナビ（隔離作業）
 
 2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
