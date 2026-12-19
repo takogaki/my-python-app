@@ -256,15 +256,6 @@ Spirytus動画｜SPIRYTUS
 
             <div class="video-card snap-item recruit-card" id="recruit-{{ recruit.pk }}">
 
-                {% if recruit.image %}
-                <div class="recruit-background">
-                
-                    <img src="{{ recruit.image.url }}" alt="{{ recruit.title }}"
-                        class="recruit-background-image recruit-image-clickable" {% if not forloop.first %}loading="lazy"{% endif %} decoding="async">
-                
-                </div>
-                {% endif %}
-
                 <div class="caption recruit-caption">
 
                     <!-- =========================

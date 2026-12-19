@@ -86,8 +86,7 @@ class RecruitAdmin(admin.ModelAdmin):
         return tuple(field for field in fields if field not in private)
 
     def get_exclude(self, request, obj=None):
-        private = ("place", "latitude", "longitude")
-        return private if not request.user.is_superuser else ()
+        return ("image",) if request.user.is_superuser else ("image", "place", "latitude", "longitude")
 
     @admin.action(description="選択した募集をモデレーションで非公開にする")
     def hide_recruits(self, request, queryset):

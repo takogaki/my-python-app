@@ -23,6 +23,7 @@ from .tests import make_recruit, make_user
 from .views import save_recruit_conditions
 
 
+@override_settings(RECRUIT_PHOTO_UPLOAD_ENABLED=True)
 class RecruitEditFailureTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -171,6 +172,7 @@ class RecruitEditFailureTests(TestCase):
 
 class RecruitCreationReplayTests(TransactionTestCase):
     @skipUnlessDBFeature("has_select_for_update")
+    @override_settings(RECRUIT_PHOTO_UPLOAD_ENABLED=True)
     def test_lost_database_commit_ack_preserves_image_and_reuses_token(self):
         cache.clear()
         owner = make_user("commit_ack_owner")

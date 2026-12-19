@@ -15,6 +15,7 @@ class StagingStorageTests(TestCase):
     def test_private_recruit_image_and_feed_video(self):
         with tempfile.TemporaryDirectory() as root, self.settings(
             STAGING_LOCAL_MEDIA=True, STAGING_FEED_MEDIA=True, STAGING_MEDIA_ROOT=root,
+            RECRUIT_PHOTO_UPLOAD_ENABLED=True,
             STORAGES={**settings.STORAGES, "default": {"BACKEND": "myproject.staging_storage.StagingStorage"}},
         ):
             owner, viewer = make_user("storage_owner"), make_user("storage_viewer")

@@ -191,49 +191,6 @@
 
             </div>
 
-            <!-- ==================================================
-                 📷 募集写真
-            ================================================== -->
-            
-            <div class="recruit-edit-field recruit-edit-photo-field">
-            
-                <label>
-                    📷 募集写真
-                </label>
-            
-            
-                {% if recruit.image %}
-            
-                <div class="recruit-edit-current-image">
-            
-                    <img src="{{ recruit.image.url }}" alt="{{ recruit.title }}" id="recruitEditImagePreview">
-            
-                </div>
-            
-                {% else %}
-            
-                <div class="recruit-edit-no-image">
-                    📷 現在、募集写真はありません。
-                </div>
-            
-                {% endif %}
-            
-            
-                <label for="recruit_image" class="recruit-photo-change-button">
-                    📷 写真を変更する
-                </label>
-            
-            
-                <input type="file" id="recruit_image" name="image" accept="image/*" capture="environment" hidden aria-describedby="recruit-photo-privacy">
-                {% include "videos/recruit_photo_privacy.html" %}
-            
-            
-                <small>
-                    新しい写真を選択すると、現在の写真が変更されます。
-                </small>
-            
-            </div>
-
             {% include "videos/recruit_conditions.html" %}
 
             <!-- 注意 -->
@@ -283,63 +240,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <script src="{% static 'videos/js/recruit_location.js' %}"></script>
 
-<script>
 
-    document.addEventListener("DOMContentLoaded", function () {
-
-        const imageInput =
-            document.getElementById("recruit_image");
-
-        const imagePreview =
-            document.getElementById("recruitEditImagePreview");
-
-
-        if (!imageInput) {
-            return;
-        }
-
-
-        imageInput.addEventListener("change", function () {
-
-            const file = this.files[0];
-
-            if (!file) {
-                return;
-            }
-
-
-            if (!file.type.startsWith("image/")) {
-
-                alert("画像ファイルを選択してください。");
-
-                this.value = "";
-
-                return;
-            }
-
-
-            const reader = new FileReader();
-
-
-            reader.onload = function (event) {
-
-                if (imagePreview) {
-
-                    imagePreview.src =
-                        event.target.result;
-
-                }
-
-            };
-
-
-            reader.readAsDataURL(file);
-
-        });
-
-    });
-
-</script>
 
 <script src="{% static 'videos/js/recruit_preview.js' %}"></script>
 <script src="{% static 'videos/js/recruit_conditions.js' %}"></script>

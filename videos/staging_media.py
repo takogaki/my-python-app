@@ -164,7 +164,7 @@ def staging_local_media(request, name):
         if not within_limit("stage-blog-media", request.user.pk, 90, 60):
             return HttpResponse(status=429)
         return local_response(request, name)
-    if not re.fullmatch(r"recruits/[a-f0-9]{32}\.jpg", name):
+    if not settings.RECRUIT_PHOTO_UPLOAD_ENABLED or not re.fullmatch(r"recruits/[a-f0-9]{32}\.jpg", name):
         raise Http404
     recruit = get_object_or_404(Recruit, image=name)
     if recruit.user_id != request.user.pk and not visible_recruits(

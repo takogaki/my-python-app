@@ -433,5 +433,7 @@ AUTHENTICATION_BACKENDS = [
 
 # Production intake stays closed pending private document storage.
 KYC_SUBMISSIONS_ENABLED = USE_LOCAL_MEDIA
+# Temporary containment until protected recruitment photo delivery is available.
+RECRUIT_PHOTO_UPLOAD_ENABLED = False
 RECRUIT_SHARE_MEETING_DETAILS = os.environ.get("RECRUIT_SHARE_MEETING_DETAILS") == "1"
 PROFILE_COMPLETION_SPIRIT = int(os.environ.get("PROFILE_COMPLETION_SPIRIT", "50"))

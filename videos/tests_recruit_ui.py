@@ -18,7 +18,8 @@ class RecruitFormUITests(TestCase):
         recruit = make_recruit(self.owner, category="game")
         edit = self.client.get(reverse("recruit_edit", args=[recruit.pk]))
         self.assertContains(edit, 'name="category" value="game" data-label="ゲーム" required checked')
-        self.assertContains(create, 'name="image" accept="image/*"')
+        self.assertNotContains(create, 'name="image"')
+        self.assertNotContains(edit, 'name="image"')
         self.assertContains(create, 'name="action" value="draft" formnovalidate')
 
     def test_draft_retains_category_and_does_not_create_recruit(self):

@@ -624,9 +624,9 @@ def recruit_create(request):
     def render_create(initial, token, errors=(), status=200, invalid_fields=(), field_errors=None):
         return render(request, "videos/recruit_create.html", {
             **recruit_form_context(), "draft_fields": initial, "creation_token": token,
+            "photo_needs_reselection": settings.RECRUIT_PHOTO_UPLOAD_ENABLED and bool(request.FILES),
             "recruit_errors": errors, "invalid_fields": invalid_fields,
             "schedule_fields": recruit_schedule_fields(draft=initial, field_errors=field_errors),
-            "photo_needs_reselection": bool(request.FILES),
         }, status=status)
 
     if request.method != "POST":
@@ -644,7 +644,7 @@ def recruit_create(request):
         return JsonResponse({"error": "現在、募集を新規作成できません。"}, status=403)
     if request.POST.get("action") == "draft":
         request.session[draft_key] = draft_fields(request.POST)
-        messages.success(request, "下書きを保存しました。写真は公開時に選択してください。")
+        messages.success(request, "下書きを保存しました。")
         return redirect("recruit_management")
 
     token = None
@@ -692,7 +692,7 @@ def recruit_create(request):
             "creation_token": token or uuid.uuid4(),
             "schedule_fields": recruit_schedule_fields(draft=draft_fields(request.POST)),
             "recruit_errors": ["募集を保存できませんでした。時間をおいてもう一度お試しください。"],
-            "photo_needs_reselection": bool(request.FILES),
+            "photo_needs_reselection": settings.RECRUIT_PHOTO_UPLOAD_ENABLED and bool(request.FILES),
         })
     request.session.pop(draft_key, None)
     messages.success(request, "募集を作成しました。")
@@ -722,7 +722,6 @@ def recruit_edit(request, pk):
         return render(request, "videos/recruit_edit.html", {
             **recruit_form_context(original), "draft_fields": draft,
             "recruit_errors": errors, "schedule_fields": recruit_schedule_fields(original, draft, field_errors),
-            "photo_needs_reselection": bool(request.FILES),
         }, status=400)
 
     original = recruit
@@ -795,8 +794,8 @@ def recruit_edit(request, pk):
             **recruit_form_context(original),
             "draft_fields": draft_fields(request.POST),
             "save_failed": True,
+            "photo_needs_reselection": settings.RECRUIT_PHOTO_UPLOAD_ENABLED and bool(request.FILES),
             "schedule_fields": recruit_schedule_fields(original, draft_fields(request.POST)),
-            "photo_needs_reselection": bool(request.FILES),
         })
     request.session.pop(draft_key, None)
     messages.success(request, "募集内容を更新しました。")

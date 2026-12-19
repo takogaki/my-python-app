@@ -6,7 +6,7 @@ from PIL import Image
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DataError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Recruit
@@ -49,6 +49,7 @@ class RecruitCreationTests(TestCase):
         self.assertFalse(Recruit.objects.filter(user=self.owner).exists())
         self.assertEqual(self.client.post(self.url, self.payload).status_code, 302)
 
+    @override_settings(RECRUIT_PHOTO_UPLOAD_ENABLED=True)
     def test_storage_failure_rolls_back_recruit(self):
         sample = BytesIO()
         Image.new("RGB", (16, 16)).save(sample, "PNG")

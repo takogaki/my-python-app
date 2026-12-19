@@ -145,6 +145,7 @@ class RecruitmentPhaseTwoTests(TestCase):
         self.client.force_login(self.viewer)
         self.assertEqual(self.client.get(create, {"copy": self.recruit.pk}).status_code, 404)
 
+    @override_settings(RECRUIT_PHOTO_UPLOAD_ENABLED=True)
     def test_creation_and_replacement_sanitize_uploaded_metadata(self):
         def photo(name):
             image = Image.new("RGB", (12, 12))

@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
@@ -58,4 +59,7 @@ class RecruitFieldsForm(forms.Form):
         return data
 
     def clean_image(self):
-        return clean_recruit_image(self.cleaned_data["image"])
+        photo = self.cleaned_data["image"]
+        if photo and not settings.RECRUIT_PHOTO_UPLOAD_ENABLED:
+            raise ValidationError("募集写真の添付は現在停止しています。写真を外して保存してください。")
+        return clean_recruit_image(photo)
