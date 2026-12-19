@@ -52,7 +52,6 @@ body .site-header, body:has(.message-tabs) header.site-header {
     letter-spacing: -.045em;
 }
 .site-header small { font: 500 10px/1.5 system-ui; letter-spacing: .04em; }
-.site-header .nav-post { color: white; background: var(--nav-brand); border: 5px solid white; border-radius: 16px; }
 .nav-name { max-width: 10em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-inline: 8px; }
 @media(max-width: 540px) { .site-header .nav-name { display: none; } }
 .site-header svg, .feed-footer svg {

@@ -22,6 +22,7 @@ sitemaps = {
 }
 
 urlpatterns = [
+    path("live/", TemplateView.as_view(template_name="base/live_directory.html"), name="live_directory"),
     path("robots.txt", TemplateView.as_view(template_name="robots.txt", content_type="text/plain")),
     path('sitemap.xml', sitemap, {'sitemaps': sitemaps}),
 

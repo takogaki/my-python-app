@@ -51,10 +51,16 @@ class NavigationTests(TestCase):
 
     def test_current(self):
         for name, args, expected in [
-            ("accounts:user_detail", ["other"], [3]),
+            ("accounts:user_detail", ["other"], [2]),
             ("accounts:mypage", [], []),
-            ("user_messages:message_detail", [1], [2]),
-            ("blog:post_detail", ["demo"], [1]),
+            ("user_messages:message_detail", [1], [1]),
+            ("blog:post_detail", ["demo"], [4]),
+            ("feed", [], [5]),
+            ("video_upload", [], [5]),
+            ("video_feed_user", ["demo"], [5]),
+            ("diary:page_create", [], [0]),
+            ("diary:public_diary_list", [], [0]),
+            ("live_directory", [], [6]),
             ("index", [], []),
         ]:
             items = navigation_items(resolve(reverse(name, args=args)))
@@ -80,9 +86,27 @@ class NavigationTests(TestCase):
 
     def test_navigation_targets(self):
         self.client.force_login(self.user)
-        for name in ("diary:page_create", "blog:frontpage", "user_messages:message_box",
+        for name in ("diary:public_diary_list", "feed", "live_directory", "diary:page_create", "blog:frontpage", "user_messages:message_box",
                      "accounts:user_list", "video_upload", "recruit_management", "accounts:mypage", "index"):
             with self.subTest(name=name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, 'class="nav-item"', count=6)
+                self.assertContains(response, 'class="nav-item nav-create"', count=1)
+
+    def test_directory_has_no_room_access(self):
+        from django.test.utils import CaptureQueriesContext
+        from django.db import connection
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(reverse("live_directory"))
+        self.assertContains(response, "LIVEは公開準備中です")
+        self.assertNotContains(response, 'href="/videochat/')
+        self.assertNotContains(response, "ログイン中")
+        self.assertFalse(any("videochat_" in q["sql"].lower() for q in queries))
+        for route in ("video_upload", "diary:page_create"):
+            self.assertEqual(self.client.get(reverse(route)).status_code, 302)
+
+    @patch.dict("os.environ", {"RENDER": "1"})
+    def test_join_denied(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("videochat:room_join", args=["demo"])).status_code, 404)
