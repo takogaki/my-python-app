@@ -58,13 +58,13 @@
     <link rel="stylesheet" href="{% static 'videochat/css/video_warning.css' %}">
     <link rel="stylesheet" href="{% static 'spirytus/css/dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'spirytus/css/style.css' %}">
-    <link rel="stylesheet" href="{% static 'spirytus/css/header.css' %}">
-    <link rel="stylesheet" href="{% static 'spirytus/css/feed_footer.css' %}">
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'spirytus/css/header.css' %}?nav=2">
+    <link rel="stylesheet" href="{% static 'spirytus/css/feed_footer.css' %}?nav=2">
 
     <!-- JS -->
     <script src="{% static 'spirytus/js/base.js' %}" defer></script>
-    <script src="{% static 'spirytus/js/notification.js' %}"></script>
+    <script src="{% static 'spirytus/js/notification.js' %}?nav=2"></script>
 
     <!-- グーグルアドセンス -->
     {% if external_ads_enabled and not hide_external_ads %}
@@ -184,57 +184,7 @@
     </div>
     {% endif %}
 
-    <header class="site-header">
-        <div class="header-inner">
-
-            <h1 class="site-title">
-                <a href="{% url 'index' %}" class="logo-text">
-                    the.SPIRYTUS
-                    <span class="logo-sub">これ以上はもう無理°</span>
-                </a>
-            </h1>
-
-            <div class="user-area">
-            
-                {% if request.user.is_authenticated %}
-            
-                <!-- 募集管理 -->
-                <a class="btn btn-outline recruit-management-header-button" href="{% url 'recruit_management' %}">
-                
-                    募集
-                
-                    {% if recruit_unread_total %}
-                    <span class="chat-unread-badge">
-                        {{ recruit_unread_total }}
-                    </span>
-                    {% endif %}
-                
-                </a>
-            
-                <!-- マイページ -->
-                <span class="welcome">
-                    <a class="btn btn-outline" href="{% url 'accounts:mypage' %}">
-                
-                        {{ request.user.username }}
-                
-                        <span class="notification-badge" data-recruit-notification-badge aria-live="polite"
-                              {% if not notification_unread_total %}hidden{% endif %}>{{ notification_unread_total|default:0 }}</span>
-                
-                    </a>
-                </span>
-            
-                {% else %}
-            
-                <a class="btn btn-outline" href="{% url 'accounts:login' %}">
-                    ログイン
-                </a>
-            
-                {% endif %}
-            
-            </div>
-
-        </div>
-    </header>
+    {% include 'base/topbar.html' %}
 
 
     <main class="container">
@@ -250,105 +200,7 @@
     </main>
 
 
-    <footer class="feed-footer">
-    
-        <!-- 左側 -->
-        <div class="footer-side left-tools">
-    
-            <!-- 日記 -->
-            <a href="{% url 'diary:page_create' %}" class="footer-tool">
-                <!--
-                category: Document
-                tags: [read, dictionary, magazine, library, booklet, novel]
-                version: "1.0"
-                unicode: "ea39"
-                -->
-                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0" />
-                    <path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0" />
-                    <path d="M3 6l0 13" />
-                    <path d="M12 6l0 13" />
-                    <path d="M21 6l0 13" />
-                </svg>
-
-            </a>
-    
-            <!-- ブログ -->
-            <a href="{% url 'blog:frontpage' %}" class="footer-tool">
-                <!--
-                category: Devices
-                tags: [iphone, phone, smartphone, cellphone, sms, texting, chat, text]
-                version: "1.39"
-                unicode: "ee79"
-                -->
-                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11 3h10v8h-3l-4 2v-2h-3z" />
-                    <path d="M15 16v4a1 1 0 0 1 -1 1h-8a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1h2" />
-                    <path d="M10 18v.01" />
-                </svg>
-
-            </a>
-    
-        </div>
-    
-        <!-- 中央投稿 -->
-        <a href="{% url 'video_upload' %}" class="fab">
-            <!--
-            category: Shapes
-            tags: [add, create, new]
-            version: "1.0"
-            unicode: "ea69"
-            -->
-            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
-                <path d="M9 12h6" />
-                <path d="M12 9v6" />
-            </svg>
-
-
-        </a>
-    
-        <!-- 右側 -->
-        <div class="footer-side right-tools">
-            <a href="{% url 'user_messages:message_box' %}" class="footer-tool live-btn">
-                <!--
-                            category: Communication
-                            version: "2.10"
-                            unicode: "f93f"
-                            -->
-                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#607d8b"
-                    stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M10.5 19h-5.5a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v4" />
-                    <path d="M3 7l9 6l2.983 -1.989l6.017 -4.011" />
-                    <path
-                        d="M18 22l3.35 -3.284a2.143 2.143 0 0 0 .005 -3.071a2.242 2.242 0 0 0 -3.129 -.006l-.224 .22l-.223 -.22a2.242 2.242 0 0 0 -3.128 -.006a2.143 2.143 0 0 0 -.006 3.071l3.355 3.296z" />
-                </svg>
-            </a>
-    
-            <!-- ビデオチャット -->
-            <!-- <a href="{% url 'videochat:start' %}" class="footer-tool live-btn"> -->
-                <!--
-                category: Devices
-                version: "2.10"
-                unicode: "f866"
-                -->
-                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M10 16h-6a1 1 0 0 1 -1 -1v-10a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v6" />
-                    <path d="M7 20h3.5" />
-                    <path d="M9 16v4" />
-                    <path
-                        d="M18 22l3.35 -3.284a2.143 2.143 0 0 0 .005 -3.071a2.242 2.242 0 0 0 -3.129 -.006l-.224 .22l-.223 -.22a2.242 2.242 0 0 0 -3.128 -.006a2.143 2.143 0 0 0 -.006 3.071l3.355 3.296z" />
-                </svg>
-
-            <!-- </a> -->
-
-        </div>
-    
-    </footer>
+    {% include 'base/navigation.html' %}
 
     <!-- Image Modal -->
 
@@ -578,22 +430,22 @@
 
         if (window.visualViewport) {
 
-            const initialHeight = window.visualViewport.height;
-
-            window.visualViewport.addEventListener("resize", () => {
-
-                const currentHeight = window.visualViewport.height;
-
-                const heightDifference =
-                    initialHeight - currentHeight;
-
-                // 150px以上の縮小をキーボード表示と判定
-                keyboardOpen = heightDifference > 150;
-
+            const viewport = window.visualViewport;
+            let baseline = viewport.height;
+            let width = window.innerWidth;
+            function syncKeyboard() {
+                const editing = document.activeElement?.matches(
+                    "input,textarea,[contenteditable=true]"
+                );
+                if (width !== window.innerWidth || !editing) {
+                    width = window.innerWidth;
+                    baseline = viewport.height;
+                }
+                keyboardOpen = editing && Math.max(baseline, window.innerHeight) - viewport.height > 150;
                 updateChromeVisibility();
-
-            });
-
+            }
+            viewport.addEventListener("resize", syncKeyboard);
+            document.addEventListener("focusout", () => requestAnimationFrame(syncKeyboard));
         }
 
 
@@ -630,72 +482,6 @@
     });
 </script>
 
-{% if user.is_authenticated %}
-<script>
-    // ==============================
-    // 🔴 SPIRYTUS PWA 未読バッジ
-    // ==============================
-
-    async function updateSpirytusAppBadge() {
-
-        // App Badge APIに対応していない環境では何もしない
-        if (!("setAppBadge" in navigator)) {
-            return;
-        }
-
-        try {
-
-            const response = await fetch(
-                "{% url 'user_messages:unread_count' %}",
-                {
-                    credentials: "same-origin",
-                    headers: {
-                        "X-Requested-With": "XMLHttpRequest"
-                    },
-                    cache: "no-store"
-                }
-            );
-
-            if (!response.ok) {
-                return;
-            }
-
-            const data = await response.json();
-
-            const count = Number(data.count) || 0;
-
-            if (count > 0) {
-
-                await navigator.setAppBadge(count);
-
-            } else if ("clearAppBadge" in navigator) {
-
-                await navigator.clearAppBadge();
-
-            }
-
-        } catch (error) {
-
-            console.log(
-                "SPIRYTUS badge update error:",
-                error
-            );
-
-        }
-    }
-
-
-    // ページを開いたときに更新
-    updateSpirytusAppBadge();
-
-
-    // 30秒ごとに未読件数を確認
-    setInterval(
-        updateSpirytusAppBadge,
-        30000
-    );
-</script>
-{% endif %}
 
     <!-- =========================
         📤 投稿中表示・二重投稿防止

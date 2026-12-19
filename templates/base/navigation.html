@@ -1,0 +1,19 @@
+{% load navigation %}
+{% navigation_items request.resolver_match as items %}
+{% dm_total request.user as unread %}
+<footer class="feed-footer" {% if request.user.is_authenticated %}data-count-url="{% url 'user_messages:unread_count' %}"{% endif %}>
+    <nav aria-label="メイン">
+    {% for url,label,path,current in items %}
+        {% if url %}<a class="nav-item" href="{% url url %}" {% if current %}aria-current="page"{% endif %}>
+        {% else %}<span class="nav-item" role="link" aria-disabled="true">{% endif %}
+            <span class="nav-icon">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="{{ path }}"/></svg>
+                {% if url == 'user_messages:message_box' %}
+                <span class="nav-count" data-dm aria-live="polite" {% if not unread %}hidden{% endif %}>{{ unread|capped }}</span>
+                {% endif %}
+            </span>
+            <span>{{ label }}</span>
+            {% if not url %}<small>準備中</small></span>{% else %}</a>{% endif %}
+    {% endfor %}
+    </nav>
+</footer>

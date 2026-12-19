@@ -25,7 +25,20 @@ User = get_user_model()
 # 🔴 SPIRYTUS総未読件数API
 # =========================
 
+def notify_inbox(user_id):
+    from asgiref.sync import async_to_sync
+    from channels.layers import get_channel_layer
+
+    def send():
+        async_to_sync(get_channel_layer().group_send)(
+            f"user_{user_id}", {"type": "chat_notification", "event": "inbox_changed"}
+        )
+
+    transaction.on_commit(send, robust=True)
+
+
 @login_required
+@never_cache
 def unread_count(request):
 
     user = request.user
@@ -42,16 +55,19 @@ def unread_count(request):
     # 🔔 通知未読
     # ※ message はDMと重複するため除外
     # =========================
-    notification_unread_total = Notification.objects.filter(
+    notifications = Notification.objects.filter(
         recipient=user,
         is_read=False,
-        type__in=[
+    ).aggregate(
+        app=Count("pk", filter=Q(type__in=[
             "tag_match",
             "footprint",
             "like",
             "match",
-        ],
-    ).count()
+        ])),
+        header=Count("pk", filter=Q(actor__isnull=True) | Q(actor__is_superuser=False)),
+    )
+    notification_unread_total = notifications["app"]
 
     # =========================
     # 💬 募集チャット未読
@@ -73,6 +89,9 @@ def unread_count(request):
 
     return JsonResponse({
         "count": total,
+        "dm_count": dm_unread_total,
+        "notification_count": notifications["header"],
+        "recruit_count": recruit_unread_total,
     })
 
 
@@ -259,6 +278,7 @@ def send_message(request, username):
                 recipient=recipient,
                 content=content
             )
+            notify_inbox(recipient.pk)
 
     # =========================
     # 🔔 メッセージ通知を既読化
@@ -275,7 +295,7 @@ def send_message(request, username):
     # =========================
     # 🔥 相手から自分への未読を既読化
     # =========================
-    Message.objects.filter(
+    changed = Message.objects.filter(
         sender=recipient,
         recipient=sender,
         is_read=False
@@ -283,6 +303,8 @@ def send_message(request, username):
         is_read=True,
         read_at=now()
     )
+    if changed:
+        notify_inbox(sender.pk)
 
     # =========================
     # 🔥 チャット履歴
@@ -351,6 +373,7 @@ def index(request):
                 recipient=sender,
                 content=reply_message,
             )
+            notify_inbox(sender.pk)
 
             return redirect("user_messages:success")
 
@@ -384,6 +407,7 @@ def message_detail(request, pk):
     if not message.is_read:
         message.is_read = True
         message.save(update_fields=["is_read"])
+        notify_inbox(request.user.pk)
 
     return render(request, "message/message_detail.html", {
     "message": message,
