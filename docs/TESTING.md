@@ -1,5 +1,16 @@
 # テスト方法と実施結果
 
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+Phase 2記載の専用PostgreSQL 18.7・Redisソケット環境で実施。
+- python manage.py test user_messages videos accounts blog myproject diary --settings=myproject.recruit_test_settings （226成功）
+- python manage.py test random_call --settings=random_call.test_settings （23成功）
+- node --test user_messages/tests_js/notification.test.cjs （6成功、Node 24.21.0）
+
+失敗・スキップ0。独立した2接続と第三者の通知分離、公開制限、LIVE入室、JSの欠落・通信失敗・履歴復帰を検証。実機試験とは別。
+
 ## 共通ナビ Phase 2
 
 2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c

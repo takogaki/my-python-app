@@ -1,5 +1,11 @@
 # URL・API・WebSocket
 
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+既存のURL・JSON項目を維持。LIVEのWSパスは先頭から照合。入室条件不成立時はグループ参加前に拒否。公開案内 /live/ に配信情報なし。
+
 ## 共通ナビ Phase 2
 
 2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c

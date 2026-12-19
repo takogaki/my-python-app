@@ -1,5 +1,11 @@
 # SPIRYTUS 開発ルール
 
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+承認済みデザインを維持。ステージングの作業起点はRender Liveで再確認する。設定ブランチ先端とは異なる（docs/DEPLOYMENT.md）。
+
 ## 共通ナビ Phase 2
 
 2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c

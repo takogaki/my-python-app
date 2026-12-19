@@ -1,5 +1,11 @@
 # ブランチ監査
 
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+feature/header-footer-improvement の最終レビュー起点 5ae08f5c32c4332eb3d0150b8fd5bb2068f2ca1c。release/feed-recruit-phase5 の取得先端 560ff9872f533611850914b0b14e7894e33ae817 はステージング稼働版より25コミット前。
+
 ## 共通ナビ Phase 2
 
 2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c

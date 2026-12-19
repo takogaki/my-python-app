@@ -1,5 +1,11 @@
 # ChatGPT と Codex の引き継ぎ
 
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+通知は static/spirytus/js/notification.js、公開制限は myproject/preview.py と videochat/consumers.py。欠落バッジ以外の更新と入室認証を確認。TESTINGの隔離試験後、実機・配備先の検証が残る。ステージング稼働SHAに注意。
+
 ## 共通ナビ Phase 2
 
 2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
