@@ -10,7 +10,12 @@ from random_call.config import account_allowed
 
 
 def permitted(user, random_call):
-    if not os.environ.get("RENDER") and settings.DJANGO_ENV != "production":
+    # Only the local development configuration bypasses preview restrictions.
+    deployed = any(name in os.environ for name in (
+        "RENDER", "RENDER_EXTERNAL_HOSTNAME", "RENDER_INTERNAL_HOSTNAME",
+        "RENDER_SERVICE_ID", "STAGING_HOST",
+    )) or getattr(settings, "STAGING_ACCESS_PASSWORD", None)
+    if not deployed and getattr(settings, "DJANGO_ENV", None) == "development":
         return True
     if not user.is_authenticated:
         return False

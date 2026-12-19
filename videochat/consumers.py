@@ -1,3 +1,4 @@
+from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 
@@ -18,24 +19,31 @@ class LiveRoomConsumer(AsyncJsonWebsocketConsumer):
     # Connect
     # ==================================================
 
+    @database_sync_to_async
+    def can_enter(self, user):
+        from .models import VideoRoom
+
+        room = VideoRoom.objects.filter(
+            room_slug=self.room_slug, is_live=True, is_closed=False
+        ).only("host_id", "password").first()
+        if not room:
+            return False
+        return (
+            room.host_id == user.pk or not room.password
+            or self.scope.get("session", {}).get(f"room_auth_{self.room_slug}") is True
+        )
+
     async def connect(self):
-
-        self.room_slug = (
-            self.scope["url_route"]["kwargs"]["room_slug"]
-        )
-
-        self.room_group_name = (
-            f"live_room_{self.room_slug}"
-        )
-
+        self.room_slug = self.scope["url_route"]["kwargs"]["room_slug"]
         user = self.scope.get("user")
-
         if not user or not user.is_authenticated:
-
             await self.close(code=4001)
-
+            return
+        if not await self.can_enter(user):
+            await self.close(code=4403)
             return
 
+        self.room_group_name = f"live_room_{self.room_slug}"
 
         # ------------------------------------------
         # WebSocket Group
