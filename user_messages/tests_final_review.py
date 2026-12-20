@@ -29,6 +29,7 @@ class PreviewTests(TestCase):
     def test_environment(self):
         user = SimpleNamespace(is_authenticated=True, pk=7, is_staff=False)
         with patch.dict(os.environ, {}, clear=True):
+            os.environ.update(DJANGO_ENV="development", SPIRYTUS_LOCAL_PREVIEW="1")
             self.assertTrue(permitted(user, False))
             for value in ("production", "staging", "prod", "", None):
                 with self.settings(DJANGO_ENV=value):
@@ -43,6 +44,35 @@ class PreviewTests(TestCase):
                     user.is_staff = True
                     self.assertTrue(permitted(user, False))
                     user.is_staff = False
+
+    @override_settings(DJANGO_ENV="development")
+    def test_explicit_local_opt_in(self):
+        user = SimpleNamespace(is_authenticated=True, pk=7, is_staff=False)
+        for env in ({}, {"DJANGO_ENV": "development"}, {"SPIRYTUS_LOCAL_PREVIEW": "1"},
+                    {"DJANGO_ENV": "unknown", "SPIRYTUS_LOCAL_PREVIEW": "1"},
+                    {"DJANGO_ENV": "development", "SPIRYTUS_LOCAL_PREVIEW": "true"}):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
+                for call in (True, False):
+                    self.assertFalse(permitted(user, call))
+                    self.assertFalse(permitted(AnonymousUser(), call))
+                self.assertTrue(permitted(SimpleNamespace(is_authenticated=True, is_staff=True), False))
+                os.environ["RANDOM_CALL_TEST_USER_IDS"] = "7"
+                self.assertTrue(permitted(user, True))
+                self.assertFalse(permitted(user, False))
+
+    @patch.dict(os.environ, {}, clear=True)
+    async def test_empty_environment_sockets(self):
+        from unittest.mock import AsyncMock
+        app, send = AsyncMock(), AsyncMock()
+        for path in ("/ws/live/demo/", "/ws/random-call/", "/ws/random-call/filtered/"):
+            await preview_sockets(app)({"path": path, "user": AnonymousUser()}, None, send)
+            send.assert_called_with({"type": "websocket.close", "code": 4403})
+        app.assert_not_called()
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_empty_environment_http(self):
+        for route in ("random_call:index", "videochat:start"):
+            self.assertEqual(self.client.get(reverse(route)).status_code, 404)
 
     @patch.dict(os.environ, {"RENDER": "true", "RANDOM_CALL_TEST_USER_IDS": ""})
     def test_all_http_routes(self):

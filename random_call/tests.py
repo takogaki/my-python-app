@@ -131,6 +131,7 @@ def member(name, gender, active=True):
     return user
 
 
+@mock.patch.dict(os.environ, {"DJANGO_ENV": "development", "SPIRYTUS_LOCAL_PREVIEW": "1"})
 class DatabaseTests(TestCase):
     def setUp(self):
         self.first = member("first", "M")
@@ -309,6 +310,7 @@ class DatabaseTests(TestCase):
 
 
 @override_settings(SESSION_ENGINE="django.contrib.sessions.backends.db", SECURE_SSL_REDIRECT=False)
+@mock.patch.dict(os.environ, {"DJANGO_ENV": "development", "SPIRYTUS_LOCAL_PREVIEW": "1"})
 class SocketTests(TransactionTestCase):
     def setUp(self):
         if not REDIS_URL:

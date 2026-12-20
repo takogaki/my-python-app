@@ -15,7 +15,14 @@ def permitted(user, random_call):
         "RENDER", "RENDER_EXTERNAL_HOSTNAME", "RENDER_INTERNAL_HOSTNAME",
         "RENDER_SERVICE_ID", "STAGING_HOST",
     )) or getattr(settings, "STAGING_ACCESS_PASSWORD", None)
-    if not deployed and getattr(settings, "DJANGO_ENV", None) == "development":
+    # The global development default is not consent to expose preview routes.
+    if (
+        not deployed
+        and not getattr(settings, "STAGING_HOST", None)
+        and getattr(settings, "DJANGO_ENV", None) == "development"
+        and os.environ.get("DJANGO_ENV") == "development"
+        and os.environ.get("SPIRYTUS_LOCAL_PREVIEW") == "1"
+    ):
         return True
     if not user.is_authenticated:
         return False
