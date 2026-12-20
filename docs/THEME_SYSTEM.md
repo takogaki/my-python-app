@@ -1,23 +1,23 @@
-# 共通ナビのテーマ設定
+# 共通テーマの自動追従
 
-新規ページは base/diary_base.html を継承し、extra_css で読み込む既存のページCSSに次のように記載する。新しいURL分岐は不要。
+SPIRYTUSの共通Header・Footerはページ全体のテーマに自動追従する。新機能のたびに上下バーを個別に配色しない。通常の単色ページに追加のテーマ指定は不要。明示的な共通テーマ指定は特殊な背景だけに使用する。ページ別の例外を追加せず、共通テーマ基盤で対応する。
 
-```css
-body {
-    --app-background: #513178;
-    background-color: var(--app-background);
-}
-```
+## 新規画面
+base/diary_base.htmlを継承し、通常のCSSで body { background: #237f91; } または main.container { background: #237f91; } と設定する。HTMLの色を使う場合はその上のBody・mainを透明にする。Bodyには既定の白背景がある。ページ識別子やナビ専用CSSは不要。
 
-初期のブラウザ色も指定する場合は {% block theme_color %}#513178{% endblock %} を追加。Feedは黒を明示する。背景は不透明な単色のCSS値（例 #rrggbb）を使う。Bodyに継承された --app-background を優先し、なければ背景画像のないBodyの不透明色、次に白を使う。透明・半透明、画像、グラデーションから色を推測しない。子カードの色は対象外。色はCanvas 1画素でsRGBに正規化するため、currentColorなど文脈に依存する値は避ける。
+## 判定
+templates/base/theme.html は共通mainの先頭で実行する。特殊な背景では継承した不透明な --app-background が最優先。例 body { --app-background: #513178; }。初期のブラウザUI色はtheme_colorブロックでも指定可能。Feedの初期metaは黒のまま、バーの色は通常のCSSから決定する。
 
-templates/base/theme.html はbody開始直後、ナビ構築前に同期実行。背景の相対輝度から前景を選び、候補が4.5対1未満なら黒または白に切り替える。CSS継承により上下バー、セーフエリア、作成シートに同じ色を渡す。選択中は上線と太字、通知は赤に白と濃色の輪郭を重ねる。配色以外のサイズや動きは既存のまま。
+白の上にHTML、Body、main、該当すれば全幅の画面枠を背面から順に合成。背景色にはComputed Styleを使い、透明・半透明は下地を反映する。単一のlinear/radialグラデーションで、すべての停止色が不透明なRGBかつ末端との差が各成分48以内なら末端色を代表色とする。多層画像、強い多色、URL、未対応の表現では背景色と親の色へ戻す。画像・動画の画素を取得しない。
 
+main直下のdiv、section、mainから全幅、画面高相当または上下バー間の固定配置を満たす単一候補だけを採用。カード・投稿・広告・ダイアログ等を除外。候補が複数ならmainまで。独自の重なり順、疑似要素、複雑な入れ子の見た目までは推測しない。一般の新規ページは共通mainを使う。
+
+## 色と更新
 - --app-surface はバーとシート、--app-text はロゴと見出し、--app-muted は通常ラベル。
 - --app-accent は選択色と＋、--app-contrast はその前景、--app-border は境界線。
 - --app-card、--app-diary、--app-neutral は投稿・日記・準備中や閉じるボタンの背景。--app-label と --app-detail は各タイトルと説明。
 - --app-notification と --app-overlay はバッジと背景暗転。--nav-brand、--nav-ink、--nav-line は既存CSSへの橋渡し。
 
-動的変更は document.body.style.setProperty('--app-background', '#17693c')。html/body の class、style、data-theme だけ監視し、pageshowでも再評価。同色なら書き直さない。外部スタイルシートやメディア条件のみで変わる場合は適用後に window.dispatchEvent(new Event('app:theme')) を呼ぶ。テーマ通信、依存追加、全DOM監視なし。初期同期のスタイル計算とCanvas読取コストがあり、実端末の描画時間は未計測。JSやCanvas無効時はCSS既定値に依存し、動的なコントラスト保証はない。
+相対輝度で主要文字と背景の4.5対1を目標とし、アクセントが読みにくい場合は白黒を選択。選択中の上線・太字、赤バッジと輪郭は維持。色を一括反映するときだけ前景の色補間を抑制する。
 
-meta theme-color を同期する。manifestの起動色は黒のまま。OSのバー、起動画面、インストール済みPWAや実キーボードでの反映は実機再確認が必要。
+HTML・Body・main・採用枠の対象属性、mainの直下変更、head内のスタイル変化、CSS読込、resize、向き、pageshow等で再判定。常時ポーリングなし。同じ入力は再利用し、連続イベントをフレームごとにまとめる。CSSOMの直接書換え等で通知がない場合は window.dispatchEvent(new Event('app:theme')) を使う。JS・Canvas無効時はCSS既定色。OSの起動色や実機表示は別途確認する。
