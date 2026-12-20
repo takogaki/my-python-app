@@ -90,3 +90,8 @@ body .site-header, body:has(.message-tabs) header.site-header {
 @media(prefers-reduced-motion: reduce) {
     body :is(.site-header,.feed-footer,.site-header a,.feed-footer a) { transition: none !important; }
 }
+
+/* Change surface and foreground together. Keep the normal hover transition. */
+body[data-theme-sync] :is(.site-header a, .feed-footer .nav-item) {
+    transition-property: none;
+}

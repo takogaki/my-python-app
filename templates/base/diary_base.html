@@ -59,7 +59,7 @@
     <link rel="stylesheet" href="{% static 'spirytus/css/dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'spirytus/css/style.css' %}">
     {% block extra_css %}{% endblock %}
-    <link rel="stylesheet" href="{% static 'spirytus/css/header.css' %}?nav=4">
+    <link rel="stylesheet" href="{% static 'spirytus/css/header.css' %}?nav=5">
     <link rel="stylesheet" href="{% static 'spirytus/css/feed_footer.css' %}?nav=4">
 
     <!-- JS -->
@@ -153,7 +153,6 @@
 
 <body {% if post is not None %} data-post="{{ post.id }}" {% endif %}
     class="{% block body_class %}{% endblock %}">
-    {% include "base/theme.html" %}
 
     {% block site_notice %}
     {% endblock %}
@@ -190,6 +189,7 @@
 
 
     <main class="container">
+        {% include "base/theme.html" %}
 
         {% block body %}
         {% endblock %}
