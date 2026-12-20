@@ -1,13 +1,3 @@
-{% extends "base/diary_base.html" %}
-{% load static %}
-
-
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'accounts/css/user_link.css' %}">
-{% endblock %}
-
-{% block body %}
-
 <div class="recruit-detail-page">
 {% if user.is_superuser %}
 
@@ -53,5 +43,3 @@
     {% endif %}
 
     </div>
-    
-{% endblock %}

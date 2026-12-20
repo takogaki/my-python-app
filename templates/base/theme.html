@@ -1,6 +1,8 @@
 <script>
 (() => {
+    const root = document.documentElement;
     const body = document.body;
+    const main = document.currentScript.parentElement;
     const meta = document.querySelector('meta[name="theme-color"]');
     const pixel = document.createElement('canvas');
     pixel.width = pixel.height = 1;
@@ -22,31 +24,119 @@
         return .2126 * r + .7152 * g + .0722 * b;
     }
 
+    // Only a single, opaque, low-variation gradient has a representative
+    // edge color. Never sample images, media or individual content pixels.
+    function gradientEdge(image) {
+        if (!/^(linear|radial)-gradient\(/.test(image)) return null;
+        const flat = image.replace(/rgba?\([^()]*\)/g, 'stop');
+        if (flat.slice(flat.indexOf('(') + 1, -1).match(/[()]/)) return null;
+        const stops = image.match(/rgba?\([^()]*\)/g)?.map(opaque);
+        if (!stops || stops.length < 2 || stops.some(stop => !stop)) return null;
+        const edge = stops[stops.length - 1];
+        return stops.every(stop => stop.every((v, i) => Math.abs(v - edge[i]) <= 48))
+            ? edge : null;
+    }
+
+    // A page layout can fill the viewport or own the space between the bars.
+    // Limit discovery to direct, full-width structural containers.
+    function pageLayout() {
+        const candidates = Array.from(main.children).filter(node => {
+            if (!node.matches('div, section, main') ||
+                node.matches('[hidden], [inert], [popover], [aria-modal], [role="dialog"], [role="alertdialog"], [aria-hidden="true"]') ||
+                /(?:^|[-_ ])(?:card|modal|overlay|dialog|ad|advert|post|toast|popup|banner)(?:$|[-_ ])/i.test(node.className)) return false;
+            const style = getComputedStyle(node);
+            if (style.visibility !== 'visible' || style.display === 'none') return false;
+            const fixed = style.position === 'fixed';
+            if (style.position === 'absolute') return false;
+            const fullHeight = parseFloat(style.minHeight) >= root.clientHeight * .9;
+            if (!fixed && !fullHeight &&
+                Math.abs(parseFloat(style.height) - root.clientHeight) > 1) return false;
+            const rect = node.getBoundingClientRect();
+            if (rect.left > 1 || rect.right < root.clientWidth - 1) return false;
+            if (!fixed) return fullHeight || Math.abs(rect.height - root.clientHeight) <= 1;
+            // A sole, full-screen wrapper may also cover both bars. Never
+            // promote a dialog or an overlay sitting on top of other content.
+            if (rect.top === 0 && rect.bottom >= innerHeight &&
+                node.matches('[class$="-wrapper"],[class$="-layout"]')) {
+                return main.querySelectorAll(':scope > :is(div,section,article,main)').length === 1;
+            }
+            // Use the stable insets, not the available keyboard height.
+            return rect.top > 0 && rect.top <= 2 * parseFloat(style.getPropertyValue('--header-height')) &&
+                rect.bottom < innerHeight && rect.height >= innerHeight * .5;
+        });
+        return candidates.length === 1 ? candidates[0] : null;
+    }
+
+    function pageColor(styles, explicit) {
+        const override = explicit && opaque(explicit);
+        if (override) return override;
+        let rgb = [255, 255, 255];
+        for (const style of styles) {
+            if (style.display === 'none') continue;
+            const image = style.backgroundImage;
+            const edge = image !== 'none' && gradientEdge(image);
+            if (edge) {
+                rgb = edge;
+                continue;
+            }
+            // Resolve transparent backgrounds against the layer behind them.
+            ctx.fillStyle = 'rgb(' + rgb.join(',') + ')';
+            ctx.fillRect(0, 0, 1, 1);
+            ctx.fillStyle = style.backgroundColor;
+            ctx.fillRect(0, 0, 1, 1);
+            rgb = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+        }
+        return rgb;
+    }
+
     let previous;
+    let lastInput;
+    let transitionFrame;
+    let layout;
+    const attributes = {attributeFilter: ['class', 'style', 'data-theme']};
+    const layoutObserver = new MutationObserver(schedule);
     function syncTheme() {
-        const style = getComputedStyle(body);
-        const rgb = opaque(style.getPropertyValue('--app-background').trim()) ||
-            (style.backgroundImage === 'none' && opaque(style.backgroundColor)) ||
-            [255, 255, 255];
+        const next = pageLayout();
+        if (next !== layout) {
+            layoutObserver.disconnect();
+            layout = next;
+            if (layout) layoutObserver.observe(layout, attributes);
+        }
+        const layers = [root, body, main];
+        if (layout) layers.push(layout);
+        const styles = layers.map(node => getComputedStyle(node));
+        const explicit = styles[styles.length - 1].getPropertyValue('--app-background').trim();
+        const input = JSON.stringify([explicit, ...styles.map(style =>
+            [style.display, style.backgroundImage, style.backgroundColor])]);
+        const applied = body.style.getPropertyValue('--app-surface') === previous;
+        if (applied && input === lastInput) return;
+        lastInput = input;
+        const rgb = pageColor(styles, explicit);
         const color = '#' + rgb.map(n => n.toString(16).padStart(2, '0')).join('');
-        if (color === previous) return;
+        if (applied && color === previous) return;
         previous = color;
+        body.setAttribute('data-theme-sync', '');
+        cancelAnimationFrame(transitionFrame);
+        transitionFrame = requestAnimationFrame(() => {
+            transitionFrame = requestAnimationFrame(() => body.removeAttribute('data-theme-sync'));
+        });
         const light = luminance(rgb);
         const dark = light < .179;
         const ink = dark ? '#fff' : '#000';
-        function readable(hex) {
+        function readable(hex, minimum = 4.5) {
             const other = luminance(opaque(hex));
-            return (Math.max(light, other) + .05) / (Math.min(light, other) + .05) >= 4.5;
+            return (Math.max(light, other) + .05) / (Math.min(light, other) + .05) >= minimum;
         }
         const accent = dark ? '#bcb8ff' : '#4f46e5';
         const brand = readable(accent) ? accent : ink;
+        const border = dark ? '#70768a' : '#b6bbca';
         const tokens = {
             surface: color,
             text: readable('#202443') ? '#202443' : ink,
             muted: readable('#48546a') ? '#48546a' : ink,
             accent: brand,
             contrast: luminance(opaque(brand)) < .179 ? '#fff' : '#000',
-            border: dark ? '#70768a' : '#b6bbca',
+            border: readable(border, 1.5) ? border : ink,
             card: dark ? '#252641' : '#f1f2ff',
             diary: dark ? '#103834' : '#e8f8f5',
             neutral: dark ? '#262936' : '#f5f6f8',
@@ -59,12 +149,57 @@
         if (meta) meta.content = color;
     }
 
-    syncTheme();
-    addEventListener('pageshow', syncTheme);
-    addEventListener('app:theme', syncTheme);
-    const observer = new MutationObserver(syncTheme);
-    for (const node of [body, document.documentElement]) {
-        observer.observe(node, {attributeFilter: ['class', 'style', 'data-theme']});
+    // Coalesce bursts (orientation, CSS and DOM updates) into one paint.
+    let pending = false;
+    function schedule() {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+            pending = false;
+            syncTheme();
+        });
     }
+
+    syncTheme();
+    let initialLayout = true;
+    const observer = new MutationObserver(records => {
+        // The first structural child can appear before deferred scripts finish.
+        if (initialLayout && records.some(record => record.type === 'childList' &&
+            [...record.addedNodes].some(node => node.matches?.('div,section,main')))) {
+            initialLayout = false;
+            syncTheme();
+        } else {
+            schedule();
+        }
+    });
+    observer.observe(root, attributes);
+    observer.observe(body, attributes);
+    observer.observe(main, {...attributes, childList: true});
+    document.addEventListener('DOMContentLoaded', () => {
+        initialLayout = false;
+        syncTheme();
+    }, {once: true});
+    for (const event of ['pageshow', 'app:theme', 'resize', 'orientationchange']) {
+        addEventListener(event, schedule);
+    }
+    for (const event of ['transitionend', 'animationend']) {
+        document.addEventListener(event, e => {
+            if ([root, body, main, layout].includes(e.target)) schedule();
+        });
+    }
+    document.addEventListener('load', e => {
+        if (e.target.matches?.('link[rel~="stylesheet"]')) schedule();
+    }, true);
+    const styles = new MutationObserver(records => {
+        if (records.some(record => record.target.parentElement?.matches('style') ||
+            record.target.matches?.('style,link[rel~="stylesheet"]') ||
+            [...record.addedNodes, ...record.removedNodes].some(node =>
+                node.matches?.('style,link[rel~="stylesheet"]')))) schedule();
+    });
+    styles.observe(document.head, {
+        childList: true, subtree: true, characterData: true,
+        attributeFilter: ['media', 'disabled', 'rel']
+    });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', schedule);
 })();
 </script>
