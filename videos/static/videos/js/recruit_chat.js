@@ -14,7 +14,7 @@ document.addEventListener(
 
         const chat = document.getElementById("recruit-chat");
         if (!chat) return;
-        const { recruitId, userId: currentUserId, profileImage: currentUserProfileImage, profileUrl } = chat.dataset;
+        const { recruitId, userId: currentUserId, profileUrl } = chat.dataset;
 
         /* ==================================================
            DOM
@@ -147,6 +147,11 @@ document.addEventListener(
                 }
 
 
+                // Stored IDs are shared by the initial history and WebSocket echoes.
+                if (!Number.isSafeInteger(data?.id) || !Number.isSafeInteger(data.user_id) ||
+                    typeof data.text !== "string" ||
+                    messageContainer.querySelector('[data-message-id="' + data.id + '"]')) return;
+
                 /* 空状態削除 */
 
                 const empty =
@@ -173,6 +178,7 @@ document.addEventListener(
                 const row =
                     document.createElement("div");
 
+                row.dataset.messageId = data.id;
                 row.className =
                     "recruit-chat-row " +
                     (
@@ -370,35 +376,6 @@ document.addEventListener(
 
                 if (mine) {
 
-                    let myAvatar;
-
-                    if (currentUserProfileImage) {
-
-                        myAvatar =
-                            document.createElement("img");
-
-                        myAvatar.src =
-                            currentUserProfileImage;
-
-                        myAvatar.alt =
-                            currentUsername;
-
-                        myAvatar.className =
-                            "recruit-chat-avatar";
-
-                    } else {
-
-                        myAvatar =
-                            document.createElement("div");
-
-                        myAvatar.className =
-                            "recruit-chat-avatar recruit-chat-avatar-default";
-
-                        myAvatar.textContent =
-                            "👤";
-                    }
-
-
                     const myAvatarLink =
                         document.createElement("a");
 
@@ -409,7 +386,7 @@ document.addEventListener(
                         profileUrl;
 
                     myAvatarLink.appendChild(
-                        myAvatar
+                        avatar
                     );
 
                     row.appendChild(

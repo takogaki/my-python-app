@@ -1,15 +1,19 @@
 :root {
     --header-height: 60px;
-    --nav-brand: #4f46e5;
-    --nav-ink: #354055;
-    --nav-line: #e2e6ef;
+    --app-notification: #c52140;
+    --app-overlay: rgba(13,18,40,.48);
     --nav-top: calc(var(--header-height) + env(safe-area-inset-top, 0px));
 }
-body { padding-top: var(--nav-top); }
+body {
+    padding-top: var(--nav-top);
+    --nav-brand: var(--app-accent, #4f46e5);
+    --nav-ink: var(--app-muted, #354055);
+    --nav-line: var(--app-border, #e2e6ef);
+}
 .site-header, .feed-footer {
     box-sizing: border-box;
     padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
-    background: white;
+    background: var(--app-surface, var(--app-background, white));
     color: var(--nav-ink);
     font-family: system-ui, sans-serif;
 }
@@ -47,7 +51,7 @@ body .site-header, body:has(.message-tabs) header.site-header {
 .site-header h1 a {
     flex-direction: column;
     align-items: start;
-    color: #202443;
+    color: var(--app-text, #202443);
     font: 800 clamp(17px,5vw,22px)/1.1 Arial,sans-serif;
     letter-spacing: -.045em;
 }
@@ -71,17 +75,17 @@ body .site-header, body:has(.message-tabs) header.site-header {
     padding: 0 3px;
     min-width: 16px;
     box-sizing: border-box;
-    background: #c52140;
+    background: var(--app-notification);
     color: white;
     font: bold 10px/16px Arial,sans-serif;
     text-align: center;
     border-radius: 12px;
-    box-shadow: 0 0 0 1px white;
+    box-shadow: 0 0 0 1px white, 0 0 0 2px #18182a;
 }
 @media (hover:hover) {
-    .site-header a:hover, .feed-footer a.nav-item:hover { background: #eef0ff; color: var(--nav-brand); }
+    .site-header a:hover, .feed-footer a.nav-item:hover { background: var(--app-card, #eef0ff); color: var(--app-label, #3730a3); }
 }
-.site-header a:active, .feed-footer a.nav-item:active { background: #e2e5ff; color: #3730a3; }
+.site-header a:active, .feed-footer a.nav-item:active { background: var(--app-card, #e2e5ff); color: var(--app-label, #3730a3); }
 .site-header a:focus-visible, .feed-footer a:focus-visible { outline: 2px solid var(--nav-brand); outline-offset: -2px; }
 @media(prefers-reduced-motion: reduce) {
     body :is(.site-header,.feed-footer,.site-header a,.feed-footer a) { transition: none !important; }

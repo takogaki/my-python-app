@@ -11,7 +11,7 @@
 
     <!-- pwa -->
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <meta name="theme-color" content="#000000">
+    <meta name="theme-color" content="{% block theme_color %}#ffffff{% endblock %}">
 
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -59,12 +59,12 @@
     <link rel="stylesheet" href="{% static 'spirytus/css/dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'spirytus/css/style.css' %}">
     {% block extra_css %}{% endblock %}
-    <link rel="stylesheet" href="{% static 'spirytus/css/header.css' %}?nav=3">
-    <link rel="stylesheet" href="{% static 'spirytus/css/feed_footer.css' %}?nav=3">
+    <link rel="stylesheet" href="{% static 'spirytus/css/header.css' %}?nav=4">
+    <link rel="stylesheet" href="{% static 'spirytus/css/feed_footer.css' %}?nav=4">
 
     <!-- JS -->
     <script src="{% static 'spirytus/js/base.js' %}" defer></script>
-    <script defer src="{% static 'spirytus/js/creation.js' %}?nav=3"></script>
+    <script defer src="{% static 'spirytus/js/creation.js' %}?nav=4"></script>
     <script src="{% static 'spirytus/js/notification.js' %}?nav=4"></script>
 
     <!-- グーグルアドセンス -->
@@ -153,6 +153,7 @@
 
 <body {% if post is not None %} data-post="{{ post.id }}" {% endif %}
     class="{% block body_class %}{% endblock %}">
+    {% include "base/theme.html" %}
 
     {% block site_notice %}
     {% endblock %}
