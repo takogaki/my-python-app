@@ -1,5 +1,16 @@
 # テスト方法と実施結果
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+専用PostgreSQL 18.7・Redis 8.6.1の一時Unixソケット、Python 3.12.4、Django 5.2.19、Node 24.21.0。各ソケットはRECRUIT_TEST_PG_SOCKET、RECRUIT_TEST_REDIS_SOCKET、RANDOM_CALL_TEST_PG_SOCKET、RANDOM_CALL_TEST_REDIS_SOCKETで指定。実環境設定を引き継がない。
+- python manage.py test user_messages videos accounts blog myproject diary --settings=myproject.recruit_test_settings で229成功
+- python manage.py test random_call --settings=random_call.test_settings で23成功
+- node --test user_messages/tests_js/*.cjs videos/tests_js/*.cjs で11成功（追加3）。総計263成功、失敗0、スキップ0。
+- Chromeで320/375/390/430/768/1280、横844pxを試験。白黒赤青緑紫と任意色、透明・画像・グラデーションの代替色、戻る、再読込、バッジ、シート、主要色4.5対1以上を確認。DMと募集送信ボタンは高さ760/460で確認。
+- 別枠の一時SQLiteとメモリチャネル、127.0.0.1限定HTTPSで架空2人のWSS、両側表示・連送・履歴・DB保存、投稿、日記、DM既読同期を確認。画像なしでの初回入室はプロフィール編集へ誘導されたため、入室後に試験画像を外して既定画像の送信を確認。
+
 ## Header・Footer 最終レビュー
 
 2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431

@@ -1,5 +1,11 @@
 # URL・API・WebSocket
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+募集WSの既存idを履歴のdata-message-idと照合。user_idで自他判定、usernameで代替テキスト、profile_imageで画像を描画。HTTP・WS契約変更なし。
+
 ## Header・Footer 最終レビュー
 
 2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431

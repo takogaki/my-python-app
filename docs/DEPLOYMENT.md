@@ -1,5 +1,11 @@
 # 配備と外部依存
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+integration/header-footer-production の起点 34fe27b33a79426145690a22f2876cb58fb47377。GitHub main とRender本番は d4402b1563c63a2a934de34075809882a772c6b1。ステージングLiveは 3d911a28e79b6ad8be40b384b9685213be7f659d。両候補はローカルのみ。 自動配備は両方オフ。設定先release/feed-recruit-phase5はLiveより25コミット古い。本番だけを別途承認後に指定SHAで配備。異常時は直前正常版へ戻す。
+
 ## Header・Footer 最終レビュー
 
 2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431

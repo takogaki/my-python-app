@@ -1,5 +1,11 @@
 # データベース設計
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+モデル・移行追加なし。空の隔離DBでmigrate、migrate --check、makemigrations --check --dry-runを確認。Redisのキー設計変更なし。
+
 ## Header・Footer 最終レビュー
 
 2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
