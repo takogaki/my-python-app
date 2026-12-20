@@ -16,6 +16,7 @@ os.environ.setdefault(
 django.setup()
 
 
+from .preview import preview_sockets
 import user_messages.routing
 import accounts.routing
 import videos.routing
@@ -29,7 +30,7 @@ application = ProtocolTypeRouter({
     "http": get_asgi_application(),
 
     "websocket": AuthMiddlewareStack(
-        URLRouter(
+        preview_sockets(URLRouter(
 
             # 通常DM
             user_messages.routing.websocket_urlpatterns
@@ -54,7 +55,7 @@ application = ProtocolTypeRouter({
             # SPIRYTUS LIVE
             videochat.routing.websocket_urlpatterns
 
-        )
+        ))
     ),
 })
 

@@ -1,0 +1,38 @@
+{% load navigation %}
+{% navigation_items request.resolver_match as items %}
+{% dm_total request.user as unread %}
+<footer class="feed-footer" {% if request.user.is_authenticated %}data-count-url="{% url 'user_messages:unread_count' %}"{% endif %}>
+    <nav aria-label="メイン">
+    {% for url,label,path,current in items %}
+        {% if url %}<a class="nav-item" href="{% url url %}" {% if current %}aria-current="page"{% endif %}>
+        {% else %}<button type="button" class="nav-item nav-create" aria-haspopup="dialog" aria-controls="creation" aria-expanded="false">{% endif %}
+            <span class="nav-icon">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="{{ path }}"/></svg>
+                {% if url == 'user_messages:message_box' %}
+                <span class="nav-count" data-dm aria-live="polite" {% if not unread %}hidden{% endif %}>{{ unread|capped }}</span>
+                {% endif %}
+            </span>
+            <span>{{ label }}</span>
+            {% if not url %}</button>{% else %}</a>{% endif %}
+    {% endfor %}
+    </nav>
+</footer>
+{% creation_actions as actions %}
+<dialog id="creation" aria-labelledby="creation-title">
+    <section>
+        <div class="creation-head">
+            <h2 id="creation-title">新しく始める</h2>
+            <button type="button" aria-label="閉じる" autofocus>×</button>
+        </div>
+        <div class="creation-grid">
+        {% for url,title,description,path in actions %}
+            {% if url %}<a href="{% url url %}">{% else %}<div role="link" aria-disabled="true">{% endif %}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ path }}"/></svg>
+                {% if not url %}<small>準備中</small>{% endif %}
+                <strong>{{ title }}</strong>
+                <span>{{ description }}</span>
+            {% if url %}</a>{% else %}</div>{% endif %}
+        {% endfor %}
+        </div>
+    </section>
+</dialog>

@@ -1,5 +1,29 @@
 # SPIRYTUS 開発ルール
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+運営責任者が従来の実機デザインと操作性を承認。個別試験の全合格や追加配色の実機承認を意味しない。大規模変更には再承認が必要。 共通ナビはdocs/THEME_SYSTEM.mdに従う。
+
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+承認済みデザインを維持。ステージングの作業起点はRender Liveで再確認する。設定ブランチ先端とは異なる（docs/DEPLOYMENT.md）。
+
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+Phase 2 の共通ナビを変更するときは、閲覧用LIVE案内と既存の限定ルームを区別する。試験入口は docs/TESTING.md。
+
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+共通ナビ変更時の再現手順は docs/TESTING.md、通話検証の条件は docs/SECURITY.md を参照。
+
 確認日時 2026-12-12 16:21 JST。GitHub `main` `1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5`。ローカル `security/p0-fixes` `3ae6c9914f8be893d3883f60359c83accae66707` と作業ツリーは別基準。
 
 適用範囲はリポジトリ全体。最初に [docs/AI_HANDOVER.md](docs/AI_HANDOVER.md) を読み、運営責任者の要件と作業対象を照合する。運営責任者が採否・優先順位・本番反映を決定し、ChatGPTが調査・設計・レビュー・修正指示をまとめ、Codexがコード調査・実装・テスト・技術検証を担当する。GitHubを共通の情報源にする。

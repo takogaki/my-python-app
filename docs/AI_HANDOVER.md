@@ -1,5 +1,29 @@
 # ChatGPT と Codex の引き継ぎ
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+integration/header-footer-production の起点 34fe27b33a79426145690a22f2876cb58fb47377。GitHub main とRender本番は d4402b1563c63a2a934de34075809882a772c6b1。ステージングLiveは 3d911a28e79b6ad8be40b384b9685213be7f659d。両候補はローカルのみ。 運営責任者が従来の実機デザインと操作性を承認。個別試験の全合格や追加配色の実機承認を意味しない。大規模変更には再承認が必要。 本番にはintegration/header-footer-productionだけを使う。実機一時環境は停止済み。
+
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+通知は static/spirytus/js/notification.js、公開制限は myproject/preview.py と videochat/consumers.py。欠落バッジ以外の更新と入室認証を確認。TESTINGの隔離試験後、実機・配備先の検証が残る。ステージング稼働SHAに注意。
+
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+templates/base/navigation.html と user_messages/templatetags/navigation.py が入口。作成から投稿と日記へ遷移し、LIVEは公開準備中を表示。既存通知・権限を継承。TESTINGの再現手順、KNOWN_ISSUESの実機確認を参照。
+
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+入口は templates/base/diary_base.html。ログイン済みでメールを開き、DM詳細を既読にして別タブのバッジ消去を確認する。既存Channelsと未読APIに依存。TESTINGの隔離試験後、実機・Redis環境での追試が必要。
+
 ## 2026-12-15 募集統合検証
 
 統合検証ブランチは codex/recruit-staging-integration。ステージングLiveから開始し、統合アプリSHAは 28de60cb6da5d98670bdde74553e2dffb03cd3ea。同時投稿・編集障害・メディア保護を隔離検証済み。計画と承認条件はDEPLOYMENTを参照。

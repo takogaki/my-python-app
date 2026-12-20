@@ -1,5 +1,29 @@
 # システム構成
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+base/theme.html でページの色を解決し共通CSSへ継承。詳細はTHEME_SYSTEM.md。募集チャットの画像は受信イベントから共通生成。
+
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+notification.js はDOM要素ごとに件数を検証。pagehideで通信とタイマーを破棄し、履歴復帰で再開。LIVEはASGIの公開制限を通過後、消費側でDBとセッションを確認してからグループへ参加。
+
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+ITEMS は閲覧6件と作成ボタン、ACTIONS は4カードの表示内容とルートを定義。creation.js がネイティブ dialog の開閉・フォーカス復帰を制御。共通CSSで7等分。
+
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+diary_base から topbar と navigation を include。navigation_items が resolver_match を判定。通知Socketは共通JSで管理し、HTTPでのDM変更もDB確定後に本人グループへ通知する。
+
 ## 2026-12-15 募集統合検証
 
 専用ステージング設定でだけFeedの動画保存を有効化し、形式検査は保存前。募集のエラー描画もDBに失敗した場合はリクエストコンテキストを使わない503を返す。

@@ -1,5 +1,43 @@
 # テスト方法と実施結果
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+専用PostgreSQL 18.7・Redis 8.6.1の一時Unixソケット、Python 3.12.4、Django 5.2.19、Node 24.21.0。各ソケットはRECRUIT_TEST_PG_SOCKET、RECRUIT_TEST_REDIS_SOCKET、RANDOM_CALL_TEST_PG_SOCKET、RANDOM_CALL_TEST_REDIS_SOCKETで指定。実環境設定を引き継がない。
+- python manage.py test user_messages videos accounts blog myproject diary --settings=myproject.recruit_test_settings で229成功
+- python manage.py test random_call --settings=random_call.test_settings で23成功
+- node --test user_messages/tests_js/*.cjs videos/tests_js/*.cjs で11成功（追加3）。総計263成功、失敗0、スキップ0。
+- Chromeで320/375/390/430/768/1280、横844pxを試験。白黒赤青緑紫と任意色、透明・画像・グラデーションの代替色、戻る、再読込、バッジ、シート、主要色4.5対1以上を確認。DMと募集送信ボタンは高さ760/460で確認。
+- 別枠の一時SQLiteとメモリチャネル、127.0.0.1限定HTTPSで架空2人のWSS、両側表示・連送・履歴・DB保存、投稿、日記、DM既読同期を確認。画像なしでの初回入室はプロフィール編集へ誘導されたため、入室後に試験画像を外して既定画像の送信を確認。
+
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+Phase 2記載の専用PostgreSQL 18.7・Redisソケット環境で実施。
+- python manage.py test user_messages videos accounts blog myproject diary --settings=myproject.recruit_test_settings （226成功）
+- python manage.py test random_call --settings=random_call.test_settings （23成功）
+- node --test user_messages/tests_js/notification.test.cjs （6成功、Node 24.21.0）
+
+失敗・スキップ0。独立した2接続と第三者の通知分離、公開制限、LIVE入室、JSの欠落・通信失敗・履歴復帰を検証。実機試験とは別。
+
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+隔離PostgreSQL 18.7（専用Unixソケット、55481）とRedis（専用Unixソケット）を起動。RECRUIT_TEST_PG_SOCKET と RANDOM_CALL_TEST_PG_SOCKET にディレクトリ、RECRUIT_TEST_REDIS_SOCKET と RANDOM_CALL_TEST_REDIS_SOCKET にRedisソケットを設定。
+- python manage.py test user_messages videos accounts blog myproject diary --settings=myproject.recruit_test_settings（222成功）
+- python manage.py test random_call --settings=random_call.test_settings（23成功）
+
+前回の行ロック・Redis依存によるスキップを再試験。Chromeは架空データと模擬通知で320、375、390、430、768、1280、844横向き、DMと募集チャットは390幅で高さ760→460。
+
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+python manage.py test user_messages videos accounts blog myproject --settings=myproject.recruit_test_settings （220件、成功210、skip 10）。python manage.py test random_call --settings=random_call.test_settings （23件、成功17、skip 6）。SQLite・メモリ層。Chromeの架空メール画面で320/375/390/430/768/1280/844横向き、モーダル、入力時縮小、模擬通知とApp Badgeを検証。実機と実ネットワークは未確認。
+
 ## 2026-12-15 募集統合検証
 
 隔離PostgreSQL 18.7・Redisで228件成功、失敗・スキップ0。node --test videos/tests_js/*.cjs は2件成功。makemigrations --check --dry-run は変更なし。障害は注入、一部は実コミットに例外を重ねて再現。実機、実サービス未検証。

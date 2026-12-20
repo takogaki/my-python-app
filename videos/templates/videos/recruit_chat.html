@@ -14,7 +14,7 @@
 
 <div class="recruit-chat-container" id="recruit-chat"
      data-recruit-id="{{ recruit.pk }}" data-user-id="{{ request.user.pk }}"
-     data-profile-image="{{ request.user.get_profile_image }}" data-profile-url="{% url 'accounts:mypage' %}">
+     data-profile-url="{% url 'accounts:mypage' %}">
 
     <!-- ========================================
          ヘッダー
@@ -66,7 +66,7 @@
                      自分
                 ========================== -->
 
-        <div class="recruit-chat-row my-row">
+        <div data-message-id="{{ message.pk }}" class="recruit-chat-row my-row">
 
             <div class="recruit-chat-bubble-wrapper">
 
@@ -113,7 +113,7 @@
                      相手
                 ========================== -->
 
-        <div class="recruit-chat-row other-row">
+        <div data-message-id="{{ message.pk }}" class="recruit-chat-row other-row">
 
             <!-- 相手プロフィール -->
 
@@ -247,5 +247,5 @@
 
 
 {% block extra_js %}
-<script src="{% static 'videos/js/recruit_chat.js' %}"></script>
+<script src="{% static 'videos/js/recruit_chat.js' %}?chat=2"></script>
 {% endblock %}

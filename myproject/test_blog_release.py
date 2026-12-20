@@ -138,6 +138,7 @@ class ExistingFeatureReleaseTests(TestCase):
         notice.refresh_from_db()
         self.assertTrue(notice.is_read)
 
+    @patch.dict("os.environ", {"DJANGO_ENV": "development", "SPIRYTUS_LOCAL_PREVIEW": "1"})
     def test_recruit_application_random_call_page_and_legacy_live_keep_access(self):
         recruit = Recruit.objects.create(
             user=self.host, title="Release recruit", category="cafe", status="open", is_active=True,

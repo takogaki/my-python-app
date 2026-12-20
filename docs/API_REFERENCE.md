@@ -1,5 +1,29 @@
 # URL・API・WebSocket
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+募集WSの既存idを履歴のdata-message-idと照合。user_idで自他判定、usernameで代替テキスト、profile_imageで画像を描画。HTTP・WS契約変更なし。
+
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+既存のURL・JSON項目を維持。LIVEのWSパスは先頭から照合。入室条件不成立時はグループ参加前に拒否。公開案内 /live/ に配信情報なし。
+
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+GET /live/（live_directory）は匿名閲覧可能な案内専用TemplateView。既存videochatの一覧と分離。API・WebSocketの変更なし。
+
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+user_messages:unread_count はログイン必須かつ no-store。従来の count に dm_count、notification_count、recruit_count を追加。/ws/notifications/ の notification に event=inbox_changed を追加。件数は本人のHTTP応答を採用。
+
 ## 2026-12-15 募集統合検証
 
 編集・作成の再描画もDB障害になった場合、リクエストコンテキストなしの503を返す。既存URLと同じ。専用ステージング以外では動画アップロード停止を維持。

@@ -131,6 +131,7 @@ def member(name, gender, active=True):
     return user
 
 
+@mock.patch.dict(os.environ, {"DJANGO_ENV": "development", "SPIRYTUS_LOCAL_PREVIEW": "1"})
 class DatabaseTests(TestCase):
     def setUp(self):
         self.first = member("first", "M")
@@ -241,13 +242,18 @@ class DatabaseTests(TestCase):
             self.assertEqual(self.client.post(reverse("random_call:turn", args=[self.call.pk])).status_code, 403)
             self.assertEqual(set(eligible_partners(self.second, [str(self.first.pk)])), set())
 
-    def test_render_rollout_preserves_legacy_call_page_for_other_users(self):
+    def test_render_preview_restricts_legacy_call_to_staff(self):
         self.client.force_login(self.first)
         with mock.patch.dict(os.environ, {
             "RENDER": "true",
             "RANDOM_CALL_ENABLED": "1",
             "RANDOM_CALL_TEST_USER_IDS": str(self.second.pk),
         }):
+            self.assertEqual(self.client.get(reverse("random_call:index")).status_code, 404)
+            self.assertEqual(self.client.get(reverse("random_call:test")).status_code, 404)
+            self.assertEqual(self.client.post(reverse("random_call:turn", args=[self.call.pk])).status_code, 404)
+            self.first.is_staff = True
+            self.first.save(update_fields=["is_staff"])
             self.assertTemplateUsed(self.client.get(reverse("random_call:index")), "random_call/legacy.html")
             self.assertTemplateUsed(self.client.get(reverse("random_call:test")), "random_call/test.html")
             self.assertEqual(self.client.post(reverse("random_call:turn", args=[self.call.pk])).status_code, 403)
@@ -304,6 +310,7 @@ class DatabaseTests(TestCase):
 
 
 @override_settings(SESSION_ENGINE="django.contrib.sessions.backends.db", SECURE_SSL_REDIRECT=False)
+@mock.patch.dict(os.environ, {"DJANGO_ENV": "development", "SPIRYTUS_LOCAL_PREVIEW": "1"})
 class SocketTests(TransactionTestCase):
     def setUp(self):
         if not REDIS_URL:

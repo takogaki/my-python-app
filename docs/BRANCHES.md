@@ -1,5 +1,29 @@
 # ブランチ監査
 
+## 実機承認・配色と募集チャット
+
+2026-12-20 12:33 JST ・実装 9d99e52af424cd544199928388ee11513f88148b
+
+integration/header-footer-production の起点 34fe27b33a79426145690a22f2876cb58fb47377。GitHub main とRender本番は d4402b1563c63a2a934de34075809882a772c6b1。ステージングLiveは 3d911a28e79b6ad8be40b384b9685213be7f659d。両候補はローカルのみ。
+
+## Header・Footer 最終レビュー
+
+2026-12-20 08:39 JST ・実装 ba1a3b8872b2a73f49453f1223e76da6bd4c4431
+
+feature/header-footer-improvement の最終レビュー起点 5ae08f5c32c4332eb3d0150b8fd5bb2068f2ca1c。release/feed-recruit-phase5 の取得先端 560ff9872f533611850914b0b14e7894e33ae817 はステージング稼働版より25コミット前。
+
+## 共通ナビ Phase 2
+
+2026-12-20 08:22 JST ・実装 192b2e39f351ad3183974c8e365f8bfd0a21250c
+
+feature/header-footer-improvement を継続。Phase 2 基準 597293f313b76141a0bf510194bd191c0043367e。元ツリーは別基準。
+
+## 共通ナビ（隔離作業）
+
+2026-12-20 07:59 JST ・実装 0c97224cdb3ee0e0eaf373cc1307916eb333db1d
+
+feature/header-footer-improvement は GitHub main d4402b1563c63a2a934de34075809882a772c6b1 起点の隔離作業。security/p0-fixes の未コミット作業は含まない。
+
 ## 2026-12-15 募集統合検証
 
 ステージングLive 3c88058071cc470a830104ad7fd2c1a930d28fd6 起点の独立ブランチ。31e60bb まで早送りし fc5f9ff をマージ。views.pyのimportとuploadを解消。既存mainの探索画面2件も起点差分に含む。pushなし。

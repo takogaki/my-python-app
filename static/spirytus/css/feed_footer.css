@@ -1,239 +1,147 @@
-/* =========================
-   フッター高さ変数
-========================= */
-:root{
+:root {
     --footer-height: 70px;
+    --nav-bottom: calc(var(--footer-height) + env(safe-area-inset-bottom, 0px));
+    scroll-padding-block: var(--nav-top) var(--nav-bottom);
 }
-
-/* =========================
-   本文がフッターに隠れないように
-========================= */
-body{
-    padding-bottom:
-        calc(
-            var(--footer-height)
-            + env(safe-area-inset-bottom)
-            + 20px
-        );
+body { padding-bottom: var(--nav-bottom); }
+body .feed-footer, body:has(.message-tabs) footer.feed-footer {
+    height: var(--nav-bottom) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--nav-line);
+    z-index: 9000 !important;
 }
-
-/* =========================
-   📌 フッター本体
-========================= */
-.feed-footer{
-    position: fixed;
-
-    left: 0;
-    right: 0;
-    bottom: 0;
-
-    width: 100%;
-
-    height:
-        calc(
-            var(--footer-height)
-            + env(safe-area-inset-bottom)
-        );
-
-    padding-bottom: env(safe-area-inset-bottom);
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    background: rgba(15,15,22,0.82);
-
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-
-    border-top:
-        1px solid rgba(255,255,255,0.08);
-
-    box-shadow:
-        0 -6px 30px rgba(0,0,0,0.35);
-
-    z-index: 1000000;
+.feed-footer nav {
+    display: grid;
+    grid-template-columns: repeat(7,minmax(0,1fr));
+    max-width: 720px;
+    height: 100%;
+    margin: auto;
 }
-
-/* =========================
-   左右エリア
-========================= */
-.left-tools,
-.right-tools{
+.feed-footer .nav-item {
+    flex-direction: column;
+    justify-content: start;
+    gap: 4px;
+    padding-top: 15px;
+    font-size: clamp(10px,2.85vw,12px);
+    text-align: center;
+    color: var(--nav-ink);
+}
+.nav-icon { position: relative; }
+.nav-icon .nav-count { top: -14px; right: -11px; }
+.feed-footer [aria-current].nav-item { color: var(--nav-brand); font-weight: 800; }
+.feed-footer [aria-current]::before {
+    content: "";
     position: absolute;
-
-    top: 50%;
-    transform: translateY(-50%);
-
-    display: flex;
-    align-items: center;
-
-    gap: 14px;
+    top: 0;
+    width: 26px;
+    height: 3px;
+    background: currentColor;
+    border-radius: 0 0 4px 4px;
 }
-
-.left-tools{
-    left: 18px;
+.feed-footer {
+    --edge: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    padding-inline: var(--edge);
 }
-
-.right-tools{
-    right: 18px;
+.feed-footer .nav-create {
+    appearance: none;
+    cursor: pointer;
+    padding: 1px 0 0;
+    border: none;
+    background: transparent;
+    color: var(--nav-brand);
+    gap: 2px;
 }
-
-/* =========================
-   アイコンボタン
-========================= */
-.footer-tool{
-    width: 52px;
-    height: 52px;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    border-radius: 18px;
-
+.nav-create .nav-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    background: var(--nav-brand);
+    color: var(--app-contrast, white);
+    border-radius: 50%;
+    box-shadow: 0 3px 8px #4338ca30;
+    transition: transform .16s;
+}
+.nav-create svg { width: 26px; height: 26px; }
+.nav-create:hover .nav-icon { background: var(--nav-brand); }
+.nav-create:active .nav-icon { transform: scale(.94); }
+.nav-create[aria-expanded=true] .nav-icon { transform: rotate(45deg); }
+.nav-create:focus-visible, #creation :focus-visible { outline: 2px solid var(--nav-brand); outline-offset: -2px; }
+html:has(#creation[open]), body:has(#creation[open]) { overflow: hidden; overscroll-behavior: none; }
+#creation {
+    margin: auto auto 0;
+    padding: 0;
+    inset: auto 0 0;
+    border: 0;
+    border-radius: 24px 24px 0 0;
+    width: min(100%, 520px);
+    max-width: 100%;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 8px);
+    background: var(--app-surface, var(--app-background, white));
+    color: var(--app-text, #202443);
+    font-family: system-ui, sans-serif;
+    overscroll-behavior: contain;
+}
+#creation::backdrop { background: var(--app-overlay); }
+#creation[open] { animation: sheet-in .2s ease-out; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+#creation section { padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.creation-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+#creation h2, .live-directory h2 { font: 750 19px/1.4 system-ui; margin: 0; padding: 0; border: none; }
+.creation-head button {
+    border: none;
+    background: var(--app-neutral, #f0f2f8);
+    color: var(--app-label, #354055);
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    cursor: pointer;
+    font: 24px/1 Arial;
+}
+.creation-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.creation-grid > * {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    border-radius: 16px;
+    padding: clamp(10px,3.5vw,18px);
+    background: var(--app-card, #f1f2ff);
+    color: var(--app-label, #202443);
     text-decoration: none;
-
-    color: rgba(255,255,255,0.94);
-
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255,255,255,0.14),
-            rgba(255,255,255,0.05)
-        );
-
-    border:
-        1px solid rgba(255,255,255,0.08);
-
-    box-shadow:
-        0 4px 18px rgba(0,0,0,0.25);
-
-    transition:
-        transform .15s ease,
-        background .15s ease;
+    font-size: 15px;
 }
-
-/* SVG */
-.footer-tool svg{
-    width: 24px;
-    height: 24px;
-
-    stroke: currentColor;
+.creation-grid svg, .live-directory svg {
+    box-sizing: content-box;
+    width: 22px;
+    height: 22px;
+    padding: 8px;
+    margin-bottom: 4px;
+    border-radius: 12px;
+    background: var(--nav-brand);
+    stroke: var(--app-contrast, white);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
 }
-
-/* hover */
-.footer-tool:hover{
-    transform: translateY(-2px);
-
-    background:
-        linear-gradient(
-            180deg,
-            rgba(255,255,255,0.18),
-            rgba(255,255,255,0.08)
-        );
+.creation-grid a:nth-child(2) { background: var(--app-diary, #e8f8f5); }
+.creation-grid a:nth-child(2) svg { background: #087e77; stroke: white; }
+.creation-grid a:is(:hover,:active) { box-shadow: inset 0 0 0 2px var(--nav-brand); }
+.creation-grid [aria-disabled] { color: var(--app-detail, #596173); background: var(--app-neutral, #f5f6f8); }
+.creation-grid [aria-disabled] svg { background: #e4e7ee; stroke: #60697c; }
+.creation-grid span { font: 12px/1.5 system-ui; color: var(--app-detail, #515c70); }
+.creation-grid small { position: absolute; right: 10px; top: 14px; font: 600 11px/1.6 system-ui; }
+.live-directory { padding-inline: 18px; margin: 16px auto; max-width: 620px; color: var(--app-text, #202443); }
+.live-directory div { padding: 12vh 8px; text-align: center; }
+.live-directory svg { display: block; margin: 0 auto 20px; width: 36px; height: 36px; padding: 14px; border-radius: 24px; }
+.live-directory p { font: 14px/1.8 system-ui; color: var(--app-detail, #515c70); }
+@media(max-height: 440px) {
+    #creation section { padding-block-start: 4px; padding-block-end: max(6px,env(safe-area-inset-bottom)); }
+    .creation-grid > * { padding: 9px; gap: 2px; }
 }
-
-/* active */
-.footer-tool:active{
-    transform: scale(0.92);
-}
-
-/* =========================
-   LIVEボタン
-========================= */
-.live-btn{
-    background:
-        linear-gradient(
-            145deg,
-            rgba(255,0,90,0.25),
-            rgba(255,0,90,0.10)
-        );
-
-    box-shadow:
-        0 0 20px rgba(255,0,90,0.25);
-}
-
-/* =========================
-   中央FAB
-========================= */
-.fab{
-    width: 68px;
-    height: 68px;
-
-    border-radius: 22px;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    text-decoration: none;
-
-    color: white;
-    font-size: 38px;
-
-    background:
-        linear-gradient(
-            135deg,
-            #ff2d75,
-            #ff6b81
-        );
-
-    border:
-        2px solid rgba(255,255,255,0.9);
-
-    box-shadow:
-        0 10px 28px rgba(255,45,117,0.35);
-
-    transform: translateY(-20px);
-
-    transition: 0.18s ease;
-
-    z-index: 100000;
-}
-
-/* hover */
-.fab:hover{
-    transform:
-        translateY(-24px)
-        scale(1.03);
-}
-
-/* active */
-.fab:active{
-    transform:
-        translateY(-20px)
-        scale(0.92);
-}
-
-/* =========================
-   スマホ最適化
-========================= */
-@media (max-width: 480px){
-
-    .footer-tool{
-        width: 48px;
-        height: 48px;
-    }
-
-    .footer-tool svg{
-        width: 22px;
-        height: 22px;
-    }
-
-    .fab{
-        width: 64px;
-        height: 64px;
-        font-size: 34px;
-    }
-
-    .left-tools{
-        left: 12px;
-        gap: 10px;
-    }
-
-    .right-tools{
-        right: 12px;
-        gap: 10px;
-    }
+@media(prefers-reduced-motion: reduce) {
+    #creation[open] { animation: none; }
+    .nav-create .nav-icon { transition: none; }
 }
