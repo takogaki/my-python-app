@@ -97,14 +97,13 @@ def invalidate(instance, why):
         .filter(reversal_of=None, invalidated_at=None)
         .order_by("pk")
     )
-    if why == "非表示":
-        # Imported native credits retain the same treatment as unconverted old likes.
-        rows = rows.exclude(key__startswith="legacy:")
     if SOURCES[type(instance)][1] == "post":
         rows = rows.filter(root=ref(instance))
     else:
         rows = rows.filter(target=ref(instance))
     for entry in rows:
+        from .moderation import close_adjustment
+        close_adjustment(entry)
         entry.invalidated_at = timezone.now()
         entry.invalid_reason = why
         entry.save(update_fields=["invalidated_at", "invalid_reason"])
@@ -169,6 +168,11 @@ def removing(sender, instance, **kwargs):
         )
         instance.page.liked_users.remove(instance.user_id)
     if kind == "like":
+        # Serialize legacy corrections with removal before materializing the old credit.
+        locked = sender.objects.select_for_update().filter(pk=instance.pk).first()
+        if locked is None:
+            return
+        instance = locked
         # Preserve the native credit and its offset in history as it leaves the old table.
         units = instance.legacy_units
         if units is None:
@@ -241,7 +245,6 @@ def saved(sender, instance, created, raw, **kwargs):
             Page.objects.filter(pk=instance.page_id).update(likes=F("likes") + delta)
             instance.page.liked_users.add(instance.user_id)
     if getattr(instance, "is_hidden", False):
-        invalidate(instance, "非表示")
         return
     if not created and sender is not LikeRecord:
         return

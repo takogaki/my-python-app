@@ -57,7 +57,7 @@ class Rewards(TestCase):
         self.assertEqual(self.total(), 1)
         post.is_hidden = True
         post.save()
-        self.assertEqual(self.total(), 0)
+        self.assertEqual(self.total(), 1)
         self.assertEqual(self.client.post(reverse("blog:toggle_post_like", args=[post.pk])).status_code, 404)
         self.assertFalse(SpiritEntry.objects.exclude(user=self.a).exists())
 

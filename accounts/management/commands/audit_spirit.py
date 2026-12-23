@@ -2,9 +2,9 @@
 
 import json
 from django.core.management.base import BaseCommand
-from django.db.models import F, Sum, Count, Q
+from django.db.models import F, Sum, Count, Q, OuterRef, Subquery
 from django.db.models.functions import Coalesce
-from accounts.models import CustomUser, SpiritTitle, ProfileCompletionGrant, SpiritEntry, SpiritRule
+from accounts.models import CustomUser, SpiritTitle, ProfileCompletionGrant, SpiritEntry, SpiritRule, SpiritAdjustment
 from accounts.spirit import spirit_breakdown
 from blog.models import PostLike, Post
 from diary.models import LikeRecord, GuestLikeRecord, Page
@@ -35,6 +35,8 @@ def independent_breakdown(user):
     credits["profile"] = sum(
         ProfileCompletionGrant.objects.filter(user=user).values_list("amount", flat=True)
     )
+    for source, amount in SpiritAdjustment.objects.filter(user=user).values_list("source", "amount"):
+        credits[source] += amount
     return {source + "_spirit": amount for source, amount in credits.items()}
 
 
@@ -48,9 +50,12 @@ class Command(BaseCommand):
             .annotate(loss=Sum(F("like_count") - 10))
             .values_list("page__author_id", "loss")
         )
+        guests = GuestLikeRecord.objects.filter(page_id=OuterRef("pk")).values("page_id").annotate(
+            n=Sum("like_count")
+        ).values("n")
         diary_mismatch = (
             Page.objects.annotate(live=Coalesce(Sum("like_records__like_count"), 0))
-            .exclude(likes=F("live"))
+            .exclude(likes=F("live") + Coalesce(Subquery(guests), 0))
             .count()
         )
         users_mismatch = (

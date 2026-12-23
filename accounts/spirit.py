@@ -3,7 +3,7 @@ from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import F, Sum
 from django.db.models.functions import Coalesce
-from .models import SpiritEntry, SpiritRule
+from .models import SpiritEntry, SpiritRule, SpiritAdjustment
 from django.utils import timezone
 
 from blog.models import PostLike
@@ -88,6 +88,9 @@ def content_rows(user):
     legacy = legacy_likes(user)
     amounts = {(r["source"], r["reason"]): r["total"] for r in
                SpiritEntry.objects.filter(user=user).values("source", "reason").annotate(total=Sum("amount"))}
+    for row in SpiritAdjustment.objects.filter(user=user).values("source", "category").annotate(total=Sum("amount")):
+        key = row["source"], row["category"]
+        amounts[key] = amounts.get(key, 0) + row["total"]
     result = []
     for key, label in LABELS.items():
         old = legacy[key].aggregate(n=Sum("units"))["n"] or 0 if key == "diary" else legacy[key].count()
@@ -105,13 +108,15 @@ def received_spirit(user):
 def spirit_breakdown(user, rows=None):
     from random_call.history import granted_total
 
+    corrections = dict(SpiritAdjustment.objects.filter(user=user, source__in=("call", "profile"))
+                       .values("source").annotate(n=Sum("amount")).values_list("source", "n"))
     feed, blog, diary = (row[1] for row in rows or content_rows(user))
     return {
         "feed_spirit": feed,
         "blog_spirit": blog,
         "diary_spirit": diary,
-        "call_spirit": granted_total(user.pk),
-        "profile_spirit": ProfileCompletionGrant.objects.filter(user=user).aggregate(total=Sum("amount"))["total"] or 0,
+        "call_spirit": granted_total(user.pk) + corrections.get("call", 0),
+        "profile_spirit": (ProfileCompletionGrant.objects.filter(user=user).aggregate(total=Sum("amount"))["total"] or 0) + corrections.get("profile", 0),
     }
 
 
@@ -133,6 +138,8 @@ def reward_history(user):
     profile = [(row.created_at, row.reason, row.amount) for row in ProfileCompletionGrant.objects.filter(user=user)]
     events = [(e.created_at, f"{LABELS[e.source]}・{REASONS[e.reason]} {e.invalid_reason if e.amount < 0 else ''}", e.amount)
               for e in SpiritEntry.objects.filter(user=user).order_by("-created_at", "-pk")[:30]]
+    events.extend((e.created_at, e.get_action_display(), e.amount)
+                  for e in SpiritAdjustment.objects.filter(user=user).order_by("-pk")[:30])
     for source, qs in legacy_likes(user).items():
         events.extend((e.created_at, LABELS[source] + "・旧いいね", getattr(e, "units", 1))
                       for e in qs.order_by("-created_at")[:30])

@@ -594,3 +594,33 @@ class SpiritEntry(models.Model):
     class Meta:
         indexes = [models.Index(fields=["user", "source", "reason"]),
                    models.Index(fields=["actor", "created_at"])]
+
+
+class SpiritAdjustment(models.Model):
+    """Append-only moderation events. The original gross award never changes."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    operator = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                 related_name="+")
+    operation = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
+    target = models.CharField(max_length=160, db_index=True)
+    source = models.CharField(max_length=16)
+    category = models.CharField(max_length=16)
+    action = models.CharField(max_length=10, choices=[
+        ("cancel", "不正確定取消"), ("restore", "誤取消の復元"), ("close", "元付与消滅による相殺"),
+    ])
+    amount = models.IntegerField()
+    reason = models.CharField(max_length=240)
+    created_at = models.DateTimeField(auto_now_add=True)
+    previous = models.OneToOneField("self", null=True, on_delete=models.CASCADE, related_name="successor")
+
+    class Meta:
+        permissions = [("cancel_spirit", "不正なSPIRITを取り消す"),
+                       ("restore_spirit", "誤ったSPIRIT取消を復元する")]
+        constraints = [
+            models.UniqueConstraint(fields=["target"], condition=models.Q(previous=None),
+                                    name="spirit_first_adjustment"),
+            models.CheckConstraint(condition=(
+                models.Q(action="cancel", amount__lt=0) |
+                models.Q(action__in=["restore", "close"], amount__gt=0, previous__isnull=False)
+            ), name="spirit_adjustment_sign"),
+        ]

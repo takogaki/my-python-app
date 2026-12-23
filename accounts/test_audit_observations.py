@@ -88,11 +88,11 @@ class Audit(TestCase):
         self.assertEqual(self.total(), 3)
         p.is_hidden = True
         p.save()
-        self.assertEqual(self.total(), 0)
+        self.assertEqual(self.total(), 3)
         p.is_hidden = False
         p.save()
-        self.assertEqual((self.total(), p.likes.count(), p.comments.count()), (0, 1, 1))
-        self.assertEqual(sum(r[2] for r in reward_history(self.a)), 0)
+        self.assertEqual((self.total(), p.likes.count(), p.comments.count()), (3, 1, 1))
+        self.assertEqual(sum(r[2] for r in reward_history(self.a)), 3)
 
     def test_05_diary_visibility_transition(self):
         p = Page.objects.create(author=self.a, title="one", is_public=True)
@@ -137,7 +137,7 @@ class Audit(TestCase):
         self.assertEqual((self.total(), self.total(self.b), self.total(self.c)), (3, 0, 0))
         c.is_hidden = True
         c.save()
-        self.assertEqual(self.total(), 2)
+        self.assertEqual(self.total(), 3)
 
     def test_08_history_is_not_full_balance(self):
         SpiritRule.objects.create(code="feed.post", amount=1, daily_cap=0)
@@ -164,7 +164,7 @@ class Audit(TestCase):
         self.assertEqual(self.total(), 3)
         p.is_hidden = True
         p.save()
-        self.assertEqual(self.total(), 1)
+        self.assertEqual(self.total(), 3)
         p.delete()
         self.assertEqual(self.total(), 0)
 
@@ -204,10 +204,10 @@ class Audit(TestCase):
         other = Post.objects.get(pk=p.pk)
         other.is_hidden = True
         other.save()
-        self.assertEqual(self.total(), 0)
+        self.assertEqual(self.total(), 1)
         PostLike.objects.create(post=p, user=self.b)
         self.assertTrue(Post.objects.get(pk=p.pk).is_hidden)
-        self.assertEqual(self.total(), 0)
+        self.assertEqual(self.total(), 1)
 
     def test_15_ledger_and_native_reconciliation(self):
         from accounts.models import ProfileCompletionGrant

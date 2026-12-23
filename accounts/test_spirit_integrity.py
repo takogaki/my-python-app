@@ -107,8 +107,8 @@ class IntegrityTests(TestCase):
         PostLike.objects.create(user=self.b, post=post)
         Comment.objects.create(author=self.c, post=post, body="stale")
         Post.objects.filter(pk=post.pk).update(is_hidden=False)
-        self.assertEqual(spirit_breakdown(self.a)["blog_spirit"], 0)
-        self.assertEqual(SpiritEntry.objects.filter(amount__lt=0).count(), 1)
+        self.assertEqual(spirit_breakdown(self.a)["blog_spirit"], 1)
+        self.assertEqual(SpiritEntry.objects.filter(amount__lt=0).count(), 0)
 
     def test_repeated_bulk_moderation_and_normal_unlike(self):
         post = Post.objects.create(author=self.a)
@@ -117,15 +117,15 @@ class IntegrityTests(TestCase):
         for hidden in (True, True, False, False, True):
             qs.update(is_hidden=hidden)
         like.delete()
-        self.assertEqual(spirit_breakdown(self.a)["blog_spirit"], 0)
-        self.assertEqual(SpiritEntry.objects.filter(amount__lt=0).count(), 2)
+        self.assertEqual(spirit_breakdown(self.a)["blog_spirit"], 1)
+        self.assertEqual(SpiritEntry.objects.filter(amount__lt=0).count(), 1)
 
     def test_hidden_parent_rejects_new_reward(self):
         post = Post.objects.create(author=self.a)
         comment = Comment.objects.create(post=post, author=self.b, body="parent")
         Comment.objects.filter(pk=comment.pk).update(is_hidden=True)
         Comment.objects.create(post=post, parent=comment, author=self.c, body="new")
-        self.assertEqual(spirit_breakdown(self.a)["blog_spirit"], 1)
+        self.assertEqual(spirit_breakdown(self.a)["blog_spirit"], 2)
 
     def test_rule_inheritance_and_deliberate_unlimited(self):
         data = dict(code="feed.post", amount=1, enabled=True, daily_cap="")
@@ -219,12 +219,13 @@ class ParallelTests(TransactionTestCase):
         self.assertEqual(self.post.likes.count(), 1)
         self.assertEqual(spirit_breakdown(self.owner)["blog_spirit"], 2)
 
-    def test_hide_and_like_end_without_credit(self):
+    def test_hide_and_like_preserve_committed_credit(self):
         self.race(
             lambda: PostLike.objects.create(post=self.post, user=self.actor),
             lambda: Post.objects.filter(pk=self.post.pk).update(is_hidden=True),
         )
-        self.assertEqual(spirit_breakdown(self.owner)["blog_spirit"], 0)
+        self.assertIn(spirit_breakdown(self.owner)["blog_spirit"], (1, 2))
+        self.assertFalse(SpiritEntry.objects.filter(amount__lt=0).exists())
 
 
 class DiarySourceTests(TestCase):
