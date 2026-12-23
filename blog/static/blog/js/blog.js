@@ -40,8 +40,56 @@ function setReply(trigger) {
     }
 }
 
+const postLikes = Array.from(document.querySelectorAll("[data-post-like-id]"));
+const likeVersions = new WeakMap();
+let refreshingLikes = false;
+
+function showLike(button, data) {
+    button.querySelector("[data-like-count]").textContent = data.count;
+    button.setAttribute("aria-pressed", String(data.liked));
+}
+
+async function refreshPostLikes() {
+    if (refreshingLikes || document.hidden || !postLikes.length) return;
+    const url = new URL(postLikes[0].dataset.countsUrl, location.origin);
+    const pending = postLikes.filter(button => !button.disabled).map(button => {
+        url.searchParams.append("id", button.dataset.postLikeId);
+        return [button, likeVersions.get(button)];
+    });
+    if (!pending.length) return;
+    refreshingLikes = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+        const response = await fetch(url, {cache: "no-store", signal: controller.signal});
+        if (!response.ok) return;
+        const rows = await response.json();
+        for (const [button, version] of pending) {
+            const row = rows[button.dataset.postLikeId];
+            // A newer click takes precedence over this background response.
+            if (row && !button.disabled && version === likeVersions.get(button)) {
+                showLike(button, row);
+            }
+        }
+    } catch {
+        // Keep the last confirmed total until the next refresh.
+    } finally {
+        clearTimeout(timeout);
+        refreshingLikes = false;
+    }
+}
+
+if (postLikes.length) {
+    document.addEventListener("visibilitychange", refreshPostLikes);
+    window.addEventListener("pageshow", event => {
+        if (event.persisted) refreshPostLikes();
+    });
+    window.setInterval(refreshPostLikes, 15000);
+}
+
 async function setLike(button) {
     if (button.disabled) return;
+    likeVersions.set(button, (likeVersions.get(button) || 0) + 1);
     const desired = button.getAttribute("aria-pressed") !== "true";
     const feedback = button.closest(".post-card, .comment-item").querySelector(".post-feedback");
     button.disabled = true;
@@ -64,8 +112,7 @@ async function setLike(button) {
         }
         if (!response.ok) throw new Error("Like request failed");
         const data = await response.json();
-        button.querySelector("[data-like-count]").textContent = data.count;
-        button.setAttribute("aria-pressed", String(data.liked));
+        showLike(button, data);
         feedback.textContent = data.liked ? "いいねしました。" : "いいねを取り消しました。";
     } catch {
         feedback.textContent = "いいねできませんでした。もう一度お試しください。";

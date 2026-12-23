@@ -44,7 +44,8 @@
     {% endif %}
 
     <div class="post-toolbar">
-        <button class="blog-button like-action" type="button" data-like-url="{% url 'blog:toggle_post_like' post.pk %}"
+        <button class="blog-button like-action" type="button"
+            data-post-like-id="{{ post.pk }}" data-counts-url="{% url 'blog:post_like_counts' %}" data-like-url="{% url 'blog:toggle_post_like' post.pk %}"
             aria-pressed="{% if is_liked %}true{% else %}false{% endif %}">
             {% include "blog/like_icon.html" %}
             いいね <span data-like-count>{{ post.like_count }}</span>

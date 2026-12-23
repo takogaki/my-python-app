@@ -21,6 +21,7 @@ urlpatterns = [
     path("comment/report/<int:comment_id>/", views.report_comment, name="report_comment"),
     
     # like機能のURLパターン
+    path("like/counts/", views.post_like_counts, name="post_like_counts"),
     path("like/<int:post_id>/", views.toggle_post_like, name="toggle_post_like"),
     path("comment/<int:comment_id>/like/", views.toggle_comment_like, name="toggle_comment_like"),
 ]

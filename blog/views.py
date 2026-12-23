@@ -569,6 +569,22 @@ def report_comment(request, comment_id):
     return _report(request, comment, CommentReport, "コメント")
 
 
+@never_cache
+@require_safe
+def post_like_counts(request):
+    """Refresh one page of public cards without exposing who liked them."""
+    ids = request.GET.getlist("id")
+    if not 1 <= len(ids) <= 20 or any(not re.fullmatch(r"[1-9][0-9]{0,17}", pk) for pk in ids):
+        return JsonResponse({"error": "Invalid post ids"}, status=400)
+    mine = Value(False)
+    if request.user.is_authenticated:
+        mine = Exists(PostLike.objects.filter(post_id=OuterRef("pk"), user=request.user))
+    rows = Post.objects.filter(pk__in=ids, is_hidden=False).annotate(
+        total=Count("likes"), mine=mine,
+    ).values_list("pk", "total", "mine")
+    return JsonResponse({str(pk): {"count": total, "liked": liked} for pk, total, liked in rows})
+
+
 def _set_like(request, get_target):
     if not request.user.is_authenticated:
         return JsonResponse({

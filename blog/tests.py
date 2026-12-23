@@ -647,6 +647,41 @@ class BlogReleaseTests(IsolatedBlogTestCase):
         cls.post = Post.objects.create(title="公開前テスト", body="本文", author=cls.author)
         cls.url = cls.post.get_absolute_url()
 
+    def test_post_like_total_is_shared_but_pressed_state_is_personal(self):
+        endpoint = reverse("blog:toggle_post_like", args=[self.post.pk])
+        listing = reverse("blog:frontpage")
+        for user, expected in ((self.reader, 1), (self.replier, 2), (self.author, 3)):
+            self.client.force_login(user)
+            for _ in range(2):
+                result = self.client.post(endpoint, {"liked": "true"}).json()
+                self.assertEqual(result["count"], expected)
+            self.assertEqual(self.post.likes.count(), expected)
+            for url in (listing, self.url):
+                self.assertContains(self.client.get(url), f'<span data-like-count>{expected}</span>')
+        for _ in range(2):
+            self.assertEqual(self.client.post(endpoint, {"liked": "false"}).json()["count"], 2)
+        self.assertContains(self.client.get(listing), '<span data-like-count>2</span>')
+        self.assertContains(Client().get(self.url), '<span data-like-count>2</span>')
+
+    def test_post_like_refresh_scope_and_visibility(self):
+        url = reverse("blog:post_like_counts")
+        hidden = Post.objects.create(title="hidden", body="body", is_hidden=True)
+        empty = Post.objects.create(title="empty", body="body")
+        for actor in (self.reader, self.replier):
+            self.post.likes.create(user=actor)
+        params = {"id": [self.post.pk, hidden.pk, empty.pk]}
+        expected = {str(self.post.pk): {"count": 2, "liked": False},
+                    str(empty.pk): {"count": 0, "liked": False}}
+        self.assertEqual(self.client.get(url, params).json(), expected)
+        self.client.force_login(self.reader)
+        expected[str(self.post.pk)]["liked"] = True
+        result = self.client.get(url, params)
+        self.assertEqual(result.json(), expected)
+        self.assertIn("no-store", result["Cache-Control"])
+        self.assertEqual(self.client.get(url, {"id": [1] * 21}).status_code, 400)
+        self.assertEqual(self.client.get(url, {"id": "invalid"}).status_code, 400)
+        self.assertEqual(self.client.post(url, params).status_code, 405)
+
     def test_mypage_spirit_follows_post_likes_excluding_self_like_and_deletion(self):
         from diary.models import LikeRecord, Page
         from videos.models import PostVideo, PostVideoLike
