@@ -1,5 +1,9 @@
 # URL・API・WebSocket
 
+## 掲示板いいね表示の追補（2026-12-23）
+
+GET blog:post_like_counts は id を1〜20件受け取り、公開投稿ごとの全体件数countと本人の状態likedを返す。非表示は除外。no-store。 実装 4307e576ba519b3e0ed802e9e96801f0c953fb13。
+
 ## SPIRIT 開発候補（2026-12-23 JST）
 
 diary:like_diary POST はログイン必須。expected に画面の現在回数を指定（省略は0）。不一致・上限は200で加算なし。likes, unique_users, user_like_count, remaining, at_limit, already_liked を返す。非公開404、公開自己403、未ログイン401。投稿・コメントの reward_nonce は再送時に同値を使う。

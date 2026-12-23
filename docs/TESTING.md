@@ -1,5 +1,9 @@
 # テスト方法と実施結果
 
+## 掲示板いいね表示の追補（2026-12-23）
+
+追加後はPostgreSQL＋Redis 268件成功、SQLite 251成功・17スキップ。3人の重複送信、取消、一覧と詳細、非表示除外、日記の最終1枠への6並列を確認。 実装 4307e576ba519b3e0ed802e9e96801f0c953fb13。
+
 ## SPIRIT 開発候補（2026-12-23 JST）
 
 Python 3.12.4 / Django 5.2.19。隔離設定で manage.py test --noinput -v 2。PostgreSQL 18.7＋専用Redis 8.6.1（RANDOM_CALL_TEST_REDIS_SOCKET）266成功、SQLite 3.45.3は249成功・17スキップ。accounts.test_rewards は並行6件、旧12回、取消、改ざん、権限、障害を含む。
