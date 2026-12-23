@@ -1,5 +1,13 @@
 # システム構成
 
+## SPIRIT 横断修正候補　2026-12-23 JST
+
+fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定
+
+SpiritRuleで単価・上限を解決。反応保存時に対象をロックして再確認し、退会による削除を通常取消と区別。通話の確定付与をセッションから分離。
+
+以下は従来の記録・規則。
+
 ## SPIRIT 開発候補（2026-12-23 JST）
 
 RewardSource.save と同期シグナルを同一トランザクションで処理。SpiritEntryの符号付き合計に旧いいね・CallSpiritGrant・ProfileCompletionGrantを各1回加える。取消は元行を残して逆符号の行を作成。bulk_create / update はシグナルを通らないため報酬対象の通常書込に使用しない。

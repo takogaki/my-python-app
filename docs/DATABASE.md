@@ -1,5 +1,13 @@
 # データベース設計
 
+## SPIRIT 横断修正候補　2026-12-23 JST
+
+fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定
+
+accounts 0043 で上限の空欄継承とRetiredSpiritUsageを追加。random_call 0003 でgranted_atを補完しsessionをSET_NULL化。切断済み付与がある場合は逆移行を拒否。
+
+以下は従来の記録・規則。
+
 ## SPIRIT 開発候補（2026-12-23 JST）
 
 accounts 0041–0042 が SpiritEntry と SpiritRule を追加。blog 0043、videos 0025、diary 0017 は legacy_units（旧行NULL、新規ORM 0）。diary 0018 は PostgreSQL / SQLite の上限トリガー。旧10超は維持し、新規超過・減少・超過分増加を拒否。

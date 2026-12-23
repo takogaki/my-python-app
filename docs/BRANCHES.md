@@ -1,5 +1,13 @@
 # ブランチ監査
 
+## SPIRIT 横断修正候補　2026-12-23 JST
+
+fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定
+
+feature/spirit-reward-system の cc1643b1ac8848cc7ecdcb02dc5a564ee1460cda から隔離。日記参照 release/diary-ten-20261223 の 62e69ab98038864467b87b0cd6ecd23565258638。共有ブランチ変更なし。
+
+以下は従来の記録・規則。
+
 ## SPIRIT 開発候補（2026-12-23 JST）
 
 feature/spirit-reward-system は GitHub main 6fd43a9c8ad7edeafdf92409ededb0670907a1ef 起点。未push。通話Phase6候補 87123685cf977942de51d386faa1609a95bb4b92 も random_call/config.py を変更している。統合時は公開条件を保持する。

@@ -1,5 +1,13 @@
 # テスト方法と実施結果
 
+## SPIRIT 横断修正候補　2026-12-23 JST
+
+fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定
+
+myproject.recruit_test_settingsで python manage.py test --noinput -v 2。専用PostgreSQL・Redisで313成功、SQLiteで293成功20スキップ。Node 11成功。監査16件は期待値を修正後の仕様に合わせて収録。
+
+以下は従来の記録・規則。
+
 ## 掲示板いいね表示の追補（2026-12-23）
 
 追加後はPostgreSQL＋Redis 268件成功、SQLite 251成功・17スキップ。3人の重複送信、取消、一覧と詳細、非表示除外、日記の最終1枠への6並列を確認。 実装 4307e576ba519b3e0ed802e9e96801f0c953fb13。

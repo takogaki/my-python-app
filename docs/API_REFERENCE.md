@@ -1,5 +1,13 @@
 # URL・API・WebSocket
 
+## SPIRIT 横断修正候補　2026-12-23 JST
+
+fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定
+
+新URLなし。日記いいねPOSTはexpected_countとexpectedに対応。古い回数の再送は加算しない。remaining・at_limit・limit_reachedをクライアントで確認。
+
+以下は従来の記録・規則。
+
 ## 掲示板いいね表示の追補（2026-12-23）
 
 GET blog:post_like_counts は id を1〜20件受け取り、公開投稿ごとの全体件数countと本人の状態likedを返す。非表示は除外。no-store。 実装 4307e576ba519b3e0ed802e9e96801f0c953fb13。

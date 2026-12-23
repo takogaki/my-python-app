@@ -1,5 +1,13 @@
 # ChatGPT と Codex の引き継ぎ
 
+## SPIRIT 横断修正候補　2026-12-23 JST
+
+fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定
+
+監査起点 cc1643b1ac8848cc7ecdcb02dc5a564ee1460cda。日記の本番版を取り込み、退会時の残高保全と日次枠を修正。TESTINGとDEPLOYMENTを確認後、再表示時の扱いを運営と確認する。
+
+以下は従来の記録・規則。
+
 ## SPIRIT 開発候補（2026-12-23 JST）
 
 独立クローン。accounts/rewards.py と accounts/spirit.py が入口。非公開投稿・AI・返信先・非表示復帰の方針、Render稼働SHA、実データ影響は未確認。公開前に再照合する。
