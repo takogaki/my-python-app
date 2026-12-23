@@ -1,5 +1,13 @@
 # システム構成
 
+## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
+
+integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc
+
+accounts/moderation.py が元記録をロックし、受取人・全額・直前操作・UUIDを照合。SpiritAdjustmentの符号付き差分を共通内訳に合算。通話や投稿の上限は元付与を基準とする。
+
+以下は従来の記録。矛盾する仕様は上記を優先する。
+
 ## 2026-12-23 13:31 JST　配備前検証（保留）
 
 fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983

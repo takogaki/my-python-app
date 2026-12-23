@@ -1,5 +1,13 @@
 # SPIRYTUS 開発ルール
 
+## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
+
+integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc
+
+承認済み共通仕様を優先する。公開切替・運営の表示制限のみでは減算しない。配備・push・main統合・既存値の補填には別途承認が必要。
+
+以下は従来の記録。矛盾する仕様は上記を優先する。
+
 ## 2026-12-23 13:31 JST　配備前検証（保留）
 
 fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983

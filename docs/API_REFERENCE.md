@@ -1,5 +1,13 @@
 # URL・API・WebSocket
 
+## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
+
+integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc
+
+admin:accounts_spiritadjustment_adjust は管理者向け。GET表示、CSRF付きPOSTにaction、kind、pk、recipient、amount、previous、reason、operation、confirmを指定。日記JSはexpected_countを送信しサーバーはexpectedも許容。
+
+以下は従来の記録。矛盾する仕様は上記を優先する。
+
 ## 2026-12-23 13:31 JST　配備前検証（保留）
 
 fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983

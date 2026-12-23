@@ -1,5 +1,13 @@
 # テスト方法と実施結果
 
+## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
+
+integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc
+
+myproject.recruit_test_settings、PostgreSQL18とRedisで323件、Node13件成功。取消・復元各3並列、CSRF、権限、称号、日次枠、退会と相殺、日記10回連打を含む。合成移行前後514、復旧後514。
+
+以下は従来の記録。矛盾する仕様は上記を優先する。
+
 ## 2026-12-23 13:31 JST　配備前検証（保留）
 
 fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983

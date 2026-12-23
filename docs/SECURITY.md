@@ -1,5 +1,13 @@
 # セキュリティ管理
 
+## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
+
+integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc
+
+管理画面は有効なstaffとview_spiritadjustmentに加えcancel_spiritまたはrestore_spiritが必要。理由は一般履歴に出さない。旧ゲスト分は表示数の照合だけに使用。本番は内部読取限定、設定変更なし。
+
+以下は従来の記録。矛盾する仕様は上記を優先する。
+
 ## 2026-12-23 13:31 JST　配備前検証（保留）
 
 fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983

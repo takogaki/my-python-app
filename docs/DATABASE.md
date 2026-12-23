@@ -1,5 +1,13 @@
 # データベース設計
 
+## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
+
+integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc
+
+accounts 0044 でSpiritAdjustmentを追加。元付与を改変せず操作UUID・初回対象・直前処理の後続を一意化。履歴ありの逆移行を拒否。受取人退会で削除、操作者退会で参照をNULL化する。
+
+以下は従来の記録。矛盾する仕様は上記を優先する。
+
 ## 2026-12-23 13:31 JST　配備前検証（保留）
 
 fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983

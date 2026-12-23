@@ -1,5 +1,13 @@
 # ブランチ監査
 
+## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
+
+integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc
+
+起点 fix/spirit-audit-8 0c253709b1df358db1a149623097d6a6ecbf6ee1。release/diary-ten-20261223 62e69ab98038864467b87b0cd6ecd23565258638 を隔離統合 714bb224de688472e78ae12218657f631bd40021。mainや他ブランチは変更なし。
+
+以下は従来の記録。矛盾する仕様は上記を優先する。
+
 ## 2026-12-23 13:31 JST　配備前検証（保留）
 
 fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983
