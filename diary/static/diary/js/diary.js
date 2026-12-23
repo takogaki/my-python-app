@@ -43,6 +43,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const res = await fetch(button.dataset.url, {
                 method: "POST",
+                body: new URLSearchParams({
+                    expected_count: document.getElementById("user-likes-count").textContent
+                }),
                 headers: {
                     "X-CSRFToken": csrftoken,
                     "X-Requested-With": "XMLHttpRequest"
@@ -61,7 +64,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const data = await res.json();
 
-            console.log(data);
 
             // 総数
             document.getElementById("likes-count").textContent =
@@ -75,10 +77,8 @@ document.addEventListener("DOMContentLoaded", function () {
             document.getElementById("user-likes-count").textContent =
                 data.user_like_count;
 
-            // いいね済みに変更
-            button.textContent = "👍 いいね済み";
-            button.disabled = true;
-
+            button.disabled = data.limit_reached;
+            button.textContent = data.limit_reached ? "上限に達しました" : "👍 いいねする";
         } catch (err) {
 
             console.error("LIKE ERROR:", err);

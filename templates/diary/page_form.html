@@ -1,72 +1,34 @@
 {% extends "base/diary_base.html" %}
 {% load static %}
-
-{% block title %}
-思い出を残す｜SPIRYTUS
-{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'diary/css/diary_form.css' %}">
-{% endblock %}
-
+{% block title %}日記を書く｜SPIRYTUS{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'diary/css/journal.css' %}">{% endblock %}
 {% block body %}
-
-<div class="container diary-page">
-
-    <div class="intro-card">
-        <h2 class="page-title">日記を書く</h2>
-        <p class="page-description">
-            今日のこと、少しだけ書いてみませんか。
-        </p>
-    </div>
-
-    <div class="post-form-card">
-        <form method="POST" enctype="multipart/form-data" class="post-form">
-            {% csrf_token %}
-        
-            <div class="form-group">
-                <label>タイトル</label>
-                {{ form.title }}
-            </div>
-            
-            <div class="form-group">
-                <label>本文</label>
-                {{ form.body }}
-            </div>
-            
-            <div class="form-group">
-                <label>日付</label>
-                {{ form.page_date }}
-            </div>
-            
-            <div class="form-group">
-                <label>写真</label>
-                {{ form.picture }}
-            </div>
-            
-            <!-- チェックボックス -->
-            <div class="checkbox-center">
-                <label class="checkbox-label">
-                    {{ form.is_public }}
-                    <span>チェックをつけて日記を公開する</span>
-                </label>
-            </div>
-
-            <div class="form-submit">
-                <button type="submit" class="submit-btn">
-                    保存する
-                </button>
-            </div>
-
-        
-        </form>
-    </div>
-
-</div>
-
+<section class="journal">
+  <h1>日記を書く</h1>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}{{ form.submission }}
+    {{ form.non_field_errors }}{{ form.submission.errors }}
+    <label for="id_page_date">日付</label>
+    {{ form.page_date }}{{ form.page_date.errors }}
+    <label for="id_title">タイトル <output for="id_title"></output></label>
+    {{ form.title }}{{ form.title.errors }}
+    <label for="id_body">本文 <output for="id_body"></output></label>
+    {{ form.body }}{{ form.body.errors }}
+    <label class="photo" for="id_picture">＋ 写真を追加（任意）</label>
+    {{ form.picture }}{{ form.picture.errors }}
+    <img id="preview" alt="選択した写真" hidden>
+    <button type="button" id="cancel-photo" hidden>写真を取り消す</button>
+    <fieldset>
+      <legend>公開範囲</legend>
+      {% for choice in form.is_public %}
+      <label>{{ choice.tag }} <span>{{ choice.choice_label }}
+        <small>{% if forloop.first %}公開一覧に掲載され、誰でも閲覧できます。{% else %}自分の日記一覧にだけ保存します。{% endif %}</small>
+      </span></label>
+      {% endfor %}
+      {{ form.is_public.errors }}
+    </fieldset>
+    <button id="publish" class="write" type="submit">保存する</button>
+  </form>
+</section>
 {% endblock %}
-
-
-{% block extra_js %}
-<script src="{% static 'diary/js/diary.js' %}"></script>
-{% endblock %}
+{% block extra_js %}<script src="{% static 'diary/js/journal.js' %}" defer></script>{% endblock %}

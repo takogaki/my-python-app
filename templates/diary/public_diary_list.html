@@ -1,114 +1,51 @@
 {% extends "base/diary_base.html" %}
 {% load static %}
-
-{% block title %}
-みんなの日記｜SPIRYTUS
-{% endblock %}
-
+{% block title %}みんなの日記｜SPIRYTUS{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'diary/css/public_diary_list.css' %}">
 <link rel="stylesheet" href="{% static 'accounts/css/spirit_title.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'diary/css/journal.css' %}">
 {% endblock %}
-
 {% block body %}
-
-<div class="public-diary-container">
-
-    <h1 class="page-title">
-        みんなの日記
-    </h1>
-
-    {% for page in page_list %}
-
-    <div class="diary-card">
-
-        <div class="diary-header">
-        
-            <div class="author-info">
-        
-                {# 🌟 SPIRITオリジナル称号 #}
-                {% with display_user=page.author %}
-                {% include "accounts/includes/spirit_title.html" %}
-                {% endwith %}
-        
-                {# ユーザー名 #}
-                {% if request.user == page.author %}
-        
-                <a href="{% url 'accounts:mypage' %}" class="author-link">
-                    {{ page.author.username }}
-                </a>
-        
-                {% else %}
-        
-                <a href="{% url 'accounts:user_detail' page.author.username %}" class="author-link">
-                    {{ page.author.username }}
-                </a>
-        
-                {% endif %}
-        
-            </div>
-        
-            <span class="diary-date">
-                {{ page.page_date }}
-            </span>
-        
-        </div>
-
-        <a href="{% url 'diary:page_detail' page.pk %}" class="diary-title">
-
-            {{ page.title }}
-
-        </a>
-
-        <p class="diary-body">
-            {{ page.body|truncatechars:140 }}
-        </p>
-
-        <div class="diary-footer">
-
-            <span>
-                👍 {{ page.likes }}
-            </span>
-
-            <span>
-                👥 {{ page.unique_likes_count }}
-            </span>
-
-        </div>
-
+<section class="journal">
+  <h1>みんなの日記</h1>
+  <a class="write" href="{% url 'diary:page_create' %}?from=public">＋ 新たに日記を書く</a>
+  {% for page in page_list %}
+  <article>
+    <div class="byline">
+      {% if request.user == page.author %}
+        {% url 'accounts:mypage' as profile %}
+      {% else %}
+        {% url 'accounts:user_detail' page.author.username as profile %}
+      {% endif %}
+      <a href="{{ profile }}"><img data-fallback="{% static 'accounts/img/default_avatar.png' %}" width="44" height="44" loading="lazy" src="{{ page.author.get_profile_image }}" alt="{{ page.author.username }}"></a>
+      <div>
+        <a href="{{ profile }}">{{ page.author.username }}</a>
+        {% include "accounts/includes/spirit_title.html" with display_user=page.author %}
+      </div>
+      <time datetime="{{ page.page_date|date:'Y-m-d' }}">{{ page.page_date|date:"Y.m.d" }}</time>
     </div>
-
-    {% empty %}
-
-    <div class="empty-state">
-        まだ公開日記はありません。
+    {% url 'diary:page_detail' page.pk as detail %}
+    <a href="{{ detail }}">
+      {% if page.thumbnail %}<img class="scene" loading="lazy" decoding="async" src="{{ page.thumbnail }}" alt="日記の写真">{% endif %}
+      <h2>{{ page.title }}</h2>
+    </a>
+    <p>{{ page.body|truncatechars:140 }}</p>
+    <div class="stats">
+      <span>いいね {{ page.likes }}回・{{ page.member_count }}人</span>
+      <a href="{{ detail }}">続きを読む →</a>
     </div>
-
-    {% endfor %}
-
-    <div class="terms-actions">
-    
-        <button type="button" class="btn-back" onclick="
-                    if(history.length > 1){
-                        history.back();
-                    }else{
-                        window.location.href='/';
-                    }
-                ">
-    
-            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#607d8b"
-                stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-    
-                <path d="M9 11l-4 4l4 4m-4 -4h11a4 4 0 0 0 0 -8h-1" />
-    
-            </svg>
-    
-            戻る
-    
-        </button>
-    
-    </div>
-
-</div>
-
+  </article>
+  {% empty %}
+  <p>まだ公開日記はありません。</p>
+  {% endfor %}
+  {% if is_paginated %}
+  <div class="pager">
+    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">← 前へ</a>{% endif %}
+    {{ page_obj.number }} / {{ paginator.num_pages }}
+    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">次へ →</a>{% endif %}
+  </div>
+  {% endif %}
+  <a class="return" href="/">戻る</a>
+</section>
 {% endblock %}
+{% block extra_js %}<script src="{% static 'diary/js/journal.js' %}" defer></script>{% endblock %}
