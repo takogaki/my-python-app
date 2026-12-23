@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import F, Sum
+from django.db.models.functions import Coalesce
+from .models import SpiritEntry, SpiritRule
 from django.utils import timezone
 
 from blog.models import PostLike
@@ -12,6 +14,9 @@ from .profile_progress import profile_progress
 
 
 def profile_reward_amount():
+    rule = SpiritRule.objects.filter(code="profile.complete").first()
+    if rule:
+        return rule.amount if rule.enabled else 0
     value = getattr(settings, "PROFILE_COMPLETION_SPIRIT", 50)
     if type(value) is not int or not 0 < value <= 2147483647:
         from django.core.exceptions import ImproperlyConfigured
@@ -29,8 +34,11 @@ def grant_if_complete(profile):
     """Call inside the profile save transaction with the account row locked."""
     if profile_progress(profile).missing:
         return None
+    amount = profile_reward_amount()
+    if not amount:
+        return None
     grant, created = ProfileCompletionGrant.objects.get_or_create(
-        user_id=profile.user_id, defaults={"amount": profile_reward_amount()},
+        user_id=profile.user_id, defaults={"amount": amount},
     )
     return grant if created else None
 
@@ -61,19 +69,42 @@ def consume_celebration(user, session):
     return None
 
 
+LABELS = {"feed": "Feed", "blog": "掲示板", "diary": "日記"}
+REASONS = {"post": "投稿", "comment": "コメント", "like": "いいね"}
+
+
+def legacy_likes(user):
+    return {
+        "feed": PostVideoLike.objects.filter(post__user=user, user__isnull=False,
+                                             legacy_units=None).exclude(user=user),
+        "blog": PostLike.objects.filter(post__author=user, legacy_units=None),
+        "diary": LikeRecord.objects.filter(page__author=user).annotate(
+            units=Coalesce("legacy_units", "like_count")).filter(units__gt=0),
+    }
+
+
+def content_rows(user):
+    legacy = legacy_likes(user)
+    amounts = {(r["source"], r["reason"]): r["total"] for r in
+               SpiritEntry.objects.filter(user=user).values("source", "reason").annotate(total=Sum("amount"))}
+    result = []
+    for key, label in LABELS.items():
+        old = legacy[key].aggregate(n=Sum("units"))["n"] or 0 if key == "diary" else legacy[key].count()
+        posts = amounts.get((key, "post"), 0)
+        likes = old + amounts.get((key, "like"), 0)
+        comments = amounts.get((key, "comment"), 0)
+        result.append((label, posts + likes + comments, posts, likes, comments))
+    return result
+
+
 def received_spirit(user):
-    """Return current Feed, Blog and Diary contributions for a user."""
-    return (
-        PostVideoLike.objects.filter(post__user=user, user__isnull=False).exclude(user=user).count(),
-        PostLike.objects.filter(post__author=user).count(),
-        LikeRecord.objects.filter(page__author=user).aggregate(total=Sum("like_count"))["total"] or 0,
-    )
+    return tuple(row[3] for row in content_rows(user))
 
 
-def spirit_breakdown(user):
+def spirit_breakdown(user, rows=None):
     from random_call.history import granted_total
 
-    feed, blog, diary = received_spirit(user)
+    feed, blog, diary = (row[1] for row in rows or content_rows(user))
     return {
         "feed_spirit": feed,
         "blog_spirit": blog,
@@ -91,4 +122,9 @@ def reward_history(user):
         for row in CallSpiritGrant.objects.filter(user=user).select_related("session").order_by("-day", "-pk")[:30]
     ]
     profile = [(row.created_at, row.reason, row.amount) for row in ProfileCompletionGrant.objects.filter(user=user)]
-    return sorted(call + profile, reverse=True)[:30]
+    events = [(e.created_at, f"{LABELS[e.source]}・{REASONS[e.reason]} {e.invalid_reason if e.amount < 0 else ''}", e.amount)
+              for e in SpiritEntry.objects.filter(user=user).order_by("-created_at", "-pk")[:30]]
+    for source, qs in legacy_likes(user).items():
+        events.extend((e.created_at, LABELS[source] + "・旧いいね", getattr(e, "units", 1))
+                      for e in qs.order_by("-created_at")[:30])
+    return sorted(call + profile + events, key=lambda item: item[0], reverse=True)[:30]

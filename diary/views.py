@@ -120,6 +120,7 @@ class PageCreateView(LoginRequiredMixin, CreateView):
     success_url = reverse_lazy("diary:page_list")
 
     def form_valid(self, form):
+        form.instance.reward_nonce = self.request.POST.get("reward_nonce")
         form.instance.author = self.request.user
         form.instance.is_public = form.cleaned_data.get('is_public', True)
 
@@ -168,16 +169,26 @@ class PageDetailView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["previous_url"] = self.request.META.get("HTTP_REFERER")
+        count = 0
+        if self.request.user.is_authenticated:
+            count = self.object.like_records.filter(user=self.request.user).values_list(
+                "like_count", flat=True).first() or 0
+        context.update(my_likes=count, remaining=max(0, 10 - count))
         return context
 
 
 class PageUpdateView(LoginRequiredMixin, UpdateView):
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
+
     model = Page
     form_class = PageForm
     template_name = "diary/page_update.html"
 
     def get_queryset(self):
-        return Page.objects.filter(author=self.request.user)
+        pages = Page.objects.filter(author=self.request.user)
+        return pages.select_for_update() if self.request.method == "POST" else pages
 
     def form_valid(self, form):
 
@@ -256,57 +267,26 @@ def like_diary(request, pk):
             status=401
         )
 
-    # 対象の日記をロック
-    page = get_object_or_404(
-        Page.objects.select_for_update(),
-        pk=pk
-    )
+    page = get_object_or_404(Page.objects.select_for_update(), pk=pk, is_public=True)
+    if page.author_id == request.user.pk:
+        return JsonResponse({"error": "自分の日記にはいいねできません"}, status=403)
 
-    # 自分自身の日記にはいいね不可
-    if page.author == request.user:
-        return JsonResponse(
-            {
-                "error": "自分の日記にはいいねできません"
-            },
-            status=403
-        )
-
-    # すでにいいね済みか確認
-    like_record = LikeRecord.objects.filter(
-        user=request.user,
-        page=page
-    ).first()
-
-    # すでにいいね済み
-    if like_record:
-
-        return JsonResponse({
-            "likes": page.likes,
-            "unique_users": page.liked_users.count(),
-            "user_like_count": 1,
-            "already_liked": True
-        })
-
-    # 初回いいねを記録
-    LikeRecord.objects.create(
-        user=request.user,
-        page=page,
-        like_count=1
-    )
-
-    # 総いいね数を1増加
-    page.likes += 1
-    page.save(update_fields=["likes"])
-
-    # ユーザーを登録
-    page.liked_users.add(request.user)
-
+    record, _ = LikeRecord.objects.select_for_update().get_or_create(user=request.user, page=page)
+    # Compare-and-swap: a retry carries the same expected count.
+    expected = request.POST.get("expected", "0")
+    changed = record.like_count < 10 and expected == str(record.like_count)
+    if changed:
+        record.like_count += 1
+        record.save()
+        page.liked_users.add(request.user)
+        Page.objects.filter(pk=pk).update(likes=F("likes") + 1)
+        page.likes += 1
     return JsonResponse({
-        "likes": page.likes,
-        "unique_users": page.liked_users.count(),
-        "user_like_count": 1,
-        "already_liked": False
+        "likes": page.likes, "unique_users": page.liked_users.count(),
+        "user_like_count": record.like_count, "remaining": max(0, 10 - record.like_count),
+        "already_liked": not changed, "at_limit": record.like_count >= 10,
     })
+
 
 class PublicDiaryListView(ListView):
 

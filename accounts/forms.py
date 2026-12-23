@@ -647,7 +647,7 @@ class SpiritTitleForm(forms.ModelForm):
                 for part in parts
             ]
 
-            self.fields[field_name].choices = choices
+            self.fields[field_name] = forms.ChoiceField(choices=choices, widget=self.fields[field_name].widget)
             self.fields[field_name].label = f"第{slot_number}枠"
             self.fields[field_name].required = False
 

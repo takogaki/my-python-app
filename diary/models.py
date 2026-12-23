@@ -1,3 +1,4 @@
+from accounts.reward_source import RewardSource
 from django.db import models
 from pathlib import Path
 from django.conf import settings  # settings.AUTH_USER_MODELを使用するため
@@ -7,7 +8,7 @@ import uuid, cloudinary.uploader
 
 
 
-class Page(models.Model):
+class Page(RewardSource, models.Model):
 
     class Meta:
         ordering = ["-page_date"]
@@ -73,7 +74,7 @@ class Page(models.Model):
         return cls.objects.filter(author=user, is_public=True)
     
 
-class LikeRecord(models.Model):
+class LikeRecord(RewardSource, models.Model):
     """
     誰がどの日記に何回いいねしたかを記録するモデル
     """
@@ -101,6 +102,8 @@ class LikeRecord(models.Model):
         auto_now=True,
         verbose_name="更新日時"
     )
+
+    legacy_units = models.PositiveIntegerField(null=True, editable=False, default=0)
 
     class Meta:
         unique_together = ('user', 'page')  # ユーザーと日記の組み合わせをユニークにする

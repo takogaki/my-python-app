@@ -169,6 +169,7 @@ def frontpage(request):
             limit_message = unavailable or LIMIT_MESSAGE
         elif form.is_valid():
             post = form.save(commit=False)
+            post.reward_nonce = request.POST.get("reward_nonce")
             device_id = None
             if request.user.is_authenticated:
                 post.author = request.user
@@ -287,6 +288,7 @@ def post_detail(request, slug):
 
         if not limit_message and not form.errors:
             comment = form.save(commit=False)
+            comment.reward_nonce = request.POST.get("reward_nonce")
             comment.post = post
             device_id = None
             if request.user.is_authenticated:

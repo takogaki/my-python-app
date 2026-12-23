@@ -43,8 +43,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const res = await fetch(button.dataset.url, {
                 method: "POST",
+                body: new URLSearchParams({expected: document.getElementById("user-likes-count").textContent}),
                 headers: {
-                    "X-CSRFToken": csrftoken,
+                    "X-CSRFToken": document.querySelector("[name=csrfmiddlewaretoken]")?.value || csrftoken,
                     "X-Requested-With": "XMLHttpRequest"
                 }
             });
@@ -76,8 +77,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 data.user_like_count;
 
             // いいね済みに変更
-            button.textContent = "👍 いいね済み";
-            button.disabled = true;
+            document.getElementById("remaining").textContent = data.remaining;
+            button.disabled = data.at_limit;
+            if (data.at_limit) button.textContent = "上限に到達しました";
 
         } catch (err) {
 

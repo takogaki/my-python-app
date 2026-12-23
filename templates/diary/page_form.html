@@ -22,7 +22,8 @@
 
     <div class="post-form-card">
         <form method="POST" enctype="multipart/form-data" class="post-form">
-            {% csrf_token %}
+            {% csrf_token %}{% load reward_tags %}
+            <input type="hidden" name="reward_nonce" value="{% reward_nonce %}">
         
             <div class="form-group">
                 <label>タイトル</label>

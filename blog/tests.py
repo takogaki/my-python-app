@@ -647,14 +647,14 @@ class BlogReleaseTests(IsolatedBlogTestCase):
         cls.post = Post.objects.create(title="公開前テスト", body="本文", author=cls.author)
         cls.url = cls.post.get_absolute_url()
 
-    def test_mypage_spirit_follows_post_likes_including_self_like_and_deletion(self):
+    def test_mypage_spirit_follows_post_likes_excluding_self_like_and_deletion(self):
         from diary.models import LikeRecord, Page
         from videos.models import PostVideo, PostVideoLike
 
         feed = PostVideo.objects.create(user=self.author)
         PostVideoLike.objects.create(post=feed, user=self.reader)
         diary = Page.objects.create(author=self.author, title="日記", body="本文")
-        LikeRecord.objects.create(page=diary, user=self.reader, like_count=3)
+        LikeRecord.objects.bulk_create([LikeRecord(legacy_units=None, page=diary, user=self.reader, like_count=3)])
         root = Comment.objects.create(post=self.post, author=self.author, body="親")
         endpoint = reverse("blog:toggle_post_like", args=[self.post.pk])
         viewer = Client()
@@ -665,11 +665,11 @@ class BlogReleaseTests(IsolatedBlogTestCase):
             page = viewer.get(mypage)
             self.assertEqual(page.status_code, 200)
             self.assertEqual(page.context["blog_spirit"], expected)
-            self.assertEqual(page.context["feed_spirit"], 1)
+            self.assertEqual(page.context["feed_spirit"], 2)
             self.assertEqual(page.context["diary_spirit"], 3)
-            self.assertEqual(page.context["total_spirit"], expected + 4)
+            self.assertEqual(page.context["total_spirit"], expected + 5)
 
-        spirit(0)
+        spirit(1)
         for user in self.users:
             self.client.force_login(user)
             for _ in range(2):

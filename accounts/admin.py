@@ -80,7 +80,7 @@ admin.site.register(ProfileTag)
 def delete_users_and_all_related_data(modeladmin, request, queryset):
     for user in queryset:
         using = router.db_for_write(user._meta.model)
-        collector = Collector(using=using)
+        collector = Collector(using=using, origin=user)
         collector.collect([user])
         collector.delete()
 
@@ -94,7 +94,16 @@ class CustomUserAdmin(admin.ModelAdmin):
     search_fields = ["username", "email"]
     list_filter = ("is_supporter", "is_active")
     actions = [delete_users_and_all_related_data]
-    readonly_fields = ("verification_status", "verified_at")
+    readonly_fields = ("verification_status", "verified_at", "spirit_summary")
+
+    @admin.display(description="SPIRIT 残高・内訳")
+    def spirit_summary(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        from .spirit import spirit_breakdown
+        data = spirit_breakdown(obj)
+        return f"合計 {sum(data.values())} ｜ " + " ｜ ".join(
+            f"{key.removesuffix('_spirit')} {amount}" for key, amount in data.items())
 
 @admin.register(KYCSubmission)
 class KYCSubmissionAdmin(admin.ModelAdmin):
@@ -218,3 +227,63 @@ class SpiritTitleAdmin(admin.ModelAdmin):
     readonly_fields = (
         "updated_at",
     )
+
+from .models import SpiritEntry, SpiritRule
+
+
+@admin.register(SpiritRule)
+class SpiritRuleAdmin(admin.ModelAdmin):
+    list_display = ("code", "enabled", "amount", "daily_cap")
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+
+@admin.register(SpiritEntry)
+class SpiritEntryAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "user_id", "actor_id", "source", "reason", "amount", "key", "invalid_reason")
+    list_filter = ("source", "reason", "created_at", "invalid_reason")
+    date_hierarchy = "created_at"
+    search_fields = ("=user__id", "=actor__id", "key", "target")
+    ordering = ("-created_at",)
+    change_list_template = "admin/spirit_activity.html"
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context)
+        if not getattr(response, "context_data", None) or "cl" not in response.context_data:
+            return response
+        from django.conf import settings
+        from django.db.models import Count, Sum, Q, Exists, OuterRef, F
+        from django.db.models.functions import TruncDate
+        from django.utils import timezone
+        from datetime import timedelta
+        rows = response.context_data["cl"].queryset.order_by()
+        days = rows.annotate(day=TruncDate("created_at")).values("day", "source").annotate(
+            gains=Sum("amount", filter=Q(amount__gt=0), default=0),
+            losses=Sum("amount", filter=Q(amount__lt=0), default=0)).order_by("-day", "source")[:31]
+        likes = SpiritEntry.objects.filter(reason="like", amount__gt=0, invalidated_at=None,
+            actor__isnull=False, created_at__gte=timezone.now() - timedelta(days=1)).order_by()
+        pairs = likes.values("user_id", "actor_id").annotate(n=Count("root", distinct=True)).filter(
+            n__gte=getattr(settings, "SPIRIT_PAIR_ALERT", 5))
+        alerts = pairs.filter(user_id__lt=F("actor_id")).filter(
+            Exists(pairs.filter(user_id=OuterRef("actor_id"), actor_id=OuterRef("user_id"))))
+        response.context_data.update(days=days, alerts=alerts[:50])
+        return response
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

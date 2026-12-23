@@ -28,6 +28,8 @@ class Command(BaseCommand):
                 if profile_progress(profile).missing:
                     continue
                 amount = profile_reward_amount()
+                if not amount:
+                    continue
             count += 1
             total += amount
         mode = "applied" if options["apply"] else "dry-run"

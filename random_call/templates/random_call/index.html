@@ -19,7 +19,7 @@
     <section id="call-idle">
         <p>全国のSPIRYTUSユーザーと1対1で話せます。通話はマイクON・カメラOFFで始まり、1回につき最大{{ max_call_minutes }}分です。</p>
         <p>個人情報の共有は慎重に行ってください。困ったときは通話を終了し、相手をブロック・通報できます。</p>
-        <p>有効な通話{{ reward_seconds }}秒ごとに{{ reward_amount }}スピリットを獲得できます。1日の上限は{{ reward_cap }}です。</p>
+        {% if reward_amount %}<p>有効な通話{{ reward_seconds }}秒ごとに{{ reward_amount }}スピリットを獲得できます。1日の上限は{{ reward_cap }}です。</p>{% else %}<p>通話報酬は休止中です。</p>{% endif %}
         <form id="call-filters">
             <label>マッチング方式
                 <select name="mode">

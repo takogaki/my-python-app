@@ -46,7 +46,8 @@
         {% endif %}
 
         <form method="post" enctype="multipart/form-data" class="upload-form">
-            {% csrf_token %}
+            {% csrf_token %}{% load reward_tags %}
+            <input type="hidden" name="reward_nonce" value="{% reward_nonce %}">
 
             <p>テキストと画像を投稿できます。動画アップロードは準備中です。</p>
 

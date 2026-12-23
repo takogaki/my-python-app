@@ -527,3 +527,36 @@ class ProfileCompletionGrant(models.Model):
     reason = models.CharField(max_length=40, default="プロフィール完成報酬", editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     celebrated_at = models.DateTimeField(null=True, editable=False)
+
+
+class SpiritRule(models.Model):
+    code = models.CharField(max_length=32, unique=True, choices=[
+        (f"{source}.{reason}", f"{source} / {reason}")
+        for source in ("feed", "blog", "diary")
+        for reason in ("post", "comment", "like")
+        if (source, reason) != ("diary", "comment")
+    ] + [("call.minute", "通話 / 有効区間"), ("profile.complete", "プロフィール / 完成")])
+    enabled = models.BooleanField(default=True)
+    amount = models.PositiveSmallIntegerField(default=1)
+    daily_cap = models.PositiveIntegerField(default=0, help_text="投稿系は発信者別（0は無制限）、通話は受取人別（0は環境設定）、プロフィールは対象外")
+
+
+class SpiritEntry(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                              related_name="+")
+    source = models.CharField(max_length=16)
+    reason = models.CharField(max_length=16)
+    target = models.CharField(max_length=80, db_index=True)
+    root = models.CharField(max_length=80, db_index=True)
+    key = models.CharField(max_length=140, unique=True)
+    amount = models.IntegerField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    fingerprint = models.CharField(max_length=64, blank=True, db_index=True)
+    invalidated_at = models.DateTimeField(null=True)
+    invalid_reason = models.CharField(max_length=64, blank=True)
+    reversal_of = models.OneToOneField("self", null=True, on_delete=models.CASCADE)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "source", "reason"]),
+                   models.Index(fields=["actor", "created_at"])]

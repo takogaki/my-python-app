@@ -206,11 +206,15 @@ document.addEventListener("DOMContentLoaded", () => {
                     "X-CSRFToken": getCSRFToken(),
                     "Content-Type": "application/x-www-form-urlencoded"
                 },
-                body: `text=${encodeURIComponent(text)}`
+                body: new URLSearchParams({text, reward_nonce: window.crypto?.randomUUID?.() || ""})
             });
 
             const data = await res.json();
 
+            if (!res.ok) {
+                alert(data.error || "コメントを送信できませんでした");
+                return;
+            }
             commentList.prepend(createCommentElement(data));
 
             input.value = "";

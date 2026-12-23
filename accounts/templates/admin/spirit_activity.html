@@ -1,0 +1,12 @@
+{% extends "admin/change_list.html" %}
+{% block result_list %}
+<details><summary>絞り込み後の日別集計（新台帳・直近31行）</summary>
+<table><tr><th>日付</th><th>機能</th><th>獲得</th><th>減算</th></tr>
+{% for d in days %}<tr><td>{{ d.day }}</td><td>{{ d.source }}</td><td>{{ d.gains }}</td><td>{{ d.losses }}</td></tr>{% endfor %}
+</table></details>
+<details><summary>相互いいねの確認候補（全体・過去24時間・最大50組）</summary>
+{% for p in alerts %}<p>#{{ p.user_id }} ↔ #{{ p.actor_id }} ／ 要確認</p>{% empty %}該当なし{% endfor %}
+</details>
+<p>付与キーはDBで一意です。通話・プロフィール・旧いいねはユーザー詳細の残高に含みます。</p>
+{{ block.super }}
+{% endblock %}
