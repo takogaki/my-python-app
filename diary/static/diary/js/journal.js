@@ -34,11 +34,21 @@
         publish.textContent = form.elements.is_public.value === "1"
             ? "公開して投稿する" : "自分だけに保存する";
     };
+    let reader;
     function showPhoto() {
-        if (preview.src) URL.revokeObjectURL(preview.src);
+        reader?.abort();
+        preview.hidden = true;
         preview.removeAttribute("src");
-        cancel.hidden = preview.hidden = !file.files.length;
-        if (file.files.length) preview.src = URL.createObjectURL(file.files[0]);
+        const photo = file.files[0];
+        cancel.hidden = !photo;
+        if (!photo) return;
+        // The shared CSP allows data: images but does not allow blob: URLs.
+        reader = new FileReader();
+        reader.onload = event => {
+            preview.src = event.target.result;
+            preview.hidden = false;
+        };
+        reader.readAsDataURL(photo);
     }
     file.addEventListener("change", showPhoto);
     cancel.onclick = () => {
