@@ -1,5 +1,11 @@
 # ブランチ監査
 
+## 2026-12-23 13:31 JST　配備前検証（保留）
+
+fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983
+
+GitHub main 6fd43a9c8ad7edeafdf92409ededb0670907a1ef と競合なし。19先端中8件で競合。本番とはdiary.js、diary/tests.py、diary/views.py、page_detail.htmlが競合。merge-treeで確認、統合なし。
+
 ## SPIRIT 横断修正候補　2026-12-23 JST
 
 fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定

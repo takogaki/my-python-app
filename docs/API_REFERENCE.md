@@ -1,5 +1,11 @@
 # URL・API・WebSocket
 
+## 2026-12-23 13:31 JST　配備前検証（保留）
+
+fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983
+
+今回API変更なし。本番との差にGET /blog/like/counts/（id 1〜20個、非表示除外）、likedによる状態指定がある。日記はexpected_countとexpectedを受理。旧JSとの混在を要検証。
+
 ## SPIRIT 横断修正候補　2026-12-23 JST
 
 fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定

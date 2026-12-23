@@ -1,5 +1,11 @@
 # データベース設計
 
+## 2026-12-23 13:31 JST　配備前検証（保留）
+
+fix/spirit-audit-8 ｜ 検証基準 7fec8144ba92cd9a8cb26dbf9553554bcda32983
+
+本番ツリーからaccounts 0041–43、blog 0043、diary 0017–18、random_call 0003、videos 0025を合成PG18で適用。残高500、0、12、0で不変。退会後の孤立15件を保護。実DB件数は不明。
+
 ## SPIRIT 横断修正候補　2026-12-23 JST
 
 fix/spirit-audit-8 ｜ 実装 e977382c187518db759a128badb8115442025d71 ｜ ローカル限定
