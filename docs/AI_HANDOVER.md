@@ -1,5 +1,11 @@
 # ChatGPT と Codex の引き継ぎ
 
+## SPIRIT 開発候補（2026-12-23 JST）
+
+独立クローン。accounts/rewards.py と accounts/spirit.py が入口。非公開投稿・AI・返信先・非表示復帰の方針、Render稼働SHA、実データ影響は未確認。公開前に再照合する。
+
+実装コミット `0bef6fcaf3d3f61ba3421afacb92ba8d4fa916c6`。以下の過去記録とは基準が異なる。
+
 ## 共通テーマ修正候補
 
 2026-12-20 17:07 JST ・ローカル実装 8803cc7b5810039e224139647aae4ea7757d59ce

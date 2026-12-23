@@ -1,5 +1,11 @@
 # URL・API・WebSocket
 
+## SPIRIT 開発候補（2026-12-23 JST）
+
+diary:like_diary POST はログイン必須。expected に画面の現在回数を指定（省略は0）。不一致・上限は200で加算なし。likes, unique_users, user_like_count, remaining, at_limit, already_liked を返す。非公開404、公開自己403、未ログイン401。投稿・コメントの reward_nonce は再送時に同値を使う。
+
+実装コミット `0bef6fcaf3d3f61ba3421afacb92ba8d4fa916c6`。以下の過去記録とは基準が異なる。
+
 ## 共通テーマ修正候補
 
 2026-12-20 17:07 JST ・ローカル実装 8803cc7b5810039e224139647aae4ea7757d59ce

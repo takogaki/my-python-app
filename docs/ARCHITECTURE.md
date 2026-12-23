@@ -1,5 +1,11 @@
 # システム構成
 
+## SPIRIT 開発候補（2026-12-23 JST）
+
+RewardSource.save と同期シグナルを同一トランザクションで処理。SpiritEntryの符号付き合計に旧いいね・CallSpiritGrant・ProfileCompletionGrantを各1回加える。取消は元行を残して逆符号の行を作成。bulk_create / update はシグナルを通らないため報酬対象の通常書込に使用しない。
+
+実装コミット `0bef6fcaf3d3f61ba3421afacb92ba8d4fa916c6`。以下の過去記録とは基準が異なる。
+
 ## 共通テーマ修正候補
 
 2026-12-20 17:07 JST ・ローカル実装 8803cc7b5810039e224139647aae4ea7757d59ce

@@ -1,5 +1,11 @@
 # テスト方法と実施結果
 
+## SPIRIT 開発候補（2026-12-23 JST）
+
+Python 3.12.4 / Django 5.2.19。隔離設定で manage.py test --noinput -v 2。PostgreSQL 18.7＋専用Redis 8.6.1（RANDOM_CALL_TEST_REDIS_SOCKET）266成功、SQLite 3.45.3は249成功・17スキップ。accounts.test_rewards は並行6件、旧12回、取消、改ざん、権限、障害を含む。
+
+実装コミット `0bef6fcaf3d3f61ba3421afacb92ba8d4fa916c6`。以下の過去記録とは基準が異なる。
+
 ## 共通テーマ修正候補
 
 2026-12-20 17:07 JST ・ローカル実装 8803cc7b5810039e224139647aae4ea7757d59ce

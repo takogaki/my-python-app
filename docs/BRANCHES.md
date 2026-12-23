@@ -1,5 +1,11 @@
 # ブランチ監査
 
+## SPIRIT 開発候補（2026-12-23 JST）
+
+feature/spirit-reward-system は GitHub main 6fd43a9c8ad7edeafdf92409ededb0670907a1ef 起点。未push。通話Phase6候補 87123685cf977942de51d386faa1609a95bb4b92 も random_call/config.py を変更している。統合時は公開条件を保持する。
+
+実装コミット `0bef6fcaf3d3f61ba3421afacb92ba8d4fa916c6`。以下の過去記録とは基準が異なる。
+
 ## 共通テーマ修正候補
 
 2026-12-20 17:07 JST ・ローカル実装 8803cc7b5810039e224139647aae4ea7757d59ce

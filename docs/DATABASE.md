@@ -1,5 +1,11 @@
 # データベース設計
 
+## SPIRIT 開発候補（2026-12-23 JST）
+
+accounts 0041–0042 が SpiritEntry と SpiritRule を追加。blog 0043、videos 0025、diary 0017 は legacy_units（旧行NULL、新規ORM 0）。diary 0018 は PostgreSQL / SQLite の上限トリガー。旧10超は維持し、新規超過・減少・超過分増加を拒否。
+
+実装コミット `0bef6fcaf3d3f61ba3421afacb92ba8d4fa916c6`。以下の過去記録とは基準が異なる。
+
 ## 共通テーマ修正候補
 
 2026-12-20 17:07 JST ・ローカル実装 8803cc7b5810039e224139647aae4ea7757d59ce
