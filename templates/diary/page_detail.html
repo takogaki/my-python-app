@@ -62,7 +62,7 @@
         {% else %}
         <p>現在の👍数：<strong id="likes-count">{{ page.likes }}</strong></p>
         <p>👍したユニークユーザー数：<strong id="unique-users-count">{{ page.unique_likes_count }}</strong></p>
-        <p>あなたの👍回数：<strong id="user-likes-count">{{ my_likes }}</strong>/10 ・ 残り <strong id="remaining">{{ remaining }}</strong> 回</p>
+        <p>あなたの👍回数：<strong id="user-likes-count">{{ my_likes }}</strong>/{{ like_limit }} ・ 残り <strong id="remaining">{{ remaining }}</strong> 回</p>
 
             {% if request.user.is_authenticated and page.author != request.user %}
             
@@ -114,5 +114,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'diary/js/diary.js' %}?v=11"></script>
+<script src="{% static 'diary/js/diary.js' %}?v=12"></script>
 {% endblock %}

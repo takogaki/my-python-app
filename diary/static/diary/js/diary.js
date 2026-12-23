@@ -43,7 +43,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const res = await fetch(button.dataset.url, {
                 method: "POST",
-                body: new URLSearchParams({expected: document.getElementById("user-likes-count").textContent}),
+                body: new URLSearchParams({expected_count: document.getElementById("user-likes-count").textContent}),
                 headers: {
                     "X-CSRFToken": document.querySelector("[name=csrfmiddlewaretoken]")?.value || csrftoken,
                     "X-Requested-With": "XMLHttpRequest"
@@ -76,8 +76,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
             // いいね済みに変更
             document.getElementById("remaining").textContent = data.remaining;
-            button.disabled = data.at_limit;
-            if (data.at_limit) button.textContent = "上限に到達しました";
+            button.disabled = data.limit_reached;
+            if (data.limit_reached) button.textContent = "上限に達しました";
 
         } catch (err) {
 
