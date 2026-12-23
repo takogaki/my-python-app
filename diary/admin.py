@@ -13,6 +13,14 @@ class PageAdmin(admin.ModelAdmin):
 
 @admin.register(LikeRecord)
 class LikeRecordAdmin(admin.ModelAdmin):
+    # Direct edits bypass the authenticated compare-and-swap endpoint.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
     list_display = (
         "user",
         "page",

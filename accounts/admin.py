@@ -231,9 +231,43 @@ class SpiritTitleAdmin(admin.ModelAdmin):
 from .models import SpiritEntry, SpiritRule
 
 
+class SpiritRuleForm(forms.ModelForm):
+    confirm_unlimited = forms.BooleanField(required=False, label="日次上限の解除を確認しました")
+
+    class Meta:
+        model = SpiritRule
+        fields = ("code", "enabled", "amount", "daily_cap")
+
+    def clean(self):
+        values = super().clean()
+        code = values.get("code", self.instance.code)
+        if code.endswith(".like") and values.get("amount") != 1:
+            self.add_error("amount", "いいねは1回1 SPIRITです。停止には有効設定を使ってください。")
+        cap = values.get("daily_cap")
+        clears_limit = (self.instance.pk and self.instance.daily_cap and cap is None
+                         and code.endswith(".like"))
+        if (code.endswith((".post", ".comment", ".like")) and
+                (cap == 0 or clears_limit) and not values.get("confirm_unlimited")):
+            self.add_error("daily_cap", "無制限にする場合は確認欄にチェックしてください。")
+        return values
+
+
 @admin.register(SpiritRule)
 class SpiritRuleAdmin(admin.ModelAdmin):
-    list_display = ("code", "enabled", "amount", "daily_cap")
+    form = SpiritRuleForm
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("code",) if obj else ()
+
+    list_display = ("code", "enabled", "amount", "daily_cap", "limit_description")
+
+    @admin.display(description="適用上限")
+    def limit_description(self, obj):
+        if obj.code == "call.minute":
+            return obj.daily_cap or "環境設定"
+        if obj.code == "profile.complete":
+            return "一度のみ"
+        return obj.effective_cap or "無制限"
 
     def has_module_permission(self, request):
         return request.user.is_superuser
@@ -245,7 +279,8 @@ class SpiritRuleAdmin(admin.ModelAdmin):
         return request.user.is_superuser
 
     def has_delete_permission(self, request, obj=None):
-        return request.user.is_superuser
+        # Removing a limited rule could silently re-enable an uncapped default.
+        return False
 
 
 @admin.register(SpiritEntry)

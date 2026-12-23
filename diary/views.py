@@ -4,20 +4,25 @@ from django.views.decorators.http import require_POST
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
-from .forms import PageForm 
+from cloudinary.exceptions import Error as CloudinaryError
+from django.core import signing
+from django.db import DatabaseError
+from django.shortcuts import redirect
+from .forms import PageForm, CreatePageForm
 from .models import Page, LikeRecord, GuestLikeRecord, SiteNotice, SiteNoticeRead
 from django.contrib.auth import get_user_model
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from accounts.models import CustomUser
 from django.http import Http404, JsonResponse
-from django.db.models import F
+from django.db.models import Count
 from accounts.utils import save_page_log
 import uuid
 from django.db import transaction
 from django.contrib import messages
 
 User = get_user_model()
+DIARY_LIKE_LIMIT = 10
 
 
 class IndexView(View):
@@ -115,23 +120,45 @@ def mark_site_notices_read(request):
 
 class PageCreateView(LoginRequiredMixin, CreateView):
     model = Page
-    form_class = PageForm
+    form_class = CreatePageForm
     template_name = "diary/page_form.html"
-    success_url = reverse_lazy("diary:page_list")
+
+    def get_initial(self):
+        return {
+            "is_public": "0",
+            "submission": signing.dumps([self.request.user.pk, uuid.uuid4().hex], salt="diary.create"),
+        }
 
     def form_valid(self, form):
-        form.instance.reward_nonce = self.request.POST.get("reward_nonce")
-        form.instance.author = self.request.user
-        form.instance.is_public = form.cleaned_data.get('is_public', True)
+        user = self.request.user
+        try:
+            owner, key = signing.loads(form.cleaned_data["submission"], salt="diary.create")
+        except signing.BadSignature:
+            owner = None
+        if owner != user.pk:
+            form.add_error(None, "投稿情報を確認できません。画面を開き直してください。")
+            return self.form_invalid(form)
 
-        response = super().form_valid(form)
+        try:
+            with transaction.atomic():
+                # Serialize retries before the Cloudinary upload, even across workers.
+                User.objects.select_for_update().get(pk=user.pk)
+                self.object = Page.objects.filter(pk=key, author=user).first()
+                if self.object is None:
+                    self.object = form.save(commit=False)
+                    self.object.pk = uuid.UUID(key)
+                    self.object.author = user
+                    self.object.reward_nonce = key
+                    self.object.save(force_insert=True)
+        except (DatabaseError, CloudinaryError, OSError):
+            form.add_error(None, "保存できませんでした。写真は再選択して、もう一度お試しください。")
+            return self.form_invalid(form)
 
-        messages.success(
-            self.request,
-            "投稿しました。"
-        )
+        messages.success(self.request, "投稿しました。")
+        if self.object.is_public and self.request.GET.get("from") == "public":
+            return redirect("diary:public_diary_list")
+        return redirect("diary:page_list")
 
-        return response
 
 class PageListView(LoginRequiredMixin, ListView):
     model = Page
@@ -168,12 +195,14 @@ class PageDetailView(DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        context["like_limit"] = DIARY_LIKE_LIMIT
+        context["my_likes"] = 0
+        if self.request.user.is_authenticated and self.object.author_id != self.request.user.pk:
+            context["my_likes"] = self.object.like_records.filter(
+                user=self.request.user
+            ).values_list("like_count", flat=True).first() or 0
+        context["remaining"] = max(0, DIARY_LIKE_LIMIT - context["my_likes"])
         context["previous_url"] = self.request.META.get("HTTP_REFERER")
-        count = 0
-        if self.request.user.is_authenticated:
-            count = self.object.like_records.filter(user=self.request.user).values_list(
-                "like_count", flat=True).first() or 0
-        context.update(my_likes=count, remaining=max(0, 10 - count))
         return context
 
 
@@ -267,24 +296,49 @@ def like_diary(request, pk):
             status=401
         )
 
-    page = get_object_or_404(Page.objects.select_for_update(), pk=pk, is_public=True)
-    if page.author_id == request.user.pk:
-        return JsonResponse({"error": "自分の日記にはいいねできません"}, status=403)
+    # 対象の日記をロック
+    page = get_object_or_404(
+        Page.objects.select_for_update(),
+        pk=pk
+    )
 
-    record, _ = LikeRecord.objects.select_for_update().get_or_create(user=request.user, page=page)
-    # Compare-and-swap: a retry carries the same expected count.
-    expected = request.POST.get("expected", "0")
-    changed = record.like_count < 10 and expected == str(record.like_count)
-    if changed:
-        record.like_count += 1
-        record.save()
-        page.liked_users.add(request.user)
-        Page.objects.filter(pk=pk).update(likes=F("likes") + 1)
-        page.likes += 1
+    # 自分自身の日記にはいいね不可
+    if page.author_id == request.user.pk:
+        return JsonResponse(
+            {
+                "error": "自分の日記にはいいねできません"
+            },
+            status=403
+        )
+
+    if not page.is_public:
+        raise Http404
+
+    # An old client without a counter can only request the first like.
+    expected = request.POST.get("expected_count", request.POST.get("expected", "0"))
+    if not expected.isascii() or not expected.isdecimal() or len(expected) > 10:
+        return JsonResponse({"error": "Invalid count"}, status=400)
+
+    record = page.like_records.filter(user=request.user).first()
+    count = record.like_count if record else 0
+    accepted = count < DIARY_LIKE_LIMIT and int(expected) == count
+    if accepted:
+        count += 1
+        if record is None:
+            LikeRecord.objects.create(user=request.user, page=page, like_count=count)
+        else:
+            record.like_count = count
+            record.save(update_fields=["like_count", "updated_at"])
+        page.refresh_from_db(fields=["likes"])
+
     return JsonResponse({
-        "likes": page.likes, "unique_users": page.liked_users.count(),
-        "user_like_count": record.like_count, "remaining": max(0, 10 - record.like_count),
-        "already_liked": not changed, "at_limit": record.like_count >= 10,
+        "likes": page.likes,
+        "unique_users": page.liked_users.count(),
+        "user_like_count": count,
+        "already_liked": not accepted,
+        "limit_reached": count >= DIARY_LIKE_LIMIT,
+        "at_limit": count >= DIARY_LIKE_LIMIT,
+        "remaining": max(0, DIARY_LIKE_LIMIT - count),
     })
 
 
@@ -298,14 +352,23 @@ class PublicDiaryListView(ListView):
 
     paginate_by = 20
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        for page in context["page_list"]:
+            if page.picture:
+                page.thumbnail = page.picture.build_url(
+                    secure=True, width=1280, crop="limit", quality="auto", fetch_format="auto",
+                )
+        return context
+
     def get_queryset(self):
 
         return Page.objects.filter(
             is_public=True,
             author__is_active=True
         ).select_related(
-            "author"
-        ).order_by("-created_at")
+            "author__profile", "author__spirit_title"
+        ).annotate(member_count=Count("liked_users")).order_by("-created_at", "-pk")
 
 index = IndexView.as_view()
 page_create = PageCreateView.as_view()

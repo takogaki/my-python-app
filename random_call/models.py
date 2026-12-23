@@ -17,7 +17,8 @@ class CallSession(models.Model):
 
 
 class CallSpiritGrant(models.Model):
-    session = models.ForeignKey(CallSession, on_delete=models.CASCADE, related_name="grants")
+    session = models.ForeignKey(CallSession, null=True, on_delete=models.SET_NULL, related_name="grants")
+    granted_at = models.DateTimeField(null=True, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     day = models.DateField(db_index=True)
     amount = models.PositiveIntegerField()

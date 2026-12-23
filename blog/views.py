@@ -316,6 +316,10 @@ def post_detail(request, slug):
                     with _media_write() as uploaded:
                         if image:
                             _save_uploaded_image(comment.image, image, uploaded)
+                        get_object_or_404(Post.objects.select_for_update(), pk=post.pk, is_hidden=False)
+                        if root:
+                            get_object_or_404(Comment, pk=root.pk, post=post, is_hidden=False)
+                            get_object_or_404(Comment, pk=target.pk, post=post, is_hidden=False)
                         comment.save()
                         recipient = target.author if target else post.author
                         if (
@@ -617,8 +621,9 @@ def _set_like(request, get_target):
 
 @require_POST
 @require_abuse_cache(json_response=True)
+@transaction.atomic
 def toggle_post_like(request, post_id):
-    return _set_like(request, lambda: get_object_or_404(Post, pk=post_id, is_hidden=False))
+    return _set_like(request, lambda: get_object_or_404(Post.objects.select_for_update(), pk=post_id, is_hidden=False))
 
 
 @require_POST

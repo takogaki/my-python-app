@@ -78,7 +78,7 @@ def settle(call_id, reason, *, stale_before=None):
     for user in users:
         grant = min(earned, cap - granted_total(user.pk, day))
         if grant > 0:
-            CallSpiritGrant.objects.create(session=call, user=user, day=day, amount=grant)
+            CallSpiritGrant.objects.create(session=call, user=user, day=day, amount=grant, granted_at=call.ended_at)
 
 
 def summary(call_id, user):

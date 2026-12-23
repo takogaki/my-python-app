@@ -145,7 +145,7 @@ class Rewards(TestCase):
         PostVideoLike.objects.create(user=self.b, post=post)
         self.b.delete()
         connection.check_constraints()
-        self.assertEqual(self.total(), 1)
+        self.assertEqual(self.total(), 2)
         self.a.delete()
         connection.check_constraints()
         self.assertFalse(SpiritEntry.objects.exists())
@@ -176,7 +176,7 @@ class ConcurrentDiary(TransactionTestCase):
     @skipUnlessDBFeature("has_select_for_update")
     def test_last_slot(self):
         a, b = make_user("local_a"), make_user("local_b")
-        page = Page.objects.create(author=a, is_public=True, likes=9)
+        page = Page.objects.create(author=a, is_public=True)
         LikeRecord.objects.create(user=b, page=page, like_count=9)
         barrier = Barrier(6)
 

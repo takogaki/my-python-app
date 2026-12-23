@@ -64,12 +64,14 @@ test("comment loading and posting keep API text out of HTML and validate URLs", 
         document,
         window: { location: new URL("https://feed.example.test/feed/"), addEventListener() {} },
         URL,
+        URLSearchParams,
         IntersectionObserver: class {},
         setTimeout() {},
         console,
         fetch: async (url, options) => {
             requests.push({ url, options });
             return {
+                ok: true,
                 json: async () => options ? {
                     user: username,
                     text,

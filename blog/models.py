@@ -1,5 +1,5 @@
 from accounts.reward_source import RewardSource
-from django.db import models
+from django.db import models, transaction
 from django.utils.text import slugify
 from uuid import uuid4
 from django.conf import settings
@@ -7,7 +7,22 @@ from django.urls import reverse
 from .storage import public_video_storage
 
 
+class ModeratedQuerySet(models.QuerySet):
+    @transaction.atomic
+    def update(self, **changes):
+        if "is_hidden" not in changes:
+            return super().update(**changes)
+        # Bulk moderation must run the same lifecycle as the editor and admin.
+        ids = list(self.select_for_update().order_by("pk").values_list("pk", flat=True))
+        updated = super().update(**changes)
+        from accounts.rewards import invalidate
+        for obj in self.model.objects.filter(pk__in=ids, is_hidden=True).order_by("pk"):
+            invalidate(obj, "非表示")
+        return updated
+
+
 class Post(RewardSource, models.Model):
+    objects = ModeratedQuerySet.as_manager()
     VIDEO_TYPE_CHOICES = [
             ("normal", "通常動画"),
             ("live", "ライブ配信"),
@@ -157,6 +172,7 @@ class PostLike(RewardSource, models.Model):
 
 
 class Comment(RewardSource, models.Model):
+    objects = ModeratedQuerySet.as_manager()
     VIDEO_TYPE_CHOICES = [
             ("normal", "通常動画"),
             ("live", "ライブ配信"),

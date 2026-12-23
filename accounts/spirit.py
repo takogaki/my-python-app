@@ -1,3 +1,4 @@
+from datetime import datetime, time
 from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import F, Sum
@@ -14,10 +15,10 @@ from .profile_progress import profile_progress
 
 
 def profile_reward_amount():
-    rule = SpiritRule.objects.filter(code="profile.complete").first()
-    if rule:
-        return rule.amount if rule.enabled else 0
-    value = getattr(settings, "PROFILE_COMPLETION_SPIRIT", 50)
+    rule = SpiritRule.resolve("profile.complete", default_amount=getattr(settings, "PROFILE_COMPLETION_SPIRIT", 50))
+    if rule.pk is not None:
+        return rule.unit_amount
+    value = rule.amount
     if type(value) is not int or not 0 < value <= 2147483647:
         from django.core.exceptions import ImproperlyConfigured
         raise ImproperlyConfigured("PROFILE_COMPLETION_SPIRIT must be a positive integer.")
@@ -114,11 +115,19 @@ def spirit_breakdown(user, rows=None):
     }
 
 
+def call_time(row):
+    if row.granted_at:
+        return row.granted_at
+    if row.session_id:
+        return row.session.ended_at or row.session.created_at
+    return timezone.make_aware(datetime.combine(row.day, time.min))
+
+
 def reward_history(user):
     from random_call.models import CallSpiritGrant
 
     call = [
-        (row.session.ended_at or row.session.created_at, "ランダム通話", row.amount)
+        (call_time(row), "ランダム通話", row.amount)
         for row in CallSpiritGrant.objects.filter(user=user).select_related("session").order_by("-day", "-pk")[:30]
     ]
     profile = [(row.created_at, row.reason, row.amount) for row in ProfileCompletionGrant.objects.filter(user=user)]

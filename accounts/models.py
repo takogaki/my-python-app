@@ -538,7 +538,41 @@ class SpiritRule(models.Model):
     ] + [("call.minute", "通話 / 有効区間"), ("profile.complete", "プロフィール / 完成")])
     enabled = models.BooleanField(default=True)
     amount = models.PositiveSmallIntegerField(default=1)
-    daily_cap = models.PositiveIntegerField(default=0, help_text="投稿系は発信者別（0は無制限）、通話は受取人別（0は環境設定）、プロフィールは対象外")
+    daily_cap = models.PositiveIntegerField(
+        null=True, blank=True, default=None,
+        help_text="空欄は標準上限（投稿30、コメント100、いいね無制限）。0は明示的な無制限。通話は空欄・0で環境設定。プロフィールは対象外。",
+    )
+
+    @classmethod
+    def resolve(cls, code, *, default_amount=1):
+        # Keep missing configuration distinct from a deliberate zero.
+        return cls.objects.filter(code=code).first() or cls(code=code, amount=default_amount)
+
+    @property
+    def effective_cap(self):
+        if self.daily_cap is not None:
+            return self.daily_cap
+        return {"post": 30, "comment": 100}.get(self.code.partition(".")[2], 0)
+
+    @property
+    def unit_amount(self):
+        if not self.enabled or not self.amount:
+            return 0
+        return 1 if self.code.endswith(".like") else self.amount
+
+
+class RetiredSpiritUsage(models.Model):
+    """Gross usage retained only for a surviving actor when a recipient leaves."""
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    source = models.CharField(max_length=16)
+    reason = models.CharField(max_length=16)
+    day = models.DateField()
+    amount = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["actor", "source", "reason", "day"], name="retired_spirit_daily_usage",
+        )]
 
 
 class SpiritEntry(models.Model):

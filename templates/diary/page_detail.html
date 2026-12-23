@@ -67,7 +67,7 @@
             {% if request.user.is_authenticated and page.author != request.user %}
             
             {% csrf_token %}<button {% if not remaining %}disabled{% endif %} id="like-button" class="submit-btn" data-url="{% url 'diary:like_diary' page.pk %}">
-                {% if remaining %}👍 いいねする{% else %}上限に到達しました{% endif %}
+                {% if remaining %}👍 いいねする{% else %}上限に達しました{% endif %}
             </button>
             
             {% elif not request.user.is_authenticated %}
@@ -114,5 +114,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'diary/js/diary.js' %}"></script>
+<script src="{% static 'diary/js/diary.js' %}?v=11"></script>
 {% endblock %}

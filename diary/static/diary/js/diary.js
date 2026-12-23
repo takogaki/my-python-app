@@ -62,8 +62,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const data = await res.json();
 
-            console.log(data);
-
             // 総数
             document.getElementById("likes-count").textContent =
                 data.likes;
