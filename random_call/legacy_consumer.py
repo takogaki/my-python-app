@@ -28,6 +28,9 @@ CONNECTED_USER_PREFIX = "random_call:connected:"
 CONNECTED_TTL = 60
 
 
+from .config import unavailable_in_staging
+
+
 class RandomCallConsumer(AsyncJsonWebsocketConsumer):
 
     # ==================================================
@@ -35,11 +38,14 @@ class RandomCallConsumer(AsyncJsonWebsocketConsumer):
     # ==================================================
 
     async def connect(self):
-
         self.user = self.scope["user"]
         self.call_id = None
         self.partner_user_id = None
         self.is_waiting = False
+
+        if unavailable_in_staging():
+            await self.close(code=4403)
+            return
 
         # このWebSocket固有のID
         self.connection_token = str(uuid.uuid4())

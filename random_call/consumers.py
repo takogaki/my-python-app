@@ -14,7 +14,7 @@ from django.utils.crypto import salted_hmac
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from .config import enabled, reconnect_seconds
+from .config import enabled, reconnect_seconds, unavailable_in_staging
 from .eligibility import eligible_partners, has_call_access, matching_partners, validated_preferences
 from .history import create_session, pause_media, record_media, settle, summary
 from .matching import END_OWNED, EXTEND_CALL, LEASE, QUEUE, RELEASE, RENEW, MatchBusy, MatchStore, key, resume_call
@@ -102,6 +102,9 @@ class RandomCallConsumer(AsyncJsonWebsocketConsumer):
     terminal = False
 
     async def connect(self):
+        if unavailable_in_staging():
+            await self.close(code=4403)
+            return
         if not enabled() or not await self.authenticate():
             await self.close(code=4403)
             return

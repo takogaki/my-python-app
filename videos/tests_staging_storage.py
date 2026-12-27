@@ -31,6 +31,17 @@ class StagingStorageTests(TestCase):
             async def read():
                 return b"".join([chunk async for chunk in response.streaming_content])
             self.assertEqual(asyncio.run(read()), b"ixt")
+            recruit = owner.recruits.get()
+            recruit.is_active = False
+            recruit.status = "closed"
+            recruit.save(update_fields=["is_active", "status"])
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.client.force_login(owner)
+            self.assertEqual(self.client.head(url).status_code, 200)
+            recruit.is_active = True
+            recruit.status = "open"
+            recruit.save(update_fields=["is_active", "status"])
+            self.client.force_login(viewer)
             RecruitBlock.objects.create(blocker=owner, blocked=viewer)
             self.assertEqual(self.client.get(url).status_code, 404)
             self.client.force_login(owner)
@@ -39,6 +50,24 @@ class StagingStorageTests(TestCase):
             post = PostVideo.objects.create(user=owner, media_type="video", video=video)
             self.assertEqual(self.client.head(reverse("stage_feed_original", args=["video", post.pk])).status_code, 200)
             self.assertEqual(self.client.get(default_storage.url(video)).status_code, 404)
+
+    def test_recruit_image_checks_same_required_audience_as_detail(self):
+        with tempfile.TemporaryDirectory() as root, self.settings(
+            RECRUIT_PHOTO_UPLOAD_ENABLED=True,
+            STAGING_LOCAL_MEDIA=True, STAGING_MEDIA_ROOT=root,
+            STORAGES={**settings.STORAGES, "default": {"BACKEND": "myproject.staging_storage.StagingStorage"}},
+        ):
+            owner, viewer = make_user("audience_owner"), make_user("audience_viewer")
+            viewer.gender = "M"
+            viewer.save(update_fields=["gender"])
+            name = "recruits/" + "c" * 32 + ".jpg"
+            default_storage.save(name, ContentFile(b"fixture"))
+            make_recruit(owner, image=name, audience_mode="required", target_gender="female")
+            url = reverse("stage_local_media", kwargs={"name": name})
+            self.client.force_login(viewer)
+            self.assertEqual(self.client.head(url).status_code, 404)
+            self.client.force_login(owner)
+            self.assertEqual(self.client.head(url).status_code, 200)
 
     def test_sensitive_folders_reject_writes(self):
         with tempfile.TemporaryDirectory() as root, self.settings(

@@ -1,5 +1,6 @@
 """Authenticated Cloudinary originals for synthetic Feed uploads on staging."""
 
+from .recruit_discovery import audience_visible_recruits
 import re
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -167,10 +168,10 @@ def staging_local_media(request, name):
     if not settings.RECRUIT_PHOTO_UPLOAD_ENABLED or not re.fullmatch(r"recruits/[a-f0-9]{32}\.jpg", name):
         raise Http404
     recruit = get_object_or_404(Recruit, image=name)
-    if recruit.user_id != request.user.pk and not visible_recruits(
-        Recruit.objects.filter(is_active=True, pk=recruit.pk), request.user,
-    ).exists():
-        raise Http404
+    if recruit.user_id != request.user.pk:
+        visible = visible_recruits(Recruit.objects.filter(is_active=True, pk=recruit.pk), request.user)
+        if not audience_visible_recruits(visible, request.user).exists():
+            raise Http404
     if not within_limit("stage-feed-media", request.user.pk, 90, 60):
         return HttpResponse(status=429)
     return local_response(request, name)
