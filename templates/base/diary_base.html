@@ -302,21 +302,25 @@
             return /iphone|ipad|ipod/i.test(navigator.userAgent);
         }
 
+        const manual = document.getElementById("diary-install-help");
+
         function showPopup() {
             if (installedDuringPage || isInstalled() || document.querySelector("dialog[open]") ||
                 document.body.classList.contains("ui-chrome-hidden")) {
                 return;
             }
 
-            try {
-                if (sessionStorage.getItem(sessionKey) === "true" ||
-                    sessionStorage.getItem("pwa-popup-dismissed") === "true") {
+            if (!manual) {
+                try {
+                    if (sessionStorage.getItem(sessionKey) === "true" ||
+                        sessionStorage.getItem("pwa-popup-dismissed") === "true") {
+                        return;
+                    }
+                    sessionStorage.setItem(sessionKey, "true");
+                } catch {
+                    // ページ遷移後に表示済み状態を確認できない場合は表示しない
                     return;
                 }
-                sessionStorage.setItem(sessionKey, "true");
-            } catch {
-                // ページ遷移後に表示済み状態を確認できない場合は表示しない
-                return;
             }
 
             if (isIOS()) {
@@ -342,11 +346,13 @@
 
             popup.classList.add("show");
             popup.setAttribute("aria-hidden", "false");
+            if (manual) closeXBtn.focus();
         }
 
         function closePopup() {
             popup.classList.remove("show");
             popup.setAttribute("aria-hidden", "true");
+            if (manual && !manual.hidden) manual.focus();
         }
 
         closeBtn.addEventListener("click", closePopup);
@@ -386,6 +392,7 @@
 
         window.addEventListener("appinstalled", () => {
             installedDuringPage = true;
+            if (manual) manual.hidden = true;
             deferredPrompt = null;
             closePopup();
             try {
@@ -395,7 +402,12 @@
             }
         });
 
-        setTimeout(showPopup, 3000);
+        if (manual) {
+            manual.hidden = false;
+            manual.addEventListener("click", showPopup);
+        } else {
+            setTimeout(showPopup, 3000);
+        }
     })();
 </script>
 
