@@ -28,7 +28,9 @@ def profile_reward_amount():
 def lock_profile_owner(user_id):
     if not connection.features.has_select_for_update:
         CustomUser.objects.filter(pk=user_id).update(last_login=F("last_login"))
-    return CustomUser.objects.select_for_update().get(pk=user_id)
+    return CustomUser.objects.select_for_update(
+        no_key=connection.features.has_select_for_no_key_update
+    ).get(pk=user_id)
 
 
 def grant_if_complete(profile):

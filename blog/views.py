@@ -4,6 +4,7 @@ import re
 
 from cloudinary.exceptions import Error as CloudinaryError
 from requests import RequestException
+from accounts.reward_source import coordinate_rewards
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import Http404, HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
@@ -316,6 +317,7 @@ def post_detail(request, slug):
                     with _media_write() as uploaded:
                         if image:
                             _save_uploaded_image(comment.image, image, uploaded)
+                        coordinate_rewards()
                         get_object_or_404(Post.objects.select_for_update(), pk=post.pk, is_hidden=False)
                         if root:
                             get_object_or_404(Comment, pk=root.pk, post=post, is_hidden=False)
@@ -623,6 +625,7 @@ def _set_like(request, get_target):
 @require_abuse_cache(json_response=True)
 @transaction.atomic
 def toggle_post_like(request, post_id):
+    coordinate_rewards()
     return _set_like(request, lambda: get_object_or_404(Post.objects.select_for_update(), pk=post_id, is_hidden=False))
 
 

@@ -7,7 +7,7 @@ from cloudinary.models import CloudinaryField
 # =========================
 # 🎬 投稿（動画・画像統合）
 # =========================
-class PostVideo(RewardSource, models.Model):
+class PostVideo(RewardSource):
 
     MEDIA_TYPE_CHOICES = [
         ("video", "動画"),
@@ -88,7 +88,7 @@ class PostVideoImage(models.Model):
 # =========================
 # ❤️ いいね（完全版）
 # =========================
-class PostVideoLike(RewardSource, models.Model):
+class PostVideoLike(RewardSource):
 
     # 🔐 ログインユーザー
     user = models.ForeignKey(
@@ -144,7 +144,7 @@ class PostVideoLike(RewardSource, models.Model):
 # =========================
 # 💬 コメント
 # =========================
-class PostVideoComment(RewardSource, models.Model):
+class PostVideoComment(RewardSource):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE

@@ -1,7 +1,5 @@
 from django import forms
 from django.contrib import admin
-from django.db.models.deletion import Collector
-from django.db import router
 from .models import SpiritAdjustment, CustomUser, KYCSubmission, TagCategory, Profile, Tag, ProfileTag, JobCategory, Job, SpiritTitle, SpiritTitlePart
 
 
@@ -79,10 +77,7 @@ admin.site.register(ProfileTag)
 @admin.action(description="選択したユーザーと関連データを完全削除")
 def delete_users_and_all_related_data(modeladmin, request, queryset):
     for user in queryset:
-        using = router.db_for_write(user._meta.model)
-        collector = Collector(using=using, origin=user)
-        collector.collect([user])
-        collector.delete()
+        user.delete()
 
 
 @admin.register(CustomUser)

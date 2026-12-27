@@ -89,7 +89,7 @@ class Rewards(TestCase):
 
     def test_legacy(self):
         page = Page.objects.create(author=self.a, is_public=True)
-        LikeRecord.objects.bulk_create([LikeRecord(legacy_units=None, page=page, user=self.b, like_count=4)])
+        LikeRecord._base_manager.bulk_create([LikeRecord(legacy_units=None, page=page, user=self.b, like_count=4)])
         self.assertEqual(self.total(), 5)
         self.client.post(reverse("diary:like_diary", args=[page.pk]), {"expected": 4})
         self.assertEqual(self.total(), 6)

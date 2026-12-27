@@ -393,10 +393,9 @@ class BlogModerationTests(IsolatedBlogTestCase):
         self.assertFalse(self.post.reports.exists())
 
     def test_like_set_and_remove_are_idempotent_and_do_not_change_profile_likes(self):
-        url = reverse("blog:toggle_post_like", args=[self.post.pk])
         author = self.reporters[0]
-        self.post.author = author
-        self.post.save(update_fields=["author"])
+        self.post = Post.objects.create(author=author, title="既存投稿")
+        url = reverse("blog:toggle_post_like", args=[self.post.pk])
         for user in self.reporters[:2]:
             self.client.force_login(user)
             for _ in range(3):
@@ -443,8 +442,9 @@ class BlogModerationTests(IsolatedBlogTestCase):
 
     def test_deletion_requires_post_owner_even_for_comments(self):
         owner, visitor = self.reporters[:2]
-        self.post.author = owner
-        self.post.save(update_fields=["author"])
+        self.post = Post.objects.create(author=owner, title="所有者確認")
+        self.root = Comment.objects.create(post=self.post, body="親コメント")
+        Comment.objects.create(post=self.post, parent=self.root, body="返信")
         post_url = reverse("blog:delete_post", args=[self.post.slug])
         comment_url = reverse("blog:delete_comment", args=[self.root.pk])
         self.client.force_login(visitor)
@@ -689,7 +689,7 @@ class BlogReleaseTests(IsolatedBlogTestCase):
         feed = PostVideo.objects.create(user=self.author)
         PostVideoLike.objects.create(post=feed, user=self.reader)
         diary = Page.objects.create(author=self.author, title="日記", body="本文")
-        LikeRecord.objects.bulk_create([LikeRecord(legacy_units=None, page=diary, user=self.reader, like_count=3)])
+        LikeRecord._base_manager.bulk_create([LikeRecord(legacy_units=None, page=diary, user=self.reader, like_count=3)])
         root = Comment.objects.create(post=self.post, author=self.author, body="親")
         endpoint = reverse("blog:toggle_post_like", args=[self.post.pk])
         viewer = Client()

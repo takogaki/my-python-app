@@ -1,3 +1,4 @@
+from accounts.reward_source import coordinate_rewards
 from django.shortcuts import render, get_object_or_404
 from django.views.generic import View, CreateView, ListView, DetailView, UpdateView, DeleteView
 from django.views.decorators.http import require_POST
@@ -142,6 +143,7 @@ class PageCreateView(LoginRequiredMixin, CreateView):
         try:
             with transaction.atomic():
                 # Serialize retries before the Cloudinary upload, even across workers.
+                coordinate_rewards()
                 User.objects.select_for_update().get(pk=user.pk)
                 self.object = Page.objects.filter(pk=key, author=user).first()
                 if self.object is None:
@@ -209,6 +211,7 @@ class PageDetailView(DetailView):
 class PageUpdateView(LoginRequiredMixin, UpdateView):
     @transaction.atomic
     def post(self, request, *args, **kwargs):
+        coordinate_rewards()
         return super().post(request, *args, **kwargs)
 
     model = Page
@@ -296,6 +299,7 @@ def like_diary(request, pk):
             status=401
         )
 
+    coordinate_rewards()
     # 対象の日記をロック
     page = get_object_or_404(
         Page.objects.select_for_update(),

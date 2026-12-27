@@ -8,7 +8,7 @@ import uuid, cloudinary.uploader
 
 
 
-class Page(RewardSource, models.Model):
+class Page(RewardSource):
 
     class Meta:
         ordering = ["-page_date"]
@@ -74,7 +74,7 @@ class Page(RewardSource, models.Model):
         return cls.objects.filter(author=user, is_public=True)
     
 
-class LikeRecord(RewardSource, models.Model):
+class LikeRecord(RewardSource):
     """
     誰がどの日記に何回いいねしたかを記録するモデル
     """

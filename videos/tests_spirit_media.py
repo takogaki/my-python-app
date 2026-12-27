@@ -44,7 +44,7 @@ class SpiritTests(TestCase):
         blog = Post.objects.create(author=author, title="fixture blog", body="fixture")
         diary = Page.objects.create(author=author, title="fixture diary")
         PostLike.objects.create(post=blog, user=reader)
-        LikeRecord.objects.bulk_create([LikeRecord(legacy_units=None, page=diary, user=reader, like_count=3)])
+        LikeRecord._base_manager.bulk_create([LikeRecord(legacy_units=None, page=diary, user=reader, like_count=3)])
         self.assertEqual(received_spirit(author), (0, 1, 3))
 
     def test_write_rolls_back_if_count_fails(self):

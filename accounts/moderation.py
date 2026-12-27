@@ -62,6 +62,8 @@ def adjust(*, operator, action, kind, pk, recipient, amount, reason, operation, 
     reason = reason.strip()
     if not reason or len(reason) > 240 or not operation:
         raise ValidationError("理由と操作キーが必要です。")
+    from .reward_source import coordinate_rewards
+    coordinate_rewards()
     target, user_id, source, category, units = resolve(kind, int(pk))
     if not user_id or user_id != recipient or units <= 0 or amount != units:
         raise ValidationError("受取人または元の付与額が一致しません。")
@@ -76,8 +78,13 @@ def adjust(*, operator, action, kind, pk, recipient, amount, reason, operation, 
             (action == "restore") != bool(prior and prior.action == "cancel")
             or (prior and prior.action == "close")):
         raise ValidationError("最新の履歴と操作内容を確認してください。")
-    return SpiritAdjustment.objects.create(
-        operator=operator, user_id=user_id, source=source, category=category,
-        target=target, previous=prior, action=action, operation=operation,
-        amount=units if action == "restore" else -units, reason=reason,
+    # The operation UUID is global. Two *different* targets do not share a row lock.
+    event, created = SpiritAdjustment.objects.get_or_create(
+        operation=operation,
+        defaults=dict(operator=operator, user_id=user_id, source=source, category=category,
+                      target=target, previous=prior, action=action,
+                      amount=units if action == "restore" else -units, reason=reason),
     )
+    if not created:
+        raise ValidationError("操作キーが使用済みです。")
+    return event

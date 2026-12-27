@@ -7,6 +7,7 @@ from cloudinary.exceptions import Error as CloudinaryError
 from requests.exceptions import RequestException
 
 from django import forms
+from accounts.reward_source import coordinate_rewards
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -360,6 +361,7 @@ def toggle_like(request, post_id):
         with transaction.atomic():
             posts = PostVideo.objects.filter(user__is_active=True)
             if request.method == "POST":
+                coordinate_rewards()
                 posts = posts.select_for_update(of=("self",))
             post = get_object_or_404(posts, pk=post_id)
             if is_blocked(request.user.pk, post.user_id):

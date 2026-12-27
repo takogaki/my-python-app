@@ -159,7 +159,7 @@ class Audit(TestCase):
 
     def test_10_mixed_old_new_hidden(self):
         p = Post.objects.create(author=self.a, title="mixed")
-        PostLike.objects.bulk_create([PostLike(post=p, user=self.b, legacy_units=None)])
+        PostLike._base_manager.bulk_create([PostLike(post=p, user=self.b, legacy_units=None)])
         PostLike.objects.create(post=p, user=self.c)
         self.assertEqual(self.total(), 3)
         p.is_hidden = True
@@ -214,7 +214,7 @@ class Audit(TestCase):
         from django.db.models import Sum
 
         p = Post.objects.create(author=self.a, title="sample")
-        PostLike.objects.bulk_create([PostLike(post=p, user=self.b, legacy_units=None)])
+        PostLike._base_manager.bulk_create([PostLike(post=p, user=self.b, legacy_units=None)])
         like = PostLike.objects.create(post=p, user=self.c)
         self.call(self.c, 120)
         ProfileCompletionGrant.objects.create(user=self.a, amount=50)

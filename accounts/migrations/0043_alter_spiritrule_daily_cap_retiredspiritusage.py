@@ -5,6 +5,14 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def protect_history(apps, editor):
+    from django.db.migrations.exceptions import IrreversibleError
+
+    for name in ('RetiredSpiritUsage', 'SpiritEntry'):
+        if apps.get_model("accounts", name).objects.using(editor.connection.alias).exists():
+            raise IrreversibleError(f"Keep {name} history and use a compatible release.")
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -55,4 +63,5 @@ class Migration(migrations.Migration):
                 ],
             },
         ),
+        migrations.RunPython(migrations.RunPython.noop, protect_history),
     ]

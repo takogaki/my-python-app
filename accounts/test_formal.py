@@ -122,7 +122,7 @@ class Formal(Fixtures, TestCase):
 
     def test_legacy_withdrawal_restore(self):
         page = Page.objects.create(author=self.a, is_public=False, likes=3)
-        like, = LikeRecord.objects.bulk_create([
+        like, = LikeRecord._base_manager.bulk_create([
             LikeRecord(page=page, user=self.b, like_count=3, legacy_units=None)])
         event = self.act(kind="diary", pk=like.pk, amount=3)
         self.b.delete()
@@ -145,7 +145,7 @@ class Formal(Fixtures, TestCase):
             self.balance(81)
 
     def test_legacy_unlike_does_not_double_debit(self):
-        like, = PostLike.objects.bulk_create([PostLike(post=self.post, user=self.b, legacy_units=None)])
+        like, = PostLike._base_manager.bulk_create([PostLike(post=self.post, user=self.b, legacy_units=None)])
         self.act(kind="blog", pk=like.pk)
         like.delete()
         self.balance(1)

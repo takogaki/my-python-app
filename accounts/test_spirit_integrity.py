@@ -38,13 +38,13 @@ class IntegrityTests(TestCase):
     def test_multi_account_delete_legacy_and_increment(self):
         p = Page.objects.create(author=self.a, is_public=True, likes=3)
         p.liked_users.add(self.b)
-        LikeRecord.objects.bulk_create(
+        LikeRecord._base_manager.bulk_create(
             [LikeRecord(page=p, user=self.b, legacy_units=None, like_count=3)]
         )
         board = Post.objects.create(author=self.a)
         feed = PostVideo.objects.create(user=self.a)
-        PostLike.objects.bulk_create([PostLike(post=board, user=self.b, legacy_units=None)])
-        PostVideoLike.objects.bulk_create(
+        PostLike._base_manager.bulk_create([PostLike(post=board, user=self.b, legacy_units=None)])
+        PostVideoLike._base_manager.bulk_create(
             [PostVideoLike(post=feed, user=self.c, legacy_units=None)]
         )
         self.client.force_login(self.b)

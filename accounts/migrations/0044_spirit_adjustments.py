@@ -8,8 +8,10 @@ from django.db import migrations, models
 
 def protect_history(apps, editor):
     from django.db.migrations.exceptions import IrreversibleError
-    if apps.get_model("accounts", "SpiritAdjustment").objects.using(editor.connection.alias).exists():
-        raise IrreversibleError("Keep the moderation journal and use a compatible release.")
+
+    for name in ('SpiritAdjustment', 'RetiredSpiritUsage', 'SpiritEntry'):
+        if apps.get_model("accounts", name).objects.using(editor.connection.alias).exists():
+            raise IrreversibleError(f"Keep {name} history and use a compatible release.")
 
 
 class Migration(migrations.Migration):

@@ -37,7 +37,7 @@ class DiaryTests(TestCase):
         author, reader = self.owner, self.reader
         page = Page.objects.create(author=author, is_public=True)
         old = Page.objects.create(author=author)
-        LikeRecord.objects.bulk_create([LikeRecord(user=reader, page=old, like_count=7, legacy_units=None)])
+        LikeRecord._base_manager.bulk_create([LikeRecord(user=reader, page=old, like_count=7, legacy_units=None)])
         PostLike.objects.create(user=reader, post=Post.objects.create(author=author, title="test"))
         PostVideoLike.objects.create(user=reader, post=PostVideo.objects.create(user=author, media_type="image"))
         call = CallSession.objects.create(id=uuid.uuid4(), caller=author, callee=reader)

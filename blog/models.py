@@ -7,7 +7,7 @@ from django.urls import reverse
 from .storage import public_video_storage
 
 
-class Post(RewardSource, models.Model):
+class Post(RewardSource):
     VIDEO_TYPE_CHOICES = [
             ("normal", "通常動画"),
             ("live", "ライブ配信"),
@@ -119,7 +119,7 @@ class PostImage(models.Model):
 # =========================
 # ❤️ Blogいいね
 # =========================
-class PostLike(RewardSource, models.Model):
+class PostLike(RewardSource):
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -156,7 +156,7 @@ class PostLike(RewardSource, models.Model):
         return f"{self.user} → {self.post}"
 
 
-class Comment(RewardSource, models.Model):
+class Comment(RewardSource):
     VIDEO_TYPE_CHOICES = [
             ("normal", "通常動画"),
             ("live", "ライブ配信"),

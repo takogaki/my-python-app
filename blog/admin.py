@@ -5,6 +5,10 @@ from .models import Post, Comment, Report, CommentReport
 
 @admin.register(Post)
 class PostAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, *('author',)) if obj else fields
+
     list_display = (
         "id",
         "title",
@@ -43,6 +47,10 @@ class PostAdmin(admin.ModelAdmin):
 
 @admin.register(Comment)
 class CommentAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, *('author', 'post', 'parent', 'reply_to')) if obj else fields
+
     list_display = (
         "id",
         "post",

@@ -14,7 +14,30 @@ from blog.models import Post, PostLike
 # =========================
 # 👤 ユーザー
 # =========================
+from django.contrib.auth.models import UserManager
+from django.db import transaction
+from .reward_source import coordinate_rewards
+
+
+class WithdrawalQuerySet(models.QuerySet):
+    @transaction.atomic
+    def delete(self):
+        coordinate_rewards(deleting_user=True)
+        return super().delete()
+
+
+class AccountManager(UserManager.from_queryset(WithdrawalQuerySet)):
+    pass
+
+
 class CustomUser(AbstractUser):
+    objects = AccountManager()
+
+    @transaction.atomic
+    def delete(self, *args, **kwargs):
+        coordinate_rewards(deleting_user=True)
+        return super().delete(*args, **kwargs)
+
 
     HOME_CHOICES = [
         ("feed", "フィード"),

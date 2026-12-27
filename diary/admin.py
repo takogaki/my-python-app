@@ -3,10 +3,17 @@ from .models import Page, LikeRecord, SiteNotice, SiteNoticeRead
 
 @admin.register(Page)
 class PageAdmin(admin.ModelAdmin):
+    def save_model(self, request, obj, form, change):
+        if change:
+            # The editor never owns likes or member counters.
+            obj.save(update_fields=(*self.fields, "updated_at"))
+        else:
+            super().save_model(request, obj, form, change)
+
     readonly_fields = ["id", "created_at", "updated_at"]
     list_display    = ("title", "author", "is_public", "created_at")  # 表示項目にis_publicを追加
     list_filter     = ("is_public", "author")  # 公開状態でフィルタリング可能にする
-    search_fields   = ("title", "content", "author__username")  # 検索対象にauthorを追加
+    search_fields   = ("title", "body", "author__username")  # 検索対象にauthorを追加
 
     # フォームにis_publicを追加して、管理者が編集できるようにする
     fields = ("title", "body", "page_date", "picture", "is_public")
