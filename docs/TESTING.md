@@ -1,5 +1,13 @@
 # テスト方法と実施結果
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+PostgreSQL18.7・Redis8.6.1で340成功、失敗・除外0。Node13成功。並列4試験をさらに3周。ステージング旧版から合成4人の移行・復旧で514維持。詳細は同梱TEST_RESULTS.md。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

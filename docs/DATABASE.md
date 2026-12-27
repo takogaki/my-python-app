@@ -1,5 +1,13 @@
 # データベース設計
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+未配備のaccounts 0041、0043、0044に逆移行拒否条件を追加。0045はCustomUserのManager変更と関連4アプリの依存・降格保護。実テーブルの列追加なし。本番・ステージングから10本。履歴と日次枠を保持するため強制逆移行は禁止。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

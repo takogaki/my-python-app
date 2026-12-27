@@ -1,5 +1,13 @@
 # ChatGPT と Codex の引き継ぎ
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+9項目の事前確認を実施。実際の運営AI実行元は未特定。専用Redis分離、通話停止、募集画像の対象判定を維持。ステージングのLiveと設定ブランチは異なる。起動前にDEPLOYMENTを確認。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

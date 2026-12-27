@@ -1,5 +1,13 @@
 # システム構成
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+RewardSourceの標準Managerで一括作成もトランザクション内の個別saveに統一。PostgreSQLでは報酬操作に共有、退会時の削除対象収集前に排他のトランザクション助言ロックを使用。実行者の行ロックをFOR NO KEY UPDATEにし外部キー参照と両立。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

@@ -1,5 +1,13 @@
 # SPIRYTUS 開発ルール
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+ステージング配備は未承認。起動時の自動移行より先に全書込停止と復元試験が必要。push、main統合、本番反映の承認とは分離する。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

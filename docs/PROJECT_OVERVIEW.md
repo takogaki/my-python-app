@@ -1,5 +1,13 @@
 # SPIRYTUS プロジェクト概要
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+付与対象の一括作成を通常保存と統一。管理画面で既存の報酬帰属を固定し、退会と同時操作に対する保護を追加した。ローカル候補のみ。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

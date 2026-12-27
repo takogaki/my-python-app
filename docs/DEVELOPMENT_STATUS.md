@@ -1,5 +1,13 @@
 # 開発状況とローカル作業
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+最終Django340・Node13成功。実際の運営AIと全外部書込元の停止確認は残る。実ステージングの操作・本番変更なし。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

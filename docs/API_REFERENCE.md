@@ -1,5 +1,13 @@
 # URL・API・WebSocket
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+公開URL・レスポンス変更なし。標準objects.bulk_createは通常の保存処理を経由。競合無視とupsertは明示拒否。管理操作で別対象への同一UUIDはValidationErrorとして扱い再確認を促す。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

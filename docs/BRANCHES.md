@@ -1,5 +1,13 @@
 # ブランチ監査
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+integration/spirit-formal 8732b1a3d9fe0fc226f1f16800150758590d501d から分離。主要修正9931f6a8cc3750a9af2f2ed1017c1c343504d536。GitHub19・元作業場10先端の移行ファイルに独自追加・同名差分・並行末端なし。アプリ差分は別途確認。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc

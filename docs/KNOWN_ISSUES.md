@@ -1,5 +1,13 @@
 # 既知の不具合と確認課題
 
+## 2026-12-27 16:33 JST　ステージング配備前の再確認
+
+fix/spirit-prestage-nine ｜ 実装 0c1ed9fb840281c593cce8fcc4eaf2f39e461753
+
+AI経路は未確認。標準Manager以外の生SQL・旧データ投入はシグナルを通らない。一括処理の負荷と長時間トランザクション、複数DB運用は未検証。既存日記画像の直URLは別工程。
+
+以下は以前の記録。
+
 ## SPIRIT正式仕様　2026-12-23 18:26 JST　未配備
 
 integration/spirit-formal ｜ 実装 c024785da7540cd0f8d8cb43858cb84b8673dcfc
