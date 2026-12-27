@@ -44,7 +44,7 @@ from .profile_progress import PROFILE_ITEMS, profile_progress, residence
 from .profile_visibility import PUBLIC_PROFILE_LABELS, public_profile_values
 from .spirit import (
     consume_celebration, grant_existing_profile, grant_if_complete, lock_profile_owner,
-    profile_reward_amount, reward_history, schedule_celebration, spirit_breakdown,
+    content_rows, profile_reward_amount, reward_history, schedule_celebration, spirit_breakdown,
 )
 from django.contrib.auth import get_user_model, login, logout
 from django.core.exceptions import PermissionDenied
@@ -769,7 +769,8 @@ def mypage(request):
         .distinct()
         .order_by("-posted_date")
     )
-    breakdown = spirit_breakdown(user)
+    rows = content_rows(user)
+    breakdown = spirit_breakdown(user, rows)
     total_spirit = sum(breakdown.values())
     progress = profile_progress(profile)
     celebration = consume_celebration(user, request.session)
@@ -778,7 +779,7 @@ def mypage(request):
     # 🌟 SPIRIT特典進行状況
     # =========================
 
-    spirit_thresholds = [500, 1000, 2000, 5000]
+    spirit_thresholds = [500]
 
     # 次に解放される特典の閾値を取得
     next_spirit_threshold = next(
@@ -894,6 +895,7 @@ def mypage(request):
             "reward_amount": profile_reward_amount(),
             "celebration": celebration,
             "reward_history": reward_history(user),
+            "spirit_rows": rows,
             "call_count": CallSession.objects.filter(Q(caller=user) | Q(callee=user), connected_ms__gt=0).count(),
             "recruit_count": RecruitParticipant.objects.filter(user=user, status="approved").count(),
             "residence": residence(user),

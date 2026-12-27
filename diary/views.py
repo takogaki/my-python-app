@@ -1,3 +1,4 @@
+from accounts.reward_source import coordinate_rewards
 from django.shortcuts import render, get_object_or_404
 from django.views.generic import View, CreateView, ListView, DetailView, UpdateView, DeleteView
 from django.views.decorators.http import require_POST
@@ -142,12 +143,14 @@ class PageCreateView(LoginRequiredMixin, CreateView):
         try:
             with transaction.atomic():
                 # Serialize retries before the Cloudinary upload, even across workers.
+                coordinate_rewards()
                 User.objects.select_for_update().get(pk=user.pk)
                 self.object = Page.objects.filter(pk=key, author=user).first()
                 if self.object is None:
                     self.object = form.save(commit=False)
                     self.object.pk = uuid.UUID(key)
                     self.object.author = user
+                    self.object.reward_nonce = key
                     self.object.save(force_insert=True)
         except (DatabaseError, CloudinaryError, OSError):
             form.add_error(None, "保存できませんでした。写真は再選択して、もう一度お試しください。")
@@ -200,17 +203,24 @@ class PageDetailView(DetailView):
             context["my_likes"] = self.object.like_records.filter(
                 user=self.request.user
             ).values_list("like_count", flat=True).first() or 0
+        context["remaining"] = max(0, DIARY_LIKE_LIMIT - context["my_likes"])
         context["previous_url"] = self.request.META.get("HTTP_REFERER")
         return context
 
 
 class PageUpdateView(LoginRequiredMixin, UpdateView):
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        coordinate_rewards()
+        return super().post(request, *args, **kwargs)
+
     model = Page
     form_class = PageForm
     template_name = "diary/page_update.html"
 
     def get_queryset(self):
-        return Page.objects.filter(author=self.request.user)
+        pages = Page.objects.filter(author=self.request.user)
+        return pages.select_for_update() if self.request.method == "POST" else pages
 
     def form_valid(self, form):
 
@@ -289,6 +299,7 @@ def like_diary(request, pk):
             status=401
         )
 
+    coordinate_rewards()
     # 対象の日記をロック
     page = get_object_or_404(
         Page.objects.select_for_update(),
@@ -308,7 +319,7 @@ def like_diary(request, pk):
         raise Http404
 
     # An old client without a counter can only request the first like.
-    expected = request.POST.get("expected_count", "0")
+    expected = request.POST.get("expected_count", request.POST.get("expected", "0"))
     if not expected.isascii() or not expected.isdecimal() or len(expected) > 10:
         return JsonResponse({"error": "Invalid count"}, status=400)
 
@@ -322,9 +333,7 @@ def like_diary(request, pk):
         else:
             record.like_count = count
             record.save(update_fields=["like_count", "updated_at"])
-        page.likes += 1
-        page.save(update_fields=["likes"])
-        page.liked_users.add(request.user)
+        page.refresh_from_db(fields=["likes"])
 
     return JsonResponse({
         "likes": page.likes,
@@ -332,6 +341,8 @@ def like_diary(request, pk):
         "user_like_count": count,
         "already_liked": not accepted,
         "limit_reached": count >= DIARY_LIKE_LIMIT,
+        "at_limit": count >= DIARY_LIKE_LIMIT,
+        "remaining": max(0, DIARY_LIKE_LIMIT - count),
     })
 
 

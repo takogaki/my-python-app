@@ -5,6 +5,10 @@ from .models import Post, Comment, Report, CommentReport
 
 @admin.register(Post)
 class PostAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, *('author',)) if obj else fields
+
     list_display = (
         "id",
         "title",
@@ -28,7 +32,11 @@ class PostAdmin(admin.ModelAdmin):
 
     @admin.action(description="選択した投稿を非表示にする")
     def hide_posts(self, request, queryset):
-        updated = queryset.update(is_hidden=True)
+        updated = 0
+        for item in queryset:
+            item.is_hidden = True
+            item.save(update_fields=["is_hidden"])
+            updated += 1
         self.message_user(request, f"{updated}件の投稿を非表示にしました")
 
     @admin.action(description="選択した投稿を再表示する")
@@ -39,6 +47,10 @@ class PostAdmin(admin.ModelAdmin):
 
 @admin.register(Comment)
 class CommentAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, *('author', 'post', 'parent', 'reply_to')) if obj else fields
+
     list_display = (
         "id",
         "post",
@@ -71,7 +83,11 @@ class CommentAdmin(admin.ModelAdmin):
 
     @admin.action(description="選択したコメントを非表示にする")
     def hide_comments(self, request, queryset):
-        updated = queryset.update(is_hidden=True)
+        updated = 0
+        for item in queryset:
+            item.is_hidden = True
+            item.save(update_fields=["is_hidden"])
+            updated += 1
         self.message_user(request, f"{updated}件のコメントを非表示にしました")
 
     @admin.action(description="選択したコメントを再表示する")

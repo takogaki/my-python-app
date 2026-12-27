@@ -60,6 +60,8 @@
             {% endif %}
             {% if profile_spirit %}
                 <p>プロフィール完成報酬 {{ profile_spirit }} SPIRIT 受領済み</p>
+            {% elif not reward_amount %}
+                <p>プロフィール完成報酬は休止中です。</p>
             {% elif progress.missing %}
                 <p>すべて入力すると {{ reward_amount }} SPIRIT を獲得できます。</p>
             {% else %}
@@ -164,56 +166,22 @@
             🌟 SPIRIT
         </h3>
     
-        <p class="spirit-description">
-            獲得いいねと通話・プロフィール報酬を集計しています。
-        </p>
-    
-        <div class="spirit-breakdown">
-    
-            <div class="spirit-item">
-                <span class="spirit-label">
-                    Feed いいね
-                </span>
-    
-                <strong class="spirit-value">
-                    {{ feed_spirit }}
-                </strong>
-            </div>
-    
-            <div class="spirit-item">
-                <span class="spirit-label">
-                    Blog いいね
-                </span>
-    
-                <strong class="spirit-value">
-                    {{ blog_spirit }}
-                </strong>
-            </div>
-    
-            <div class="spirit-item">
-                <span class="spirit-label">
-                    Diary いいね
-                </span>
-    
-                <strong class="spirit-value">
-                    {{ diary_spirit }}
-                </strong>
-            </div>
-    
-        </div>
-    
         <div class="spirit-total">
-    
-            <span>
-                合計 SPIRIT
-            </span>
-    
-            <strong>
-                {{ total_spirit }}
-            </strong>
-    
+            <span>合計 SPIRIT</span><strong>{{ total_spirit }}</strong>
         </div>
-    
+        <progress aria-label="オリジナル称号までの進捗" max="500" value="{{ total_spirit }}"></progress>
+        <p class="spirit-description">500 SPIRITでオリジナル称号を編集できます。</p>
+        <div class="reward-grid">
+            {% for label, total, posts, likes, comments in spirit_rows %}
+            <details>
+                <summary>{{ label }} <b>{{ total }}</b></summary>
+                投稿 {{ posts }} ・ いいね {{ likes }}{% if label != "日記" %} ・ コメント {{ comments }}{% endif %}
+            </details>
+            {% endfor %}
+            <div>ランダム通話 <b>{{ call_spirit }}</b></div>
+            <div>プロフィール完成 <b>{{ profile_spirit }}</b></div>
+            <div>LIVE・募集 <small>各 0 ／ 報酬未提供</small></div>
+        </div>
         <details>
             <summary>活動実績・獲得履歴</summary>
             <dl>
@@ -224,7 +192,7 @@
             <h4>報酬履歴 <small>直近30件</small></h4>
             <ul>
                 {% for time, reason, amount in reward_history %}
-                <li><time datetime="{{ time|date:'c' }}">{{ time|date:"Y/m/d H:i" }}</time> {{ reason }} ＋{{ amount }} SPIRIT</li>
+                <li><time datetime="{{ time|date:'c' }}">{{ time|date:"Y/m/d H:i" }}</time> {{ reason }} {% if amount > 0 %}＋{% endif %}{{ amount }} SPIRIT</li>
                 {% empty %}<li>報酬履歴はまだありません。</li>{% endfor %}
             </ul>
         </details>

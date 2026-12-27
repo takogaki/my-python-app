@@ -7,6 +7,7 @@ from cloudinary.exceptions import Error as CloudinaryError
 from requests.exceptions import RequestException
 
 from django import forms
+from accounts.reward_source import coordinate_rewards
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -310,7 +311,10 @@ def upload(request):
                 assets.append(asset)
             with transaction.atomic():
                 # The existing image card also renders text-only posts.
-                post = PostVideo.objects.create(user=request.user, media_type="image", caption=caption)
+                post = PostVideo(user=request.user, media_type="image", caption=caption)
+                post.reward_nonce = request.POST.get("reward_nonce")
+                post.reward_media = " ".join(f"{image.name}:{image.size}" for image in images)
+                post.save()
                 PostVideoImage.objects.bulk_create([
                     PostVideoImage(post=post, image=asset) for asset in assets
                 ])
@@ -357,6 +361,7 @@ def toggle_like(request, post_id):
         with transaction.atomic():
             posts = PostVideo.objects.filter(user__is_active=True)
             if request.method == "POST":
+                coordinate_rewards()
                 posts = posts.select_for_update(of=("self",))
             post = get_object_or_404(posts, pk=post_id)
             if is_blocked(request.user.pk, post.user_id):
@@ -420,12 +425,19 @@ def add_comment(request, post_id):
     if len(text) > 20000 or "\x00" in text:
         return JsonResponse({"error": "コメントは20,000文字以内で入力してください。"}, status=400)
 
-    post = get_object_or_404(PostVideo, pk=post_id)
-    comment = PostVideoComment.objects.create(
+    post = get_object_or_404(PostVideo, pk=post_id, user__is_active=True)
+    if is_blocked(request.user.pk, post.user_id):
+        raise Http404
+    if not within_limit("feed-comment", request.user.pk, getattr(settings, "SPIRIT_COMMENT_PER_MINUTE", 30), 60):
+        return JsonResponse({"error": "時間をおいて再度お試しください。"}, status=429)
+    comment = PostVideoComment(
         user=request.user,
         post=post,
         text=text
     )
+
+    comment.reward_nonce = request.POST.get("reward_nonce")
+    comment.save()
 
     # 🔥 高速カウント
     count = PostVideoComment.objects.filter(post_id=post_id).count()

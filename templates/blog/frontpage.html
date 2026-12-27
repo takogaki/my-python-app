@@ -23,7 +23,8 @@
         <form method="post" action="{% url 'blog:frontpage' %}" enctype="multipart/form-data"
             class="instagram-post-form" data-post-composer>
 
-            {% csrf_token %}
+            {% csrf_token %}{% load reward_tags %}
+            <input type="hidden" name="reward_nonce" value="{% reward_nonce %}">
 
             {{ form.as_p }}
             <p id="blog-title-count" hidden></p>
@@ -173,5 +174,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script defer src="{% static 'blog/js/blog.js' %}?v=20261206"></script>
+<script defer src="{% static 'blog/js/blog.js' %}?v=20261223"></script>
 {% endblock %}

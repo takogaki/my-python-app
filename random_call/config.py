@@ -9,10 +9,14 @@ def positive_setting(name, default):
 
 
 def spirit_rules():
+    from accounts.models import SpiritRule
+
+    amount = positive_setting("RANDOM_CALL_SPIRIT_AMOUNT", 1)
+    cap = positive_setting("RANDOM_CALL_SPIRIT_DAILY_CAP", 30)
+    rule = SpiritRule.resolve("call.minute", default_amount=amount)
     return (
         positive_setting("RANDOM_CALL_SPIRIT_SECONDS", 60),
-        positive_setting("RANDOM_CALL_SPIRIT_AMOUNT", 1),
-        positive_setting("RANDOM_CALL_SPIRIT_DAILY_CAP", 30),
+        rule.unit_amount, rule.daily_cap or cap,
     )
 
 

@@ -14,7 +14,30 @@ from blog.models import Post, PostLike
 # =========================
 # 👤 ユーザー
 # =========================
+from django.contrib.auth.models import UserManager
+from django.db import transaction
+from .reward_source import coordinate_rewards
+
+
+class WithdrawalQuerySet(models.QuerySet):
+    @transaction.atomic
+    def delete(self):
+        coordinate_rewards(deleting_user=True)
+        return super().delete()
+
+
+class AccountManager(UserManager.from_queryset(WithdrawalQuerySet)):
+    pass
+
+
 class CustomUser(AbstractUser):
+    objects = AccountManager()
+
+    @transaction.atomic
+    def delete(self, *args, **kwargs):
+        coordinate_rewards(deleting_user=True)
+        return super().delete(*args, **kwargs)
+
 
     HOME_CHOICES = [
         ("feed", "フィード"),
@@ -527,3 +550,100 @@ class ProfileCompletionGrant(models.Model):
     reason = models.CharField(max_length=40, default="プロフィール完成報酬", editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     celebrated_at = models.DateTimeField(null=True, editable=False)
+
+
+class SpiritRule(models.Model):
+    code = models.CharField(max_length=32, unique=True, choices=[
+        (f"{source}.{reason}", f"{source} / {reason}")
+        for source in ("feed", "blog", "diary")
+        for reason in ("post", "comment", "like")
+        if (source, reason) != ("diary", "comment")
+    ] + [("call.minute", "通話 / 有効区間"), ("profile.complete", "プロフィール / 完成")])
+    enabled = models.BooleanField(default=True)
+    amount = models.PositiveSmallIntegerField(default=1)
+    daily_cap = models.PositiveIntegerField(
+        null=True, blank=True, default=None,
+        help_text="空欄は標準上限（投稿30、コメント100、いいね無制限）。0は明示的な無制限。通話は空欄・0で環境設定。プロフィールは対象外。",
+    )
+
+    @classmethod
+    def resolve(cls, code, *, default_amount=1):
+        # Keep missing configuration distinct from a deliberate zero.
+        return cls.objects.filter(code=code).first() or cls(code=code, amount=default_amount)
+
+    @property
+    def effective_cap(self):
+        if self.daily_cap is not None:
+            return self.daily_cap
+        return {"post": 30, "comment": 100}.get(self.code.partition(".")[2], 0)
+
+    @property
+    def unit_amount(self):
+        if not self.enabled or not self.amount:
+            return 0
+        return 1 if self.code.endswith(".like") else self.amount
+
+
+class RetiredSpiritUsage(models.Model):
+    """Gross usage retained only for a surviving actor when a recipient leaves."""
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    source = models.CharField(max_length=16)
+    reason = models.CharField(max_length=16)
+    day = models.DateField()
+    amount = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["actor", "source", "reason", "day"], name="retired_spirit_daily_usage",
+        )]
+
+
+class SpiritEntry(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                              related_name="+")
+    source = models.CharField(max_length=16)
+    reason = models.CharField(max_length=16)
+    target = models.CharField(max_length=80, db_index=True)
+    root = models.CharField(max_length=80, db_index=True)
+    key = models.CharField(max_length=140, unique=True)
+    amount = models.IntegerField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    fingerprint = models.CharField(max_length=64, blank=True, db_index=True)
+    invalidated_at = models.DateTimeField(null=True)
+    invalid_reason = models.CharField(max_length=64, blank=True)
+    reversal_of = models.OneToOneField("self", null=True, on_delete=models.CASCADE)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "source", "reason"]),
+                   models.Index(fields=["actor", "created_at"])]
+
+
+class SpiritAdjustment(models.Model):
+    """Append-only moderation events. The original gross award never changes."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    operator = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                 related_name="+")
+    operation = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
+    target = models.CharField(max_length=160, db_index=True)
+    source = models.CharField(max_length=16)
+    category = models.CharField(max_length=16)
+    action = models.CharField(max_length=10, choices=[
+        ("cancel", "不正確定取消"), ("restore", "誤取消の復元"), ("close", "元付与消滅による相殺"),
+    ])
+    amount = models.IntegerField()
+    reason = models.CharField(max_length=240)
+    created_at = models.DateTimeField(auto_now_add=True)
+    previous = models.OneToOneField("self", null=True, on_delete=models.CASCADE, related_name="successor")
+
+    class Meta:
+        permissions = [("cancel_spirit", "不正なSPIRITを取り消す"),
+                       ("restore_spirit", "誤ったSPIRIT取消を復元する")]
+        constraints = [
+            models.UniqueConstraint(fields=["target"], condition=models.Q(previous=None),
+                                    name="spirit_first_adjustment"),
+            models.CheckConstraint(condition=(
+                models.Q(action="cancel", amount__lt=0) |
+                models.Q(action__in=["restore", "close"], amount__gt=0, previous__isnull=False)
+            ), name="spirit_adjustment_sign"),
+        ]

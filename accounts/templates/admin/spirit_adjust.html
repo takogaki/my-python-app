@@ -1,0 +1,5 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>表示制限のみの場合は操作不要です。原記録の全額が対象です。復元時は対応する取消の処理IDを入力してください。</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">確定する</button></form>
+{% endblock %}

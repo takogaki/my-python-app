@@ -1,6 +1,7 @@
 import logging
 from datetime import timedelta
 
+from accounts.reward_source import coordinate_rewards
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Sum
@@ -51,6 +52,7 @@ def granted_total(user, day=None):
 
 @transaction.atomic
 def settle(call_id, reason, *, stale_before=None):
+    coordinate_rewards()
     call = CallSession.objects.select_for_update().filter(pk=call_id).first()
     if call is None or call.ended_at or (stale_before is not None and call.updated_at >= stale_before):
         return
@@ -78,7 +80,7 @@ def settle(call_id, reason, *, stale_before=None):
     for user in users:
         grant = min(earned, cap - granted_total(user.pk, day))
         if grant > 0:
-            CallSpiritGrant.objects.create(session=call, user=user, day=day, amount=grant)
+            CallSpiritGrant.objects.create(session=call, user=user, day=day, amount=grant, granted_at=call.ended_at)
 
 
 def summary(call_id, user):

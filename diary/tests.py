@@ -8,7 +8,7 @@ from cloudinary import CloudinaryImage
 from cloudinary.exceptions import Error
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connections, connection
-from django.test import Client, TestCase, TransactionTestCase, skipUnlessDBFeature
+from django.test import override_settings, Client, TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -21,6 +21,7 @@ from videos.models import PostVideo, PostVideoLike
 from .models import Page, LikeRecord
 
 
+@override_settings(SPIRIT_REPEAT_SECONDS=0)
 class DiaryTests(TestCase):
     def setUp(self):
         self.owner = member("writer")
@@ -36,15 +37,15 @@ class DiaryTests(TestCase):
         author, reader = self.owner, self.reader
         page = Page.objects.create(author=author, is_public=True)
         old = Page.objects.create(author=author)
-        LikeRecord.objects.create(user=reader, page=old, like_count=7)
+        LikeRecord._base_manager.bulk_create([LikeRecord(user=reader, page=old, like_count=7, legacy_units=None)])
         PostLike.objects.create(user=reader, post=Post.objects.create(author=author, title="test"))
         PostVideoLike.objects.create(user=reader, post=PostVideo.objects.create(user=author, media_type="image"))
         call = CallSession.objects.create(id=uuid.uuid4(), caller=author, callee=reader)
         CallSpiritGrant.objects.create(session=call, user=author, day=date.today(), amount=10)
-        ProfileCompletionGrant.objects.create(user=author, amount=480)
+        ProfileCompletionGrant.objects.create(user=author, amount=477)
         before = spirit_breakdown(author)
-        self.assertEqual(before, dict(feed_spirit=1, blog_spirit=1, diary_spirit=7,
-                                      call_spirit=10, profile_spirit=480))
+        self.assertEqual(before, dict(feed_spirit=2, blog_spirit=2, diary_spirit=8,
+                                      call_spirit=10, profile_spirit=477))
         mypage = reverse("accounts:mypage")
         title = reverse("accounts:spirit_title_edit")
         self.assertFalse(self.client.get(mypage).context["can_edit_spirit_title"])
@@ -54,10 +55,10 @@ class DiaryTests(TestCase):
         url = reverse("diary:like_diary", args=[page.pk])
         for repeat in (False, True):
             result = peer.post(url, {"like_count": 999}).json()
-            self.assertEqual(result, dict(likes=1, unique_users=1, user_like_count=1, already_liked=repeat, limit_reached=False))
-        self.assertEqual(spirit_breakdown(author), dict(before, diary_spirit=8))
+            self.assertEqual(result, dict(likes=1, unique_users=1, user_like_count=1, already_liked=repeat, limit_reached=False, at_limit=False, remaining=9))
+        self.assertEqual(spirit_breakdown(author), dict(before, diary_spirit=9))
         context = self.client.get(mypage).context
-        self.assertEqual((context["diary_spirit"], context["total_spirit"]), (8, 500))
+        self.assertEqual((context["diary_spirit"], context["total_spirit"]), (9, 500))
         self.assertTrue(context["can_edit_spirit_title"])
         self.assertEqual(self.client.get(title).status_code, 200)
         self.assertEqual(old.like_records.get().like_count, 7)
@@ -73,7 +74,7 @@ class DiaryTests(TestCase):
                 data = self.client.post(url, {"expected_count": n}).json()
                 self.assertEqual((data["already_liked"], data["user_like_count"],
                                   data["unique_users"], data["limit_reached"]), (replay, n+1, 1, n == 9))
-                self.assertEqual(spirit_breakdown(self.owner)["diary_spirit"], n+1)
+                self.assertEqual(spirit_breakdown(self.owner)["diary_spirit"], n+2)
         self.assertTrue(self.client.post(url, {"expected_count": 10}).json()["already_liked"])
         detail = self.client.get(reverse("diary:page_detail", args=[page.pk]))
         self.assertContains(detail, "上限に達しました")
@@ -82,16 +83,16 @@ class DiaryTests(TestCase):
         self.client.post(reverse("diary:like_diary", args=[other.pk]))
         self.client.force_login(member("second"))
         self.assertEqual(self.client.post(url).json()["unique_users"], 2)
-        self.assertEqual(spirit_breakdown(self.owner)["diary_spirit"], 12)
+        self.assertEqual(spirit_breakdown(self.owner)["diary_spirit"], 14)
 
     def test_preserve_legacy_counts(self):
         self.client.force_login(self.reader)
-        for n in (0, 7, 12):
-            page = Page.objects.create(author=self.owner, is_public=True, likes=n)
+        for n in (0, 7, 10):
+            page = Page.objects.create(author=self.owner, is_public=True)
             LikeRecord.objects.create(user=self.reader, page=page, like_count=n)
             response = self.client.post(reverse("diary:like_diary", args=[page.pk]), {"expected_count": n})
             self.assertEqual(response.json()["user_like_count"], n + (n < 10))
-        self.assertEqual(spirit_breakdown(self.owner)["diary_spirit"], 21)
+        self.assertEqual(spirit_breakdown(self.owner)["diary_spirit"], 22)
 
     def test_access(self):
         page = Page.objects.create(author=self.owner, is_public=True)
@@ -110,7 +111,7 @@ class DiaryTests(TestCase):
         for name in ("page_detail", "page_update", "page_delete"):
             self.assertEqual(self.client.get(reverse("diary:"+name, args=[page.pk])).status_code, 404)
         self.assertFalse(LikeRecord.objects.exists())
-        self.assertEqual(spirit_breakdown(self.owner)["diary_spirit"], 0)
+        self.assertEqual(spirit_breakdown(self.owner)["diary_spirit"], 1)
 
     def test_public_retry_and_edit_delete(self):
         for _ in range(2):
@@ -204,4 +205,4 @@ class ConcurrentDiaryTests(TransactionTestCase):
                 self.assertEqual(sorted(pool.map(submit, range(2))), [False, True])
         page.refresh_from_db()
         self.assertEqual((page.likes, page.liked_users.count(), page.like_records.count()), (10, 1, 1))
-        self.assertEqual(spirit_breakdown(author)["diary_spirit"], 10)
+        self.assertEqual(spirit_breakdown(author)["diary_spirit"], 11)

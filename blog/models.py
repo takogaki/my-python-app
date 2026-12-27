@@ -1,3 +1,4 @@
+from accounts.reward_source import RewardSource
 from django.db import models
 from django.utils.text import slugify
 from uuid import uuid4
@@ -6,7 +7,7 @@ from django.urls import reverse
 from .storage import public_video_storage
 
 
-class Post(models.Model):
+class Post(RewardSource):
     VIDEO_TYPE_CHOICES = [
             ("normal", "通常動画"),
             ("live", "ライブ配信"),
@@ -118,7 +119,7 @@ class PostImage(models.Model):
 # =========================
 # ❤️ Blogいいね
 # =========================
-class PostLike(models.Model):
+class PostLike(RewardSource):
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -135,6 +136,8 @@ class PostLike(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True
     )
+
+    legacy_units = models.PositiveIntegerField(null=True, editable=False, default=0)
 
     class Meta:
         constraints = [
@@ -153,7 +156,7 @@ class PostLike(models.Model):
         return f"{self.user} → {self.post}"
 
 
-class Comment(models.Model):
+class Comment(RewardSource):
     VIDEO_TYPE_CHOICES = [
             ("normal", "通常動画"),
             ("live", "ライブ配信"),

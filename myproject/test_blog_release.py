@@ -1,5 +1,6 @@
 """Release smoke tests for existing features that share blog deployment settings."""
 
+from secrets import token_urlsafe
 from datetime import date
 from io import BytesIO
 from tempfile import TemporaryDirectory
@@ -64,7 +65,7 @@ class ExistingFeatureReleaseTests(TestCase):
         }))
         content = BytesIO()
         Image.new("RGB", (32, 32), "white").save(content, format="PNG")
-        password = "Synthetic!Flow947"
+        password = token_urlsafe(24)
         email = "registration@example.invalid"
 
         def image():
@@ -114,7 +115,7 @@ class ExistingFeatureReleaseTests(TestCase):
         self.client.force_login(self.host)
         mypage = self.client.get(reverse("accounts:mypage"))
         self.assertEqual(mypage.status_code, 200)
-        self.assertEqual((mypage.context["feed_spirit"], mypage.context["diary_spirit"]), (1, 1))
+        self.assertEqual((mypage.context["feed_spirit"], mypage.context["diary_spirit"]), (6, 2))
 
     def test_matching_preserves_dm_and_existing_notification_destinations(self):
         sender, recipient = Client(), Client()

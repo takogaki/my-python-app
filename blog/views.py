@@ -4,6 +4,7 @@ import re
 
 from cloudinary.exceptions import Error as CloudinaryError
 from requests import RequestException
+from accounts.reward_source import coordinate_rewards
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import Http404, HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
@@ -169,6 +170,7 @@ def frontpage(request):
             limit_message = unavailable or LIMIT_MESSAGE
         elif form.is_valid():
             post = form.save(commit=False)
+            post.reward_nonce = request.POST.get("reward_nonce")
             device_id = None
             if request.user.is_authenticated:
                 post.author = request.user
@@ -287,6 +289,7 @@ def post_detail(request, slug):
 
         if not limit_message and not form.errors:
             comment = form.save(commit=False)
+            comment.reward_nonce = request.POST.get("reward_nonce")
             comment.post = post
             device_id = None
             if request.user.is_authenticated:
@@ -314,6 +317,11 @@ def post_detail(request, slug):
                     with _media_write() as uploaded:
                         if image:
                             _save_uploaded_image(comment.image, image, uploaded)
+                        coordinate_rewards()
+                        get_object_or_404(Post.objects.select_for_update(), pk=post.pk, is_hidden=False)
+                        if root:
+                            get_object_or_404(Comment, pk=root.pk, post=post, is_hidden=False)
+                            get_object_or_404(Comment, pk=target.pk, post=post, is_hidden=False)
                         comment.save()
                         recipient = target.author if target else post.author
                         if (
@@ -567,6 +575,22 @@ def report_comment(request, comment_id):
     return _report(request, comment, CommentReport, "コメント")
 
 
+@never_cache
+@require_safe
+def post_like_counts(request):
+    """Refresh one page of public cards without exposing who liked them."""
+    ids = request.GET.getlist("id")
+    if not 1 <= len(ids) <= 20 or any(not re.fullmatch(r"[1-9][0-9]{0,17}", pk) for pk in ids):
+        return JsonResponse({"error": "Invalid post ids"}, status=400)
+    mine = Value(False)
+    if request.user.is_authenticated:
+        mine = Exists(PostLike.objects.filter(post_id=OuterRef("pk"), user=request.user))
+    rows = Post.objects.filter(pk__in=ids, is_hidden=False).annotate(
+        total=Count("likes"), mine=mine,
+    ).values_list("pk", "total", "mine")
+    return JsonResponse({str(pk): {"count": total, "liked": liked} for pk, total, liked in rows})
+
+
 def _set_like(request, get_target):
     if not request.user.is_authenticated:
         return JsonResponse({
@@ -599,8 +623,10 @@ def _set_like(request, get_target):
 
 @require_POST
 @require_abuse_cache(json_response=True)
+@transaction.atomic
 def toggle_post_like(request, post_id):
-    return _set_like(request, lambda: get_object_or_404(Post, pk=post_id, is_hidden=False))
+    coordinate_rewards()
+    return _set_like(request, lambda: get_object_or_404(Post.objects.select_for_update(), pk=post_id, is_hidden=False))
 
 
 @require_POST

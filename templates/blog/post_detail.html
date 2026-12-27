@@ -16,7 +16,8 @@
         <h2 id="comments-title">コメント <span>{{ comment_page.paginator.count }}スレッド</span></h2>
         {% include "blog/composer_limit.html" with composer_return_label="投稿詳細に戻る" %}
         <form id="comment-composer" method="post" enctype="multipart/form-data" class="comment-composer">
-            {% csrf_token %}
+            {% csrf_token %}{% load reward_tags %}
+            <input type="hidden" name="reward_nonce" value="{% reward_nonce %}">
             <input type="hidden" name="parent_id" value="{{ reply_target.pk|default:'' }}">
             <div class="reply-context" {% if not reply_target %}hidden{% endif %}>
                 <span data-reply-label role="status">{% if reply_target %}@{{ reply_target.display_name }} に返信中{% endif %}</span>
@@ -69,5 +70,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script defer src="{% static 'blog/js/blog.js' %}?v=20261206"></script>
+<script defer src="{% static 'blog/js/blog.js' %}?v=20261223"></script>
 {% endblock %}

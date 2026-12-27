@@ -11,6 +11,10 @@ from .models import PostVideo, PostVideoLike, PostVideoComment, PostVideoSave, R
 # =========================
 @admin.register(PostVideo)
 class PostVideoAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, *('user',)) if obj else fields
+
     list_display = ("id", "user", "media_type", "created_at", "like_count_display")
     list_filter = ("media_type", "created_at")
     search_fields = ("user__username", "caption")
@@ -26,6 +30,10 @@ class PostVideoAdmin(admin.ModelAdmin):
 # =========================
 @admin.register(PostVideoLike)
 class PostVideoLikeAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, *('user', 'post')) if obj else fields
+
     list_display = ("id", "user", "post", "created_at")
     search_fields = ("user__username",)
     list_filter = ("created_at",)
@@ -36,6 +44,10 @@ class PostVideoLikeAdmin(admin.ModelAdmin):
 # =========================
 @admin.register(PostVideoComment)
 class PostVideoCommentAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, *('user', 'post')) if obj else fields
+
     list_display = ("id", "user", "post", "short_text", "created_at")
     search_fields = ("user__username", "text")
     list_filter = ("created_at",)

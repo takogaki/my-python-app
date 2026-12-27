@@ -1,3 +1,4 @@
+from accounts.reward_source import RewardSource
 from django.conf import settings
 from django.db import models
 from cloudinary.models import CloudinaryField
@@ -6,7 +7,7 @@ from cloudinary.models import CloudinaryField
 # =========================
 # 🎬 投稿（動画・画像統合）
 # =========================
-class PostVideo(models.Model):
+class PostVideo(RewardSource):
 
     MEDIA_TYPE_CHOICES = [
         ("video", "動画"),
@@ -87,7 +88,7 @@ class PostVideoImage(models.Model):
 # =========================
 # ❤️ いいね（完全版）
 # =========================
-class PostVideoLike(models.Model):
+class PostVideoLike(RewardSource):
 
     # 🔐 ログインユーザー
     user = models.ForeignKey(
@@ -112,6 +113,8 @@ class PostVideoLike(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+
+    legacy_units = models.PositiveIntegerField(null=True, editable=False, default=0)
 
     class Meta:
         indexes = [
@@ -141,7 +144,7 @@ class PostVideoLike(models.Model):
 # =========================
 # 💬 コメント
 # =========================
-class PostVideoComment(models.Model):
+class PostVideoComment(RewardSource):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE

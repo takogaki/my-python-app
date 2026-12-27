@@ -393,10 +393,9 @@ class BlogModerationTests(IsolatedBlogTestCase):
         self.assertFalse(self.post.reports.exists())
 
     def test_like_set_and_remove_are_idempotent_and_do_not_change_profile_likes(self):
-        url = reverse("blog:toggle_post_like", args=[self.post.pk])
         author = self.reporters[0]
-        self.post.author = author
-        self.post.save(update_fields=["author"])
+        self.post = Post.objects.create(author=author, title="既存投稿")
+        url = reverse("blog:toggle_post_like", args=[self.post.pk])
         for user in self.reporters[:2]:
             self.client.force_login(user)
             for _ in range(3):
@@ -443,8 +442,9 @@ class BlogModerationTests(IsolatedBlogTestCase):
 
     def test_deletion_requires_post_owner_even_for_comments(self):
         owner, visitor = self.reporters[:2]
-        self.post.author = owner
-        self.post.save(update_fields=["author"])
+        self.post = Post.objects.create(author=owner, title="所有者確認")
+        self.root = Comment.objects.create(post=self.post, body="親コメント")
+        Comment.objects.create(post=self.post, parent=self.root, body="返信")
         post_url = reverse("blog:delete_post", args=[self.post.slug])
         comment_url = reverse("blog:delete_comment", args=[self.root.pk])
         self.client.force_login(visitor)
@@ -647,14 +647,49 @@ class BlogReleaseTests(IsolatedBlogTestCase):
         cls.post = Post.objects.create(title="公開前テスト", body="本文", author=cls.author)
         cls.url = cls.post.get_absolute_url()
 
-    def test_mypage_spirit_follows_post_likes_including_self_like_and_deletion(self):
+    def test_post_like_total_is_shared_but_pressed_state_is_personal(self):
+        endpoint = reverse("blog:toggle_post_like", args=[self.post.pk])
+        listing = reverse("blog:frontpage")
+        for user, expected in ((self.reader, 1), (self.replier, 2), (self.author, 3)):
+            self.client.force_login(user)
+            for _ in range(2):
+                result = self.client.post(endpoint, {"liked": "true"}).json()
+                self.assertEqual(result["count"], expected)
+            self.assertEqual(self.post.likes.count(), expected)
+            for url in (listing, self.url):
+                self.assertContains(self.client.get(url), f'<span data-like-count>{expected}</span>')
+        for _ in range(2):
+            self.assertEqual(self.client.post(endpoint, {"liked": "false"}).json()["count"], 2)
+        self.assertContains(self.client.get(listing), '<span data-like-count>2</span>')
+        self.assertContains(Client().get(self.url), '<span data-like-count>2</span>')
+
+    def test_post_like_refresh_scope_and_visibility(self):
+        url = reverse("blog:post_like_counts")
+        hidden = Post.objects.create(title="hidden", body="body", is_hidden=True)
+        empty = Post.objects.create(title="empty", body="body")
+        for actor in (self.reader, self.replier):
+            self.post.likes.create(user=actor)
+        params = {"id": [self.post.pk, hidden.pk, empty.pk]}
+        expected = {str(self.post.pk): {"count": 2, "liked": False},
+                    str(empty.pk): {"count": 0, "liked": False}}
+        self.assertEqual(self.client.get(url, params).json(), expected)
+        self.client.force_login(self.reader)
+        expected[str(self.post.pk)]["liked"] = True
+        result = self.client.get(url, params)
+        self.assertEqual(result.json(), expected)
+        self.assertIn("no-store", result["Cache-Control"])
+        self.assertEqual(self.client.get(url, {"id": [1] * 21}).status_code, 400)
+        self.assertEqual(self.client.get(url, {"id": "invalid"}).status_code, 400)
+        self.assertEqual(self.client.post(url, params).status_code, 405)
+
+    def test_mypage_spirit_follows_post_likes_excluding_self_like_and_deletion(self):
         from diary.models import LikeRecord, Page
         from videos.models import PostVideo, PostVideoLike
 
         feed = PostVideo.objects.create(user=self.author)
         PostVideoLike.objects.create(post=feed, user=self.reader)
         diary = Page.objects.create(author=self.author, title="日記", body="本文")
-        LikeRecord.objects.create(page=diary, user=self.reader, like_count=3)
+        LikeRecord._base_manager.bulk_create([LikeRecord(legacy_units=None, page=diary, user=self.reader, like_count=3)])
         root = Comment.objects.create(post=self.post, author=self.author, body="親")
         endpoint = reverse("blog:toggle_post_like", args=[self.post.pk])
         viewer = Client()
@@ -665,11 +700,11 @@ class BlogReleaseTests(IsolatedBlogTestCase):
             page = viewer.get(mypage)
             self.assertEqual(page.status_code, 200)
             self.assertEqual(page.context["blog_spirit"], expected)
-            self.assertEqual(page.context["feed_spirit"], 1)
+            self.assertEqual(page.context["feed_spirit"], 2)
             self.assertEqual(page.context["diary_spirit"], 3)
-            self.assertEqual(page.context["total_spirit"], expected + 4)
+            self.assertEqual(page.context["total_spirit"], expected + 5)
 
-        spirit(0)
+        spirit(1)
         for user in self.users:
             self.client.force_login(user)
             for _ in range(2):
