@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from videos.models import RecruitBlock
+from videos.models import RecruitBlock, RecruitPreference
 from .models import CustomUser, Match, Profile
 from .tests_profile import full_form, member
 
@@ -54,6 +54,15 @@ class AgeTests(TestCase):
             self.assertEqual(self.client.get(detail).status_code, 404)
             self.assertNotContains(self.client.get(listing), label)
             block.delete()
+        pref = RecruitPreference.objects.create(user=owner, restricted=True)
+        self.assertNotContains(self.client.get(detail), label)
+        pref.delete()
+        with patch("accounts.profile_visibility.cache") as counter:
+            counter.add.return_value = False
+            counter.incr.return_value = 61
+            self.assertNotContains(self.client.get(detail), label)
+            counter.incr.side_effect = ValueError
+            self.assertNotContains(self.client.get(detail), label)
         owner.birth_date = None
         owner.save(update_fields=["birth_date"])
         self.assertContains(self.client.get(detail), "年齢未設定")

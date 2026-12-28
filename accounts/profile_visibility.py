@@ -1,5 +1,7 @@
 """Publish only profile values with their own display permission."""
 
+from django.core.cache import cache
+
 from .profile_catalog import DRINKING, INCOME, PREFECTURES, PURPOSES, SMOKING
 from .profile_progress import residence
 
@@ -27,15 +29,30 @@ def visible_age(request, user):
         return ""
     if viewer.pk != user.pk:
         if not hasattr(request, "_age_blocks"):
-            from videos.models import RecruitBlock
-            from django.db.models import Q
+            from videos.models import RecruitPreference
+            from videos.recruit_access import blocked_ids
 
-            pairs = RecruitBlock.objects.filter(
-                Q(blocker_id=viewer.pk) | Q(blocked_id=viewer.pk)
-            ).values_list("blocker_id", "blocked_id")
-            request._age_blocks = {b if a == viewer.pk else a for a, b in pairs}
-        if user.pk in request._age_blocks:
+            restricted = RecruitPreference.objects.filter(restricted=True).values_list("user_id", flat=True)
+            request._age_blocks = {pk for pk, in blocked_ids(viewer.pk)}
+            request._age_blocks.update(restricted)
+            request._age_count = 0
+        if viewer.pk in request._age_blocks or user.pk in request._age_blocks:
             return ""
+        # Bound unpaginated lists. Reserve ten slots at a time to avoid a
+        # cache round trip per card. Store only a counter, never profile data.
+        if request._age_count >= 100:
+            return ""
+        if request._age_count % 10 == 0:
+            key = f"profile-age-batches:{viewer.pk}"
+            try:
+                allowed = cache.add(key, 1, timeout=60) or cache.incr(key) <= 60
+            except Exception:
+                # A cache outage must not expose ages or disable other fields.
+                allowed = False
+            if not allowed:
+                request._age_count = 100
+                return ""
+        request._age_count += 1
     request._contains_age = True
     return user.age_label
 
