@@ -9,32 +9,68 @@
         <a href="{% url 'feed' %}?mode=posts">Feedのみ</a>
         <a href="{% url 'feed' %}?mode=recruits" aria-current="page">募集のみ</a>
     </nav>
-    <h1>募集を探す</h1>
-    {% if request.user.is_authenticated %}<a class="recruit-search-create" href="{% url 'recruit_create' %}">＋ 新しく募集する</a>{% endif %}
-    <form method="get" action="{% url 'feed' %}" class="recruit-search-form">
-        <input type="hidden" name="mode" value="recruits">
-        <input type="hidden" name="search_version" value="1">
+    <header class="recruit-search-heading">
+        <h1>募集を探す</h1>
+        {% if request.user.is_authenticated %}<a class="recruit-search-create" href="{% url 'recruit_create' %}">＋ 募集する</a>{% endif %}
+    </header>
+    <nav class="recruit-search-shortcuts" aria-label="募集の探し方">
+        <a href="{% url 'feed' %}?mode=nearby">地域から探す</a>
+        {% if request.user.is_authenticated %}
+        <a href="{% url 'feed' %}?mode=recruits&amp;favorites=1">お気に入り</a>
+        <a href="{% url 'feed' %}?mode=recruits&amp;sort=match&amp;matching=1">おすすめ</a>
+        {% endif %}
+    </nav>
+    <form method="post" action="{% url 'feed' %}?mode=recruits&amp;search_version=1" class="recruit-search-form">
+        {% csrf_token %}
         <div class="recruit-search-query"><label for="{{ form.q.id_for_label }}">キーワード</label>
         {{ form.q }}<button type="submit">検索</button></div>
         {% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
-        <div class="recruit-search-quick">
-            <label>{{ form.category.label }}{{ form.category }}</label>
-            <label>{{ form.day.label }}{{ form.day }}</label>
-            <label>{{ form.prefecture.label }}{{ form.prefecture }}</label>
-            {% if request.user.is_authenticated %}<label>{{ form.eligible }} {{ form.eligible.label }}</label>{% endif %}
-        </div>
-        <details>
-            <summary>詳細絞り込み{% if chips %}（{{ chips|length }}件）{% endif %}</summary>
-            <div class="recruit-search-fields">
-                {% for field in form %}
-                    {% if field.name != "q" and field.name != "category" and field.name != "day" and field.name != "prefecture" and field.name != "eligible" and field.name != "sort" %}
-                        {% if request.user.is_authenticated or field.name != "application" %}
-                        <label for="{{ field.id_for_label }}">{{ field.label }}{{ field }}</label>
-                        {% endif %}
-                    {% endif %}
+        <fieldset class="recruit-search-category">
+            <legend>カテゴリー</legend>
+            <div class="recruit-search-tiles">
+                {% for key, label, icon, selected in category_tiles %}
+                <label><input type="checkbox" name="category" value="{{ key }}" {% if selected %}checked{% endif %}><span><b aria-hidden="true">{{ icon }}</b>{{ label }}</span></label>
                 {% endfor %}
             </div>
+        </fieldset>
+        <div class="recruit-search-quick">
+            <label>{{ form.subcategory.label }}{{ form.subcategory }}</label>
+            <label>{{ form.day.label }}{{ form.day }}</label>
+            {% if request.user.is_authenticated %}<label class="recruit-search-eligible">{{ form.eligible }} {{ form.eligible.label }}</label>{% endif %}
+        </div>
+        <details class="recruit-search-details">
+            <summary>詳細絞り込み{% if chips %}（{{ chips|length }}件）{% endif %}</summary>
+            <div class="recruit-search-filters">
+                <fieldset><legend>開催エリア・形式</legend>
+                    <label>{{ form.prefecture.label }}{{ form.prefecture }}</label>
+                    <label>{{ form.municipality.label }}{{ form.municipality }}</label>
+                    <label>{{ form.event_format.label }}{{ form.event_format }}</label>
+                </fieldset>
+                <fieldset><legend>開催日時</legend>
+                    <label>{{ form.date_from.label }}{{ form.date_from }}</label><label>{{ form.date_to.label }}{{ form.date_to }}</label>
+                    <label>{{ form.time.label }}{{ form.time }}</label>
+                </fieldset>
+                <fieldset><legend>参加条件</legend>
+                    <label>{{ form.gender.label }}{{ form.gender }}</label><label>{{ form.age_min.label }}{{ form.age_min }}</label>
+                    <label>{{ form.age_max.label }}{{ form.age_max }}</label><label>{{ form.job_category.label }}{{ form.job_category }}</label>
+                    <label>{{ form.tag.label }}{{ form.tag }}</label><label>{{ form.verified_only }} {{ form.verified_only.label }}</label>
+                </fieldset>
+                <fieldset><legend>人数・参加費</legend>
+                    <label>{{ form.people.label }}{{ form.people }}</label><label>{{ form.people_min.label }}{{ form.people_min }}</label>
+                    <label>{{ form.people_max.label }}{{ form.people_max }}</label><label>{{ form.budget.label }}{{ form.budget }}</label>
+                    <label>{{ form.budget_min.label }}{{ form.budget_min }}</label><label>{{ form.budget_max.label }}{{ form.budget_max }}</label>
+                </fieldset>
+                <fieldset><legend>募集・応募状況</legend>
+                    <label>{{ form.status.label }}{{ form.status }}</label>
+                    {% if request.user.is_authenticated %}<label>{{ form.application.label }}{{ form.application }}</label>{% endif %}
+                </fieldset>
+            </div>
         </details>
+        <dialog class="recruit-search-dialog" aria-labelledby="recruit-search-dialog-label">
+            <div class="recruit-search-dialog-heading"><h2 id="recruit-search-dialog-label">詳細絞り込み</h2><button type="button" data-close-filters>閉じる</button></div>
+            <div data-filter-content></div>
+            <div class="recruit-search-dialog-actions"><button type="submit">条件を適用</button></div>
+        </dialog>
         <div class="recruit-search-results">
             <strong aria-live="polite">{{ page.paginator.count }}件</strong>
             <label for="{{ form.sort.id_for_label }}">並び替え</label>{{ form.sort }}
@@ -52,8 +88,8 @@
         {% else %}{% with recruit=item.data %}
         <article class="recruit-search-card" id="recruit-{{ recruit.pk }}">
             <div class="recruit-search-labels">
-                <span>{{ recruit.get_category_display }}{% if recruit.subcategory %} · {{ recruit.get_subcategory_display }}{% endif %}</span>
-                <span>{{ recruit.search_status_label }}</span>
+                <span><b aria-hidden="true">{{ recruit.category_icon }}</b> {{ recruit.get_category_display }}{% if recruit.subcategory %} · {{ recruit.get_subcategory_display }}{% endif %}</span>
+                <span data-state="{{ recruit.search_status }}">{{ recruit.search_status_label }}</span>
                 {% if recruit.verified_only %}<span>本人確認済み限定</span>{% endif %}
             </div>
             <h2><a href="{% url 'recruit_detail' recruit.pk %}">{{ recruit.title }}</a></h2>
@@ -66,12 +102,18 @@
                 <div><dt>{% if recruit.event_capacity == None %}応募枠{% else %}イベント全体{% endif %}</dt><dd>{% if recruit.event_capacity == None %}承認済み {{ recruit.approved_count }} / {{ recruit.max_people }}人{% else %}参加確定 {{ recruit.event_confirmed }} / {{ recruit.event_capacity }}人{% endif %} · 残り{{ recruit.remaining_count }}枠</dd></div>
             </dl>
             <progress value="{{ recruit.approved_count }}" max="{{ recruit.max_people }}" aria-label="承認済み応募者数"></progress>
-            {% if recruit.target_gender != "all" or recruit.has_job_requirements or recruit.has_tag_requirements or recruit.required_age_bands %}
-            <p>{% if recruit.target_gender != "all" %}{{ recruit.get_target_gender_display }}{% endif %}{% if recruit.required_age_bands %} 年齢条件あり{% endif %}{% if recruit.has_job_requirements %} 職業条件あり{% endif %}{% if recruit.has_tag_requirements %} 趣味条件あり{% endif %}</p>
+            {% if recruit.target_gender != "all" or recruit.lists_job_conditions or recruit.lists_tag_conditions or recruit.required_age_bands %}
+            <p>{% if recruit.target_gender != "all" %}{{ recruit.get_target_gender_display }}{% endif %}{% if recruit.required_age_bands %} 年齢条件あり{% endif %}{% if recruit.lists_job_conditions %} 職業条件あり{% endif %}{% if recruit.lists_tag_conditions %} 趣味条件あり{% endif %}</p>
             {% endif %}
-            <footer><span><img class="recruit-search-avatar" src="{{ recruit.user.get_profile_image }}" alt="" loading="lazy"> {{ recruit.user.username }}{% if recruit.user.is_verified %} · 募集主は本人確認済み{% endif %}</span>
+            <footer><span><span class="recruit-search-avatar-fallback" aria-hidden="true">{{ recruit.user.username|first }}</span><img class="recruit-search-avatar" src="{{ recruit.user.get_profile_image }}" alt="" loading="lazy"> {{ recruit.user.username }}{% if recruit.user.is_verified %} · 募集主は本人確認済み{% endif %}</span>
             {% if recruit.viewer_status_label %}<span>{{ recruit.viewer_status_label }}</span>{% endif %}
-            <a href="{% url 'recruit_detail' recruit.pk %}">詳細を見る</a></footer>
+            {% if request.user.is_authenticated %}
+            <form method="post" action="{% url 'set_recruit_favorite' recruit.pk %}" class="recruit-search-favorite">
+                {% csrf_token %}<input type="hidden" name="return_to" value="{{ return_to }}">
+                <button type="submit" name="save" value="{% if recruit.is_favorite %}0{% else %}1{% endif %}">{% if recruit.is_favorite %}保存済み{% else %}保存{% endif %}</button>
+            </form>
+            {% endif %}
+            <a class="recruit-search-detail-link" href="{% url 'recruit_detail' recruit.pk %}" data-search-detail>詳細を見る</a></footer>
         </article>
         {% endwith %}{% endif %}
         {% empty %}
@@ -84,3 +126,5 @@
     </nav>
 </main>
 {% endblock %}
+
+{% block extra_js %}<script defer src="{% static 'videos/js/recruit_search.js' %}"></script>{% endblock %}

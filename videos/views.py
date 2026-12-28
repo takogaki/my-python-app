@@ -118,12 +118,17 @@ def recruitment_restricted(user):
     return RecruitPreference.objects.filter(user=user, restricted=True).exists()
 
 def eligible_recruits(queryset, user):
-    if not user.is_authenticated or recruitment_restricted(user):
+    if not user.is_authenticated or not user.is_active or recruitment_restricted(user):
         return queryset.none()
-    return queryset.filter(
-        status="open", approved_total__lt=F("max_people"),
+    now = timezone.now()
+    if not user.is_verified:
+        queryset = queryset.filter(verified_only=False)
+    return audience_visible_recruits(visible_recruits(queryset, user), user).filter(
+        status="open", is_active=True, approved_total__lt=F("max_people"),
     ).exclude(user=user).filter(
-        Q(start_time__isnull=True) | Q(start_time__gt=timezone.now()),
+        Q(start_time__isnull=True) | Q(start_time__gt=now),
+        Q(end_time__isnull=True) | Q(end_time__gt=now),
+        Q(expires_at__isnull=True) | Q(expires_at__gt=now),
         Q(viewer_status__isnull=True) | Q(viewer_status="cancelled"),
     )
 
@@ -791,10 +796,12 @@ def recruit_edit(request, pk):
                 fields.pop("prefecture")
             time_changed = any(getattr(recruit, name) != fields[name] for name in ("start_time", "end_time"))
             location_changed = any(getattr(recruit, name) != fields[name] for name in ("place", "latitude", "longitude"))
+            online_changed = any(name in fields and fields[name] != getattr(recruit, name)
+                                 for name in ("event_format", "online_join_details"))
             was_full = recruit.status == "full"
-            if location_changed:
+            if location_changed or online_changed:
                 fields["meeting_paused"] = True
-            if time_changed or location_changed or recruit.meeting_release != fields["meeting_release"]:
+            if time_changed or location_changed or online_changed or recruit.meeting_release != fields["meeting_release"]:
                 fields["meeting_published"] = False
                 fields["meeting_notification_sent"] = False
             if recruit.subcategory and "subcategory" not in fields and fields["category"] != recruit.category:
@@ -812,9 +819,12 @@ def recruit_edit(request, pk):
             stage = "notify"
             if was_full and recruit.status == "open":
                 notify_waitlist(recruit)
-            if not recruit.is_moderated and (time_changed or location_changed):
-                change = "開催日時と集合場所" if time_changed and location_changed else "開催日時" if time_changed else "集合場所"
-                notify_participants(recruit, f"参加予定の募集の{change}が変更されました。")
+            if not recruit.is_moderated and (time_changed or location_changed or online_changed):
+                changed = [label for condition, label in (
+                    (time_changed, "開催日時"), (location_changed, "集合場所"),
+                    (online_changed, "開催形式・オンライン参加情報"),
+                ) if condition]
+                notify_participants(recruit, f"参加予定の募集の{'・'.join(changed)}が変更されました。")
             if not was_full and recruit.status == "full":
                 notify_users([recruit.user_id], "作成した募集が満員になりました。")
             if photo:

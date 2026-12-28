@@ -7,7 +7,8 @@ from django import forms
 from django.core.paginator import Paginator
 from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Value, When
 from django.db.models.functions import Coalesce, ExtractHour, TruncDate
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import JobCategory, Tag
@@ -185,7 +186,32 @@ def search_recruits(request):
     from .views import eligible_recruits
 
     user, now = request.user, timezone.now()
-    form = RecruitSearchForm(request.GET)
+    personal_fields = ("eligible", "application")
+    params = request.GET.copy()
+    if request.method == "POST":
+        # Public criteria can be bookmarked; personal criteria are scoped to this session and account.
+        submitted = request.POST
+        params = submitted.copy()
+        for name in list(params):
+            if name not in RecruitSearchForm.base_fields or name in personal_fields:
+                params.pop(name)
+        params["mode"] = "recruits"
+        params["search_version"] = "1"
+        if user.is_authenticated:
+            personal = {name: submitted.getlist(name)[:5] for name in personal_fields if name in submitted}
+            if personal:
+                request.session["recruit_personal_search"] = {"user": user.pk, "fields": personal}
+                params["personal"] = "1"
+            else:
+                request.session.pop("recruit_personal_search", None)
+        return redirect(f"{reverse('feed')}?{params.urlencode()}")
+    public_params = params.copy()
+    saved = request.session.get("recruit_personal_search", {})
+    if params.get("personal") == "1" and user.is_authenticated and saved.get("user") == user.pk:
+        for name, values in saved.get("fields", {}).items():
+            if name in personal_fields:
+                params.setlist(name, values)
+    form = RecruitSearchForm(params)
     approved = RecruitParticipant.objects.filter(recruit_id=OuterRef("pk"), status="approved").order_by().values("recruit_id")
     visible = Q(is_active=True)
     if user.is_authenticated:
@@ -201,6 +227,13 @@ def search_recruits(request):
         search_status=Case(When(status="cancel", then=Value("cancel")), When(ended, then=Value("ended")),
                            When(closed, then=Value("closed")), When(Q(status="full") | Q(remaining__lte=0), then=Value("full")),
                            When(remaining__lte=2, then=Value("low")), default=Value("open"))
+    )
+    criteria = Recruit.objects.filter(pk=OuterRef("pk"))
+    queryset = queryset.annotate(
+        lists_job_conditions=Q(has_job_requirements=True) | Exists(criteria.filter(
+            Q(preferred_job_categories__isnull=False) | Q(audience_industries__isnull=False),
+        )),
+        lists_tag_conditions=Q(has_tag_requirements=True) | Exists(criteria.filter(preferred_tags__isnull=False)),
     )
     if user.is_authenticated:
         queryset = with_viewer_state(queryset, user)
@@ -225,10 +258,6 @@ def search_recruits(request):
                 queryset = queryset.filter(condition)
         if data["eligible"]:
             queryset = eligible_recruits(queryset, user).filter(search_status__in=("open", "low"))
-            if not user.is_authenticated or not user.is_active:
-                queryset = queryset.none()
-            elif not user.is_verified:
-                queryset = queryset.filter(verified_only=False)
         sort = data["sort"] or "new"
     else:
         queryset, sort = queryset.none(), "new"
@@ -236,15 +265,17 @@ def search_recruits(request):
              "remaining": [F("remaining").asc()], "budget": [F("budget_yen").asc(nulls_last=True)],
              "people": ["-total_confirmed"]}[sort]
     page = Paginator(queryset.order_by(*order, "-pk"), 20).get_page(request.GET.get("page"))
+    icons = dict(zip((key for key, _ in CATEGORY_CHOICES), ("♧", "♨", "☕", "♬", "♟", "⚑", "△", "◇", "◎", "♫", "✧", "☷", "▤", "⌁", "⋯")))
     state_labels = dict(STATES)
     application_labels = dict(form.fields["application"].choices)
     for recruit in page:
+        recruit.category_icon = icons.get(recruit.category, "⋯")
         recruit.search_status_label = state_labels[recruit.search_status]
         recruit.viewer_status_label = application_labels.get(getattr(recruit, "viewer_status", None), "")
     # Only explicitly public criteria are echoed into paging links.
-    params = request.GET.copy()
+    params = public_params
     for name in list(params):
-        if name not in form.fields:
+        if name not in form.fields and name != "personal":
             params.pop(name)
     params["mode"] = "recruits"
     params["search_version"] = "1"
@@ -275,7 +306,10 @@ def search_recruits(request):
                 for date_field in ("day", "date_from", "date_to"):
                     removal.pop(date_field, None)
             chips.append((label, removal.urlencode()))
-    advertisements = list(get_random_advertisements("feed"))
+    if params.get("personal") == "1":
+        chips = [(label, query) for label, query in chips if not label.startswith(("自分が", "自分の"))]
+    personal_search = bool(params.get("personal") == "1" or any(name in form.data for name in personal_fields))
+    advertisements = [] if personal_search else list(get_random_advertisements("feed"))
     feed_items = []
     for index, recruit in enumerate(page, 1):
         feed_items.append({"type": "recruit", "data": recruit})
@@ -283,7 +317,11 @@ def search_recruits(request):
             feed_items.append({"type": "ad", "data": advertisements[(index // 5 - 1) % len(advertisements)]})
     response = render(request, "videos/recruit_search.html", {
         "form": form, "page": page, "query": params.urlencode(), "chips": chips,
-        "feed_mode": "recruits", "feed_items": feed_items,
+        "feed_mode": "recruits", "feed_items": feed_items, "hide_external_ads": personal_search,
+        "return_to": f"{reverse('feed')}?{params.urlencode()}",
+        "personal_search": personal_search,
+        "category_tiles": [(key, label, icons[key], key in (form["category"].value() or [])) for key, label in CATEGORY_CHOICES],
     })
     response["Cache-Control"] = "private, no-store"
+    response["Referrer-Policy"] = "same-origin"
     return response

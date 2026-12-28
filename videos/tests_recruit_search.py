@@ -101,3 +101,81 @@ class RecruitSearchTests(TestCase):
         self.assertEqual(self.client.get(meeting).status_code, 404)
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(meeting), secret)
+
+    def test_personal_criteria_are_session_scoped_and_not_in_redirect(self):
+        first = make_recruit(self.owner, title="Compatibility pending")
+        second = make_recruit(self.owner, title="Compatibility open")
+        RecruitParticipant.objects.create(recruit=first, user=self.viewer, status="pending")
+        url = reverse("feed") + "?mode=recruits&search_version=1"
+        submitted = self.client.post(url, {"eligible": "on", "q": "Compatibility"})
+        self.assertEqual(submitted.status_code, 302)
+        self.assertNotIn("eligible", submitted["Location"])
+        self.assertEqual([r.pk for r in self.client.get(submitted["Location"]).context["page"]], [second.pk])
+        self.client.logout()
+        self.client.force_login(self.owner)
+        self.assertEqual(set(r.pk for r in self.client.get(submitted["Location"]).context["page"]), {first.pk, second.pk})
+
+    @override_settings(RECRUIT_SHARE_MEETING_DETAILS=True)
+    def test_online_edit_pauses_existing_release_and_does_not_notify_secret(self):
+        now = timezone.localtime()
+        start, end = now + timedelta(hours=2), now + timedelta(hours=4)
+        recruit = make_recruit(self.owner, start_time=start, end_time=end,
+                               event_format="online", online_join_details="Old private value",
+                               meeting_published=True, meeting_notification_sent=True)
+        RecruitParticipant.objects.create(recruit=recruit, user=self.viewer, status="approved")
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse("recruit_edit", args=[recruit.pk]), {
+            "title": recruit.title, "category": recruit.category, "max_people": "2",
+            "start_time": start.isoformat(), "end_time": end.isoformat(), "meeting_release": "approval",
+            "event_format": "online", "online_join_details": "Replacement private value",
+        })
+        self.assertEqual(response.status_code, 302)
+        recruit.refresh_from_db()
+        self.assertTrue(recruit.meeting_paused)
+        self.assertFalse(recruit.meeting_published)
+        self.assertFalse(recruit.meeting_notification_sent)
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.get(reverse("recruit_meeting", args=[recruit.pk])).status_code, 404)
+
+    def test_eligible_and_apply_both_exclude_closed_window_or_previous_application(self):
+        now = timezone.now()
+        closed = make_recruit(self.owner, expires_at=now)
+        pending = make_recruit(self.owner)
+        RecruitParticipant.objects.create(recruit=pending, user=self.viewer, status="pending")
+        available = make_recruit(self.owner)
+        self.assertEqual(self.ids(eligible="on"), [available.pk])
+        for recruit in (closed, pending, available):
+            self.client.post(reverse("apply_recruit", args=[recruit.pk]))
+        self.assertEqual(closed.participants.count(), 0)
+        self.assertEqual(pending.participants.count(), 1)
+        self.assertEqual(available.participants.count(), 1)
+
+    def test_verified_creation_approval_and_lost_status_before_approval(self):
+        self.owner.verification_status = "verified"
+        self.owner.save(update_fields=["verification_status"])
+        self.viewer.verification_status = "verified"
+        self.viewer.save(update_fields=["verification_status"])
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse("recruit_create"), {
+            "category": "outdoor", "subcategory": "outdoor-2", "title": "Verified synthetic event",
+            "verified_only": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        recruit = Recruit.objects.get(title="Verified synthetic event")
+        self.assertTrue(recruit.verified_only)
+        self.client.force_login(self.viewer)
+        self.client.post(reverse("apply_recruit", args=[recruit.pk]))
+        participant = recruit.participants.get(user=self.viewer)
+        approval = reverse("approve_recruit_participant", args=[participant.pk])
+        self.assertEqual(self.client.post(approval).status_code, 404)
+        self.viewer.verification_status = "unverified"
+        self.viewer.save(update_fields=["verification_status"])
+        self.client.force_login(self.owner)
+        self.client.post(approval)
+        participant.refresh_from_db()
+        self.assertEqual(participant.status, "pending")
+        self.viewer.verification_status = "verified"
+        self.viewer.save(update_fields=["verification_status"])
+        self.client.post(approval)
+        participant.refresh_from_db()
+        self.assertEqual(participant.status, "approved")
