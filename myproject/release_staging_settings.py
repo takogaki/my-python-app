@@ -37,6 +37,9 @@ STAGING_MEDIA_ROOT = tempfile.mkdtemp(prefix="spirytus-private-media-")
 STORAGES = {**STORAGES, "default": {"BACKEND": "myproject.staging_blog_storage.StagingBlogStorage"}}
 # This free service runs one Daphne process. Do not depend on the expired staging
 # Upstash endpoint; the staging rate limits and Channels still run within that process.
+# Random call consumers, legacy consumers, views and the finalizer read this
+# setting directly. Never inherit a usable endpoint from the service environment.
+REDIS_URL = None
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "spirytus-stage"}}
 CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 MIDDLEWARE = [*MIDDLEWARE, "myproject.staging_storage.StagingUploadScope"]
