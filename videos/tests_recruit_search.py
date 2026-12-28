@@ -235,3 +235,32 @@ class RecruitSearchTests(TestCase):
         member.status = "cancelled"
         member.save(update_fields=["status"])
         self.assertEqual(self.client.get(chat).status_code, 404)
+
+    @override_settings(RECRUIT_SHARE_MEETING_DETAILS=True)
+    def test_kyc_submission_status_sync_revokes_and_restores_recruit_access(self):
+        from accounts.models import KYCSubmission
+        from notifications.models import Notification
+
+        now = timezone.now()
+        recruit = make_recruit(self.owner, verified_only=True, event_format="online",
+                               online_join_details="Synthetic review fixture", meeting_release="approval",
+                               start_time=now + timedelta(hours=1), end_time=now + timedelta(hours=2))
+        submission = KYCSubmission.objects.create(user=self.viewer, status="approved")
+        member = RecruitParticipant.objects.create(recruit=recruit, user=self.viewer, status="approved")
+        meeting = reverse("recruit_meeting", args=[recruit.pk])
+        chat = reverse("recruit_chat", args=[recruit.pk])
+        self.assertEqual(self.client.get(chat).status_code, 200)
+        self.assertContains(self.client.get(meeting), "Synthetic review fixture")
+        with self.captureOnCommitCallbacks(execute=True):
+            submission.status = "rejected"
+            submission.save(update_fields=["status"])
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        self.assertEqual(self.client.get(meeting).status_code, 404)
+        for recipient in (self.owner, self.viewer):
+            self.assertTrue(Notification.objects.filter(recipient=recipient, verb__contains="一時停止").exists())
+        self.assertFalse(Notification.objects.filter(verb__contains="Synthetic review fixture").exists())
+        submission.status = "approved"
+        submission.save(update_fields=["status"])
+        member.refresh_from_db()
+        self.assertEqual(member.status, "approved")
+        self.assertEqual(self.client.get(chat).status_code, 200)

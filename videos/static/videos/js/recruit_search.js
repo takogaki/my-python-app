@@ -7,6 +7,7 @@
     const dialog = form.querySelector("dialog");
 
     if (typeof dialog.showModal === "function") {
+        form.classList.add("recruit-search-enhanced");
         details.querySelector("summary").addEventListener("click", event => {
             event.preventDefault();
             dialog.querySelector("[data-filter-content]").append(panel);
@@ -43,6 +44,7 @@
             }
         }
         updateChoices();
+        if (input.name === "sort") form.requestSubmit();
     });
     updateChoices();
 

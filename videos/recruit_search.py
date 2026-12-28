@@ -35,7 +35,7 @@ DAYS = [("today", "今日"), ("tomorrow", "明日"), ("week", "今週"), ("weeke
 
 
 class RecruitSearchForm(forms.Form):
-    q = forms.CharField(max_length=120, required=False, label="キーワード", widget=forms.TextInput(attrs={"type": "search"}))
+    q = forms.CharField(max_length=120, required=False, label="キーワード", widget=forms.TextInput(attrs={"type": "search", "placeholder": "キーワードで探す"}))
     category = forms.MultipleChoiceField(choices=CATEGORY_CHOICES, required=False, label="大カテゴリー")
     subcategory = forms.MultipleChoiceField(choices=SUBCATEGORY_CHOICES, required=False, label="小カテゴリー")
     prefecture = forms.MultipleChoiceField(choices=[(p, p) for p in PREFECTURES], required=False, label="都道府県")

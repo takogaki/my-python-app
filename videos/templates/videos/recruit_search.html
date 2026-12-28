@@ -2,8 +2,9 @@
 {% load static %}
 {% block title %}募集を探す｜SPIRYTUS{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'videos/css/recruit_search.css' %}">{% endblock %}
+{% block body_class %}recruit-search-screen{% endblock %}
 {% block body %}
-<main class="recruit-search-page">
+<div class="recruit-search-page">
     <nav class="recruit-search-nav" aria-label="Feedの表示">
         <a href="{% url 'feed' %}?mode=all">すべて</a>
         <a href="{% url 'feed' %}?mode=posts">Feedのみ</a>
@@ -22,10 +23,11 @@
     </nav>
     <form method="post" action="{% url 'feed' %}?mode=recruits&amp;search_version=1" class="recruit-search-form">
         {% csrf_token %}
-        <div class="recruit-search-query"><label for="{{ form.q.id_for_label }}">キーワード</label>
+        <div class="recruit-search-query"><label class="recruit-search-sr" for="{{ form.q.id_for_label }}">キーワード</label>
         {{ form.q }}<button type="submit">検索</button></div>
         {% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
-        <details class="recruit-search-category-toggle" {% if form.category.value or form.subcategory.value %}open{% endif %}>
+        <div class="recruit-search-controls">
+        <details class="recruit-search-category-toggle">
         <summary>カテゴリー{% if form.category.value %}（{{ form.category.value|length }}件）{% endif %}</summary>
         <fieldset class="recruit-search-category">
             <legend>カテゴリー</legend>
@@ -37,10 +39,6 @@
             <label>{{ form.subcategory.label }}{{ form.subcategory }}</label>
         </fieldset>
         </details>
-        <div class="recruit-search-quick">
-            <label>{{ form.day.label }}{{ form.day }}</label>
-            {% if request.user.is_authenticated %}<label class="recruit-search-eligible">{{ form.eligible }} {{ form.eligible.label }}</label>{% endif %}
-        </div>
         <details class="recruit-search-details">
             <summary>詳細絞り込み{% if chips %}（{{ chips|length }}件）{% endif %}</summary>
             <div class="recruit-search-filters">
@@ -50,10 +48,12 @@
                     <label>{{ form.event_format.label }}{{ form.event_format }}</label>
                 </fieldset>
                 <fieldset><legend>開催日時</legend>
+                    <label>{{ form.day.label }}{{ form.day }}</label>
                     <label>{{ form.date_from.label }}{{ form.date_from }}</label><label>{{ form.date_to.label }}{{ form.date_to }}</label>
                     <label>{{ form.time.label }}{{ form.time }}</label>
                 </fieldset>
                 <fieldset><legend>参加条件</legend>
+                    {% if request.user.is_authenticated %}<label>{{ form.eligible }} {{ form.eligible.label }}</label>{% endif %}
                     <label>{{ form.gender.label }}{{ form.gender }}</label><label>{{ form.age_min.label }}{{ form.age_min }}</label>
                     <label>{{ form.age_max.label }}{{ form.age_max }}</label><label>{{ form.job_category.label }}{{ form.job_category }}</label>
                     <label>{{ form.tag.label }}{{ form.tag }}</label><label>{{ form.verified_only }} {{ form.verified_only.label }}</label>
@@ -69,6 +69,7 @@
                 </fieldset>
             </div>
         </details>
+        </div>
         <dialog class="recruit-search-dialog" aria-labelledby="recruit-search-dialog-label">
             <div class="recruit-search-dialog-heading"><h2 id="recruit-search-dialog-label">詳細絞り込み</h2><button type="button" data-close-filters>閉じる</button></div>
             <div data-filter-content></div>
@@ -76,12 +77,14 @@
         </dialog>
         <div class="recruit-search-results">
             <strong aria-live="polite">{{ page.paginator.count }}件</strong>
-            <label for="{{ form.sort.id_for_label }}">並び替え</label>{{ form.sort }}
-            <button type="submit">条件を適用</button>
+            <label class="recruit-search-sr" for="{{ form.sort.id_for_label }}">並び替え</label>{{ form.sort }}
+            <button class="recruit-search-inline-apply" type="submit">条件を適用</button>
             <a href="{% url 'feed' %}?mode=recruits">条件をリセット</a>
         </div>
     </form>
-    {% if chips %}<nav class="recruit-search-results" aria-label="適用中の条件">
+    {% if chips or form.eligible.value or form.application.value %}<nav class="recruit-search-chips" aria-label="適用中の条件">
+        {% if form.eligible.value %}<span>自分が参加可能な募集のみ</span>{% endif %}
+        {% if form.application.value %}<span>自分の応募状況で絞り込み中</span>{% endif %}
         {% for label, query in chips %}<a href="?{{ query }}" aria-label="{{ label }}を解除">{{ label }} ×</a>{% endfor %}
     </nav>{% endif %}
     <section class="recruit-search-cards" aria-label="募集一覧">
@@ -127,7 +130,7 @@
         {% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">前の20件</a>{% endif %}
         {% if page.has_next %}<a href="?{{ query }}&amp;page={{ page.next_page_number }}">次の20件</a>{% endif %}
     </nav>
-</main>
+</div>
 {% endblock %}
 
 {% block extra_js %}<script defer src="{% static 'videos/js/recruit_search.js' %}"></script>{% endblock %}
