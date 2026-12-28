@@ -1090,6 +1090,8 @@ def recruit_detail(request, pk):
             recruit.participants.exclude(user_id__in=blocked_ids(user.pk)).select_related("user", "user__profile")
             if is_owner else RecruitParticipant.objects.none()
         ),
+        "participation_suspended": bool(recruit.verified_only and participation
+                                        and participation.status == "approved" and not user.is_verified),
         "meeting_available": can_view_meeting(recruit, user, participation),
         "meeting_override_allowed": is_owner and recruit.is_active and not recruit.is_moderated,
         "meeting_sharing_enabled": settings.RECRUIT_SHARE_MEETING_DETAILS,
@@ -1137,7 +1139,10 @@ def recruit_meeting(request, pk):
         recruit = meeting_candidates(Recruit.objects.filter(pk=pk), user).first()
     except DatabaseError:
         return HttpResponse("現在、集合場所を確認できません。時間をおいて再読み込みしてください。", status=503)
-    if not recruit or (recruit.user_id != user.pk and not meeting_is_released(recruit, timezone.now())):
+    if not recruit or (recruit.user_id != user.pk and (
+        not meeting_is_released(recruit, timezone.now())
+        or (recruit.verified_only and not can_access_private(recruit, user))
+    )):
         return HttpResponseNotFound()
 
     location_query = recruit.place
@@ -1603,6 +1608,8 @@ def recruit_chat(request, pk):
     ).exclude(pk__in=blocked_ids(request.user.pk)).exclude(
         pk__in=blocked_ids(recruit.user_id),
     ).exclude(pk__in=RecruitPreference.objects.filter(restricted=True).values("user_id"))
+    if recruit.verified_only:
+        members = members.filter(Q(pk=recruit.user_id) | Q(verification_status="verified"))
     members = members.select_related("profile").order_by("username")
 
     return render(

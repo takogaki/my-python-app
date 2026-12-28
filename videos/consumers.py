@@ -161,9 +161,12 @@ class RecruitChatConsumer(AsyncWebsocketConsumer):
         if not recruit or not can_access_chat(recruit, user):
             return
         if recruit.user_id == user.pk:
-            recipients = recruit.participants.filter(status="approved", user__is_active=True).exclude(
+            participants = recruit.participants.filter(status="approved", user__is_active=True).exclude(
                 user_id__in=blocked_ids(user.pk)
-            ).values_list("user_id", "user__email")
+            )
+            if recruit.verified_only:
+                participants = participants.filter(user__verification_status="verified")
+            recipients = list(participants.values_list("user_id", "user__email"))
         else:
             recipients = [(recruit.user_id, recruit.user.email)]
         muted = set(RecruitPreference.objects.filter(mute_notifications=True, user_id__in=[pk for pk, _ in recipients]).values_list("user_id", flat=True))

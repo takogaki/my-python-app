@@ -1,6 +1,7 @@
 """Recruit-only listing. All predicates run on an authorized queryset."""
 from collections import defaultdict
 from datetime import date, timedelta
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from django import forms
@@ -136,11 +137,13 @@ def refine(queryset, filters, now):
     if formats := filters["event_format"]:
         queryset = queryset.filter(event_format__in=formats)
     if filters["prefecture"] or filters["municipality"]:
-        queryset = queryset.filter(
-            Q(prefecture__in=filters["prefecture"]) | public_city_condition(filters["municipality"])
-        )
+        city_parents = {MUNICIPALITIES[code][0] for code in filters["municipality"]}
+        prefectures = set(filters["prefecture"]) - city_parents
+        queryset = queryset.filter(Q(prefecture__in=prefectures) | public_city_condition(filters["municipality"]))
     if filters["category"] or filters["subcategory"]:
-        queryset = queryset.filter(Q(category__in=filters["category"]) | Q(subcategory__in=filters["subcategory"]))
+        child_parents = {key.rsplit("-", 1)[0] for key in filters["subcategory"]}
+        categories = set(filters["category"]) - child_parents
+        queryset = queryset.filter(Q(category__in=categories) | Q(subcategory__in=filters["subcategory"]))
     if day := filters["day"]:
         if day == "unknown":
             queryset = queryset.filter(start_time__isnull=True)
@@ -200,15 +203,18 @@ def search_recruits(request):
         if user.is_authenticated:
             personal = {name: submitted.getlist(name)[:5] for name in personal_fields if name in submitted}
             if personal:
-                request.session["recruit_personal_search"] = {"user": user.pk, "fields": personal}
-                params["personal"] = "1"
-            else:
-                request.session.pop("recruit_personal_search", None)
+                saved = request.session.get("recruit_personal_search", {})
+                history = saved.get("history", {}) if saved.get("user") == user.pk else {}
+                entry = uuid4().hex
+                history = dict([*history.items(), (entry, personal)][-30:])
+                request.session["recruit_personal_search"] = {"user": user.pk, "history": history}
+                params["personal"] = entry
         return redirect(f"{reverse('feed')}?{params.urlencode()}")
     public_params = params.copy()
     saved = request.session.get("recruit_personal_search", {})
-    if params.get("personal") == "1" and user.is_authenticated and saved.get("user") == user.pk:
-        for name, values in saved.get("fields", {}).items():
+    if params.get("personal") and user.is_authenticated and saved.get("user") == user.pk:
+        personal = saved.get("history", {}).get(params["personal"], {})
+        for name, values in personal.items():
             if name in personal_fields:
                 params.setlist(name, values)
     form = RecruitSearchForm(params)
@@ -306,9 +312,9 @@ def search_recruits(request):
                 for date_field in ("day", "date_from", "date_to"):
                     removal.pop(date_field, None)
             chips.append((label, removal.urlencode()))
-    if params.get("personal") == "1":
+    if params.get("personal"):
         chips = [(label, query) for label, query in chips if not label.startswith(("自分が", "自分の"))]
-    personal_search = bool(params.get("personal") == "1" or any(name in form.data for name in personal_fields))
+    personal_search = bool(params.get("personal") or any(name in form.data for name in personal_fields))
     advertisements = [] if personal_search else list(get_random_advertisements("feed"))
     feed_items = []
     for index, recruit in enumerate(page, 1):

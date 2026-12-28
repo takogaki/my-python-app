@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 
@@ -26,6 +27,8 @@ def unread_recruit_messages(user):
             | Q(room__recruit__end_time__isnull=True, room__recruit__start_time__isnull=True)
             | Q(room__recruit__end_time__isnull=True, room__recruit__start_time__gt=now - MEETING_WITHOUT_END_DURATION)
         )
+        .filter(Q(room__recruit__verified_only=False) | Q(room__recruit__user=user)
+                | Exists(get_user_model().objects.filter(pk=user.pk, is_active=True, verification_status="verified")))
         .exclude(Exists(RecruitPreference.objects.filter(user=user, restricted=True)))
         .exclude(room__recruit__user_id__in=restricted)
         .exclude(room__recruit__user_id__in=blocked_ids(user.pk))

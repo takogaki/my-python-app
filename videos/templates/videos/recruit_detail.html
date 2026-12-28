@@ -529,7 +529,9 @@ recruit-detail-body
 
         {% if my_participation %}
 
-        {% if my_participation.status == "approved" %}
+        {% if participation_suspended %}
+        <p role="status">この募集への参加資格は一時停止中です。応募・承認履歴は保持されています。</p>
+        {% elif my_participation.status == "approved" %}
 
         <div class="participation-message approved-message">
 

@@ -29,7 +29,21 @@
         narrow(form.elements.subcategory, categories);
         narrow(form.elements.municipality, Array.from(form.elements.prefecture.selectedOptions, option => option.value));
     }
-    form.addEventListener("change", updateChoices);
+    form.addEventListener("change", event => {
+        const input = event.target;
+        if (input.name === "category" && !input.checked) {
+            for (const option of form.elements.subcategory.options) {
+                if (option.value.startsWith(input.value + "-")) option.selected = false;
+            }
+        }
+        if (input.name === "prefecture") {
+            const parents = Array.from(input.selectedOptions, option => option.value);
+            for (const option of form.elements.municipality.selectedOptions) {
+                if (!parents.includes(option.parentElement.label)) option.selected = false;
+            }
+        }
+        updateChoices();
+    });
     updateChoices();
 
     for (const avatar of page.querySelectorAll(".recruit-search-avatar")) {

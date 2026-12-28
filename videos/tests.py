@@ -328,6 +328,28 @@ class RecruitmentTransactionTests(TransactionTestCase):
         self.recruit.refresh_from_db()
         self.assertEqual(self.recruit.status, "full")
 
+    async def test_existing_socket_cannot_receive_after_verification_loss(self):
+        await Recruit.objects.filter(pk=self.recruit.pk).aupdate(verified_only=True)
+        await type(self.first).objects.filter(pk=self.first.pk).aupdate(verification_status="verified")
+        await RecruitParticipant.objects.acreate(recruit=self.recruit, user=self.first, status="approved")
+        router = URLRouter(websocket_urlpatterns)
+
+        def connect_as(user):
+            async def app(scope, receive, send):
+                await router({**scope, "user": user}, receive, send)
+            return WebsocketCommunicator(app, f"/ws/recruit/{self.recruit.pk}/", headers=[
+                (b"host", b"testserver"), (b"origin", b"http://testserver"),
+            ])
+
+        member, owner = connect_as(self.first), connect_as(self.owner)
+        self.assertTrue((await member.connect())[0])
+        self.assertTrue((await owner.connect())[0])
+        await type(self.first).objects.filter(pk=self.first.pk).aupdate(verification_status="unverified")
+        await owner.send_json_to({"text": "Protected message"})
+        self.assertEqual((await member.receive_output())["type"], "websocket.close")
+        await member.disconnect()
+        await owner.disconnect()
+
     async def test_websocket_origin_permissions_and_revocation(self):
         participant = await RecruitParticipant.objects.acreate(recruit=self.recruit, user=self.first, status="pending")
         router = URLRouter(websocket_urlpatterns)

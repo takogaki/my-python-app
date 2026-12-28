@@ -179,3 +179,59 @@ class RecruitSearchTests(TestCase):
         self.client.post(approval)
         participant.refresh_from_db()
         self.assertEqual(participant.status, "approved")
+
+    def test_hierarchy_narrows_a_parent_without_losing_other_whole_parents(self):
+        specific = make_recruit(self.owner, category="drink", subcategory="drink-1",
+                                prefecture="東京都", municipality="131041")
+        make_recruit(self.owner, category="drink", subcategory="drink-2",
+                     prefecture="東京都", municipality="131130")
+        other = make_recruit(self.owner, category="karaoke", prefecture="千葉県")
+        self.assertEqual(set(self.ids(category=["drink", "karaoke"], subcategory=["drink-1"],
+                                      prefecture=["東京都", "千葉県"], municipality=["131041"])),
+                         {specific.pk, other.pk})
+        self.assertEqual(len(self.ids(category=["drink"], prefecture=["東京都"])), 2)
+        self.assertTrue(self.search(subcategory=["not-a-subcategory"]).context["form"].errors)
+
+    def test_personal_history_is_immutable_across_subsequent_searches(self):
+        event = make_recruit(self.owner)
+        RecruitParticipant.objects.create(recruit=event, user=self.viewer, status="pending")
+        url = reverse("feed") + "?mode=recruits&search_version=1"
+        first = self.client.post(url, {"application": "pending"})["Location"]
+        second = self.client.post(url, {"eligible": "on"})["Location"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.client.get(second).context["page"].paginator.count, 0)
+        self.assertEqual(self.client.get(first).context["page"].paginator.count, 1)
+        self.client.logout()
+        self.assertNotIn("recruit_personal_search", self.client.session)
+
+    @override_settings(RECRUIT_SHARE_MEETING_DETAILS=True)
+    def test_revocation_preserves_approval_and_blocks_direct_private_routes(self):
+        from notifications.models import Notification
+
+        now = timezone.now()
+        recruit = make_recruit(self.owner, verified_only=True, event_format="online",
+                               online_join_details="Synthetic invitation", meeting_release="approval",
+                               start_time=now + timedelta(hours=1), end_time=now + timedelta(hours=2))
+        self.viewer.verification_status = "verified"
+        self.viewer.save(update_fields=["verification_status"])
+        member = RecruitParticipant.objects.create(recruit=recruit, user=self.viewer, status="approved")
+        meeting = reverse("recruit_meeting", args=[recruit.pk])
+        chat = reverse("recruit_chat", args=[recruit.pk])
+        self.assertContains(self.client.get(meeting), "Synthetic invitation")
+        self.assertEqual(self.client.get(chat).status_code, 200)
+        self.viewer.verification_status = "unverified"
+        with self.captureOnCommitCallbacks(execute=True):
+            self.viewer.save(update_fields=["verification_status"])
+        self.assertTrue(Notification.objects.filter(recipient=self.owner, verb__contains="一時停止").exists())
+        self.assertEqual(self.client.get(meeting).status_code, 404)
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        self.assertEqual(self.client.post(chat, {"text": "Blocked"}).status_code, 404)
+        member.refresh_from_db()
+        self.assertEqual(member.status, "approved")
+        self.assertEqual(recruit.approved_count, 1)
+        self.viewer.verification_status = "verified"
+        self.viewer.save(update_fields=["verification_status"])
+        self.assertEqual(self.client.get(meeting).status_code, 200)
+        member.status = "cancelled"
+        member.save(update_fields=["status"])
+        self.assertEqual(self.client.get(chat).status_code, 404)

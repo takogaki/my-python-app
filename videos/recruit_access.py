@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.db import connection
 from django.db.models import Exists, F, Q
 from django.http import Http404
@@ -50,6 +51,14 @@ def can_access_private(recruit, user, participation=None):
         return False
     if is_blocked(user.pk, recruit.user_id):
         return False
+    if recruit.verified_only:
+        # The WebSocket scope can retain an old User instance for hours.
+        fresh = get_user_model().objects.filter(pk=user.pk, is_active=True).first()
+        if fresh is None or not fresh.is_verified:
+            return False
+        from .views import can_apply_with_profile
+        if not can_apply_with_profile(fresh, recruit):
+            return False
     if participation is not None:
         return participation.status == "approved"
     return RecruitParticipant.objects.filter(
@@ -105,6 +114,8 @@ def meeting_candidates(queryset, user):
     participants = visible_recruits(queryset, user).filter(
         is_active=True, status__in=("open", "full"), pk__in=approved,
     )
+    verified = get_user_model().objects.filter(pk=user.pk, is_active=True, verification_status="verified")
+    participants = participants.filter(Q(verified_only=False) | Exists(verified))
     restricted = RecruitPreference.objects.filter(user=user, restricted=True)
     return queryset.filter(
         Q(user=user, user__is_active=True)

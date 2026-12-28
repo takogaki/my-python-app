@@ -25,6 +25,8 @@
         <div class="recruit-search-query"><label for="{{ form.q.id_for_label }}">キーワード</label>
         {{ form.q }}<button type="submit">検索</button></div>
         {% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
+        <details class="recruit-search-category-toggle" {% if form.category.value or form.subcategory.value %}open{% endif %}>
+        <summary>カテゴリー{% if form.category.value %}（{{ form.category.value|length }}件）{% endif %}</summary>
         <fieldset class="recruit-search-category">
             <legend>カテゴリー</legend>
             <div class="recruit-search-tiles">
@@ -33,6 +35,7 @@
                 {% endfor %}
             </div>
         </fieldset>
+        </details>
         <div class="recruit-search-quick">
             <label>{{ form.subcategory.label }}{{ form.subcategory }}</label>
             <label>{{ form.day.label }}{{ form.day }}</label>
