@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="recruit",
             name="online_join_details",
-            field=models.TextField(blank=True, default="", max_length=500),
+            field=models.TextField(blank=True, default="", db_default="", max_length=500),
         ),
     ]

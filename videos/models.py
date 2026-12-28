@@ -206,12 +206,12 @@ class Recruit(models.Model):
     FORMAT_CHOICES = [("in_person", "対面開催"), ("online", "オンライン開催"), ("undecided", "開催形式未定")]
     BUDGET_CHOICES = [("", "予算未登録"), ("undecided", "予算未定"), ("fixed", "金額指定（0円は無料）")]
 
-    subcategory = models.CharField(max_length=24, choices=SUBCATEGORY_CHOICES, blank=True, default="")
-    event_format = models.CharField(max_length=12, choices=FORMAT_CHOICES, blank=True, default="")
+    subcategory = models.CharField(max_length=24, choices=SUBCATEGORY_CHOICES, blank=True, default="", db_default="")
+    event_format = models.CharField(max_length=12, choices=FORMAT_CHOICES, blank=True, default="", db_default="")
     host_attends = models.BooleanField(null=True, blank=True)
-    budget_state = models.CharField(max_length=10, choices=BUDGET_CHOICES, blank=True, default="")
+    budget_state = models.CharField(max_length=10, choices=BUDGET_CHOICES, blank=True, default="", db_default="")
     budget_yen = models.PositiveIntegerField(null=True, blank=True)
-    verified_only = models.BooleanField(default=False)
+    verified_only = models.BooleanField(default=False, db_default=False)
 
     @property
     def event_capacity(self):
@@ -409,7 +409,7 @@ class Recruit(models.Model):
         from .recruit_areas import municipality_label
         return municipality_label(self.municipality, self.public_area)
 
-    online_join_details = models.TextField(max_length=500, blank=True, default="")
+    online_join_details = models.TextField(max_length=500, blank=True, default="", db_default="")
 
     meeting_release = models.CharField(max_length=8, choices=MEETING_RELEASE_CHOICES, default="manual")
     meeting_published = models.BooleanField(default=False)
