@@ -125,7 +125,7 @@ class ProfileTests(TestCase):
             show_age=False, show_gender=False, show_tags=False, industry=industry, income="1000+",
         )
         response = self.client.get(reverse("accounts:user_detail", args=[other.username]))
-        for private in ("非公開業種テスト", "非公開タグテスト", "1000万円以上", "30代", "女性"):
+        for private in ("非公開業種テスト", "非公開タグテスト", "1000万円以上", other.age_label, "女性"):
             self.assertNotContains(response, private)
         self.client.post(self.edit, full_form(self.user.username) | {"user": other.pk, "id": other.profile.pk})
         other.refresh_from_db()

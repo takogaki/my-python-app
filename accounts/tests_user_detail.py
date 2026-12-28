@@ -35,7 +35,7 @@ class PublicProfileTests(TestCase):
         self.owner.email = "owner-private@example.test"
         self.owner.save(update_fields=["verification_status", "email"])
         response = self.client.get(self.url)
-        for value in ("公開の自己紹介", "東京都", "30代", "女性", "公開称号", "本人確認済み"):
+        for value in ("公開の自己紹介", "東京都", f"{self.owner.get_age()}歳", "女性", "公開称号", "本人確認済み"):
             self.assertContains(response, value)
         for value in ("internal-industry-marker", "internal-job-marker", "13101", "owner-private@example.test",
                       "1000万円以上", "ときどき吸う", "恋愛・出会い", "プロフィール達成率", "SPIRITを受け取る"):
@@ -46,7 +46,7 @@ class PublicProfileTests(TestCase):
 
         Profile.objects.filter(user=self.owner).update(show_bio=False, show_age=False, show_gender=False, show_region=False)
         updated = self.client.get(self.url)
-        for value in ("公開の自己紹介", "東京都", "30代", "女性", "基本プロフィール", "自己紹介"):
+        for value in ("公開の自己紹介", "東京都", f"{self.owner.get_age()}歳", "女性", "基本プロフィール", "自己紹介"):
             self.assertNotContains(updated, value)
         self.assertNotContains(self.client.get(reverse("accounts:user_list")), "公開の自己紹介")
 
@@ -56,7 +56,8 @@ class PublicProfileTests(TestCase):
         self.owner.save(update_fields=["birth_date", "gender"])
         RecruitPreference.objects.filter(user=self.owner).update(residence_prefecture="legacy-private-address")
         response = self.client.get(self.url)
-        for value in ("基本プロフィール", "自己紹介", "legacy-private-address"):
+        self.assertContains(response, "年齢未設定")
+        for value in ("自己紹介", "legacy-private-address"):
             self.assertNotContains(response, value)
 
     def test_shared_tags_require_both_public_and_active_valid_levels(self):
@@ -122,7 +123,7 @@ class PublicProfileTests(TestCase):
         url = reverse("accounts:user_list")
         response = self.client.get(url)
         self.assertContains(response, visible.name)
-        for value in (inactive.name, "hidden-list-marker", "legacy-private-region", "30代", "女性"):
+        for value in (inactive.name, "hidden-list-marker", "legacy-private-region", f"{self.owner.get_age()}歳", "女性"):
             self.assertNotContains(response, value)
         Profile.objects.filter(user=self.owner).update(show_tags=False, show_region=False)
         RecruitPreference.objects.filter(user=self.owner).update(residence_prefecture="東京都")
@@ -234,7 +235,7 @@ class PublicProfileTests(TestCase):
         self.client.get(reverse("accounts:user_list"))
         response = self.client.get(self.url)
         self.assertEqual(dict(response.context["public_profile"]["facts"]), {
-            "年代": "30代", "居住地域": "東京都", "職業": job.name, "業種": industry.name, "飲酒": "ときどき飲む",
+            "年齢": f"{self.owner.get_age()}歳", "居住地域": "東京都", "職業": job.name, "業種": industry.name, "飲酒": "ときどき飲む",
             "喫煙": "吸わない", "年収": "500〜699万円", "利用目的": "仕事相談",
         })
         self.assertNotContains(response, "女性")
@@ -249,7 +250,7 @@ class PublicProfileTests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.context["public_profile"]["facts"], [("性別", "女性")])
         self.assertIn("no-store", response.headers["Cache-Control"])
-        for text in (job.name, industry.name, "東京都", "30代", "ときどき飲む", "吸わない", "500〜699万円", "仕事相談"):
+        for text in (job.name, industry.name, "東京都", f"{self.owner.get_age()}歳", "ときどき飲む", "吸わない", "500〜699万円", "仕事相談"):
             self.assertNotContains(response, text)
 
     def test_declined_values_and_old_draft_are_handled(self):

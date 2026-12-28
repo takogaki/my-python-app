@@ -1,5 +1,5 @@
 {% extends "base/diary_base.html" %}
-{% load static %}
+{% load static profile_age %}
 
 {% block title %}みんな｜SPIRYTUS{% endblock %}
 
@@ -73,8 +73,8 @@
                     </div>
 
                     <div class="discovery-meta">
-                        {% if user.public_age_band or user.public_gender %}
-                            {% if user.public_age_band %}<span>{{ user.public_age_band }}</span>{% endif %}
+                        {% visible_age request user as displayed_age %}{% if displayed_age or user.public_gender %}
+                            {% if displayed_age %}<span>{{ displayed_age }}</span>{% endif %}
                             {% if user.public_gender %}<span>{{ user.public_gender }}</span>{% endif %}
                         {% endif %}
                         {% if user.profile.show_region and "residence" not in user.profile.declined_fields and user.discovery_region %}

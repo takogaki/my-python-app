@@ -1,3 +1,4 @@
+from datetime import date
 from django.utils import timezone
 from django.contrib.auth.models import AbstractUser
 from django.db import models
@@ -111,23 +112,16 @@ class CustomUser(AbstractUser):
     # 年齢
     # =========================
     def get_age(self):
-        if not self.birth_date:
-            return None
         today = timezone.localdate()
+        if type(self.birth_date) is not date or self.birth_date > today:
+            return None
         age = today.year - self.birth_date.year
-        if (today.month, today.day) < (self.birth_date.month, self.birth_date.day):
-            age -= 1
-        return age
+        return age - ((today.month, today.day) < (self.birth_date.month, self.birth_date.day))
 
     @property
-    def profile_age_band(self):
+    def age_label(self):
         age = self.get_age()
-        return f"{age // 10 * 10}代" if age is not None and age >= 0 else ""
-
-    @property
-    def public_age_band(self):
-        profile = getattr(self, "profile", None)
-        return self.profile_age_band if profile and profile.show_age else ""
+        return f"{age}歳" if age is not None else "年齢未設定"
 
     @property
     def public_gender(self):

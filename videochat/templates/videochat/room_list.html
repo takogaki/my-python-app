@@ -1,5 +1,5 @@
 {% extends "base/diary_base.html" %}
-{% load static %}
+{% load static profile_age %}
 
 {% block title %}
 ライブ中の話し場｜SPIRYTUS
@@ -38,8 +38,8 @@
                             <a href="{% url 'accounts:user_detail' room.host.username %}" class="host-name-link">
                             {{ room.host.username }}<br>
                             </a>
-                            {% if room.host.public_gender or room.host.public_age_band %}
-                            <small style="color: #666;">{{ room.host.public_gender }} {{ room.host.public_age_band }}</small>
+                            {% visible_age request room.host as displayed_age %}{% if room.host.public_gender or displayed_age %}
+                            <small style="color: #666;">{{ room.host.public_gender }} {{ displayed_age }}</small>
                             {% endif %}
                         </span>
                     </p>

@@ -274,7 +274,7 @@ class UserDetailView(DetailView):
             ).exists()
         )
 
-        bio, demographics, facts = public_profile_values(user, profile)
+        bio, demographics, facts = public_profile_values(self.request, user, profile)
 
         shared_ids = set()
         public_tags = published_profile_tags(profile).order_by(

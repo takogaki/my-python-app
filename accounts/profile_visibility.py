@@ -6,7 +6,7 @@ from .profile_progress import residence
 PUBLIC_PROFILE_LABELS = {
     "show_bio": "自己紹介を公開する",
     "show_gender": "性別を公開する",
-    "show_age": "年代を公開する",
+    "show_age": "年齢（満年齢）をログインユーザーに公開する",
     "show_region": "居住地域（都道府県）を公開する",
     "show_job": "職業を公開する",
     "show_industry": "業種を公開する",
@@ -18,15 +18,37 @@ PUBLIC_PROFILE_LABELS = {
 }
 
 
-def public_profile_values(user, profile):
+def visible_age(request, user):
+    """Only for existing profile surfaces. Never use this to authorize actions."""
+    viewer = getattr(request, "user", None)
+    if not viewer or not viewer.is_authenticated or not viewer.is_active:
+        return ""
+    if not user or not user.is_active or not getattr(getattr(user, "profile", None), "show_age", False):
+        return ""
+    if viewer.pk != user.pk:
+        if not hasattr(request, "_age_blocks"):
+            from videos.models import RecruitBlock
+            from django.db.models import Q
+
+            pairs = RecruitBlock.objects.filter(
+                Q(blocker_id=viewer.pk) | Q(blocked_id=viewer.pk)
+            ).values_list("blocker_id", "blocked_id")
+            request._age_blocks = {b if a == viewer.pk else a for a, b in pairs}
+        if user.pk in request._age_blocks:
+            return ""
+    request._contains_age = True
+    return user.age_label
+
+
+def public_profile_values(request, user, profile):
     if profile is None:
         return "", [], []
 
     declined = set(profile.declined_fields)
-    age, gender = user.public_age_band, user.public_gender
+    age, gender = visible_age(request, user), user.public_gender
     area = residence(user) if profile.show_region and "residence" not in declined else ""
     demographics = [(name, value) for name, value in (
-        ("年代", age), ("性別", gender), ("居住地域", area if area in PREFECTURES else ""),
+        ("年齢", age), ("性別", gender), ("居住地域", area if area in PREFECTURES else ""),
     ) if value]
     facts = list(demographics)
 

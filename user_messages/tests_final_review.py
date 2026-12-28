@@ -101,7 +101,7 @@ class SocketReviewTests(TransactionTestCase):
     def setUp(self):
         users = get_user_model().objects
         self.staff = users.create_user(username="host", is_staff=True, is_active=True)
-        self.viewer = users.create_user(username="viewer", is_staff=True, is_active=True)
+        self.viewer = users.create_user(username="viewer", is_staff=True, is_active=True, birth_date="1995-03-05")
 
     @patch.dict(os.environ, {"RENDER": "true"})
     async def test_room_access(self):
@@ -137,7 +137,10 @@ class SocketReviewTests(TransactionTestCase):
                 self.assertTrue((await client.connect())[0])
             await database_sync_to_async(notify_inbox)(self.viewer.pk)
             for client in clients[:2]:
-                self.assertEqual((await client.receive_json_from())["event"], "inbox_changed")
+                payload = await client.receive_json_from()
+                self.assertEqual(payload["event"], "inbox_changed")
+                self.assertNotIn("birth_date", str(payload))
+                self.assertNotIn("1995-03-05", str(payload))
             self.assertTrue(await clients[2].receive_nothing(timeout=0.2))
         finally:
             for client in clients:

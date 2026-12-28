@@ -1,5 +1,5 @@
 {% extends "base/diary_base.html" %}
-{% load static %}
+{% load static profile_age %}
 
 {% block title %}ライクされた｜SPIRYTUS{% endblock %}
 
@@ -34,8 +34,8 @@
                 <div class="profile-header">
                     <div class="name">
                         {{ user.username }}
-                        {% if user.public_age_band %}
-                        <span class="age">{{ user.public_age_band }}</span>
+                        {% visible_age request user as displayed_age %}{% if displayed_age %}
+                        <span class="age">{{ displayed_age }}</span>
                         {% endif %}
                     </div>
             

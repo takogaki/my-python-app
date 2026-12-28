@@ -1,3 +1,4 @@
+{% load profile_age %}
 <div class="user-card">
 
     <!-- プロフ画像 -->
@@ -9,8 +10,8 @@
     <div class="user-info">
         <div class="user-name">
             {{ user.username }}
-            {% if user.public_age_band %}
-            ({{ user.public_age_band }})
+            {% visible_age request user as displayed_age %}{% if displayed_age %}
+            ({{ displayed_age }})
             {% endif %}
         </div>
 

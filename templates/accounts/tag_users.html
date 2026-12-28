@@ -1,5 +1,5 @@
 {% extends "base/diary_base.html" %}
-{% load static %}
+{% load static profile_age %}
 
 {% block title %}タグ一致｜SPIRYTUS{% endblock %}
 
@@ -39,7 +39,7 @@
                     <span class="kyc-badge gray">未認証</span>
                     {% endif %}
 
-                    {% if user.public_age_band %}, {{ user.public_age_band }}{% endif %}
+                    {% visible_age request user as displayed_age %}{% if displayed_age %}, {{ displayed_age }}{% endif %}
                 </h2>
 
                 {% if user.public_gender %}
