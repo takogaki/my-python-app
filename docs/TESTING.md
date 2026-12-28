@@ -81,3 +81,8 @@ python manage.py test user_messages videos accounts blog myproject --settings=my
 ### 本番反映の事前確認（2026-12-16 JST）
 
 本番候補を隔離PostgreSQL・Redisで検証。実配備後検証は本番が未反映のため対象外。試験条件と件数は同梱CODE_CHANGES.md。
+
+
+## 募集検索 v1.0（2026-12-28）
+
+実装基準SHA `bc80493b80b6405bad405e7e282e3a932d201ffa`。ローカルの隔離PostgreSQL 18.7・Redisで346件（成功341、失敗0、スキップ5）。SQLiteの新規回帰6件とNode.jsの既存18件成功。Chromeの静的画面確認は架空データと外部通信遮断、JavaScript無効で360/390/430/768/1280px。

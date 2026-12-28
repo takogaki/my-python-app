@@ -539,3 +539,8 @@ Django URLconf を静的抽出。HTTP のマウント先は `myproject/urls.py`�
 ### 募集の総合改善（2026-12-16 JST）
 
 募集編集の入力検証失敗はフォームをHTTP 400で再表示。既存URLとPOSTキーは維持。通知WebSocketに内容を含まない recruit_notification を追加。
+
+
+## 募集検索 v1.0（2026-12-28）
+
+実装基準SHA `bc80493b80b6405bad405e7e282e3a932d201ffa`。既存FeedのGET mode=recruits に検索パラメーターを追加。既存のAPI・URLパス・WebSocketプロトコルに変更なし。オンライン参加情報は既存の認可付き集合場所画面でのみ配信。

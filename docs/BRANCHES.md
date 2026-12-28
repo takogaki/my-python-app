@@ -356,3 +356,8 @@ codex/recruit-apply-fix はステージング 9030c8ddc0fdbbcfec57b67e359c442762
 ### 本番反映の事前確認（2026-12-16 JST）
 
 本番候補は独立ブランチ codex/recruit-production-integration。基準mainは 1bcaed675ebfd3014c13e7ae4a61d4c6a7a45fd5。ステージングは 727ee115f120905ee029ef8f5023087d196be9ec。
+
+
+## 募集検索 v1.0（2026-12-28）
+
+実装基準SHA `bc80493b80b6405bad405e7e282e3a932d201ffa`。codex/feed-recruit-search-v1 は本番Live f24d8d0a6127c9afb4f3df7fd2b947cd357e872e を起点とするローカル候補。調査時のGitHub main は 6fd43a9c8ad7edeafdf92409ededb0670907a1ef、ステージングLiveは 31adddb7a986275f6c5c6e895b22ca20325def8a。
