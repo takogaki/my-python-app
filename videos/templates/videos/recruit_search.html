@@ -34,10 +34,10 @@
                 <label><input type="checkbox" name="category" value="{{ key }}" {% if selected %}checked{% endif %}><span><b aria-hidden="true">{{ icon }}</b>{{ label }}</span></label>
                 {% endfor %}
             </div>
+            <label>{{ form.subcategory.label }}{{ form.subcategory }}</label>
         </fieldset>
         </details>
         <div class="recruit-search-quick">
-            <label>{{ form.subcategory.label }}{{ form.subcategory }}</label>
             <label>{{ form.day.label }}{{ form.day }}</label>
             {% if request.user.is_authenticated %}<label class="recruit-search-eligible">{{ form.eligible }} {{ form.eligible.label }}</label>{% endif %}
         </div>

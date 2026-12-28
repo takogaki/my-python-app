@@ -2,7 +2,7 @@
     const page = document.querySelector(".recruit-search-page");
     if (!page) return;
     const form = page.querySelector(".recruit-search-form");
-    const details = form.querySelector("details");
+    const details = form.querySelector(".recruit-search-details");
     const panel = details.querySelector(".recruit-search-filters");
     const dialog = form.querySelector("dialog");
 
