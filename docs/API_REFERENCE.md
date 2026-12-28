@@ -559,3 +559,8 @@ Django URLconf を静的抽出。HTTP のマウント先は `myproject/urls.py`�
 ## 募集検索 v1.0 最終品質修正・ステージング準備
 
 実装SHA `c4ccee217d28b96714057102294ef89f58d10f81`。URL、DB、API、環境変数、外部依存に変更なし。並び替えはJS対応時に同じ検索フォームで送信し、JS無効時は適用ボタンを使用。
+
+
+## 募集検索 v1.0 ステージング環境整備
+
+保守ASGIでGET/HEAD /_stage/healthのみ、対象サービスIDとホスト一致時に空の200。通常HTTPは503、WSは接続前1013、WSGIは503。

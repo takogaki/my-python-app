@@ -101,3 +101,8 @@ python manage.py test user_messages videos accounts blog myproject --settings=my
 ## 募集検索 v1.0 最終品質修正・ステージング準備
 
 実装SHA `c4ccee217d28b96714057102294ef89f58d10f81`。隔離PostgreSQL・Redisで355件成功、スキップ0。JS18件成功。Chrome5幅のライト・ダーク、390/1280pxの検索・戻る・モーダル、390pxの独自背景を検証。実機・実環境は未実施。
+
+
+## 募集検索 v1.0 ステージング環境整備
+
+独立保守unittest 4件成功。隔離PostgreSQL・Redisで0026・0027適用、架空募集と承認・通知保持、保守時遮断、復帰後の失効認可を確認。Render未検証。
