@@ -91,3 +91,8 @@ python manage.py test user_messages videos accounts blog myproject --settings=my
 ## 募集検索 v1.0 最終レビュー対応
 
 隔離PostgreSQL・Redisの全350件成功、スキップ0。SQLite募集100件（先行実行、93成功・7スキップ）、最終検索10件成功、既存JavaScript18件成功。Chrome JS有効のライト・ダーク各5幅で横はみ出しなし。
+
+
+## 募集検索 v1.0 本番公開準備
+
+隔離PostgreSQL/Redisの354件成功。SQLiteは105件中98成功・7スキップ（行ロック依存）。既存JS18件成功。保守候補へのHTTP・WS遮断と復帰を架空データで確認。

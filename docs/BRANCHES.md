@@ -366,3 +366,8 @@ codex/recruit-apply-fix はステージング 9030c8ddc0fdbbcfec57b67e359c442762
 ## 募集検索 v1.0 最終レビュー対応
 
 codex/feed-recruit-search-v1でローカル改善。照合時のGitHub main、Render本番・ステージングLiveは前回どおり。GitHub比較上、ステージングと本番は分岐し、表示対象の差分にマイグレーションファイルなし。実配備時にDB履歴も再確認。
+
+
+## 募集検索 v1.0 本番公開準備
+
+候補ブランチcodex/feed-recruit-search-v1。安全な保守候補codex/feed-recruit-search-v1-rollbackのSHAは486a1745e4d8a2c74ecd011a1ee236dfe2d62635。

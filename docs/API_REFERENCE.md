@@ -549,3 +549,8 @@ Django URLconf を静的抽出。HTTP のマウント先は `myproject/urls.py`�
 ## 募集検索 v1.0 最終レビュー対応
 
 既存Feedルートの検索送信にCSRF付きPOSTを利用。公開検索はGETで参照可能。既存のお気に入り、募集API・WebSocketのURLを再利用。
+
+
+## 募集検索 v1.0 本番公開準備
+
+既存の募集URLを維持。限定募集の認可失効は非公開HTTPで404、チャットソケットは4003。保守候補ではサービス全HTTPが503で、WebSocketは1013で拒否。

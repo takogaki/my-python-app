@@ -286,3 +286,8 @@ GitHub main はユーザー探索カード、公開自己紹介のシート表�
 ## 募集検索 v1.0 最終レビュー対応
 
 ローカル実装0d29d35c80ee8b53b082a7a92cd11ad179041d3e。レビュー対象07b98cca16945eeb48daa5e3d11046aaecf80288。実装起点f24d8d0a6127c9afb4f3df7fd2b947cd357e872e。
+
+
+## 募集検索 v1.0 本番公開準備
+
+アプリ実装c3f7eb3ebf9b83d66280d77a1be728b9f9ae9a56。GitHub main 6fd43a9c8ad7edeafdf92409ededb0670907a1ef、本番Live f24d8d0a6127c9afb4f3df7fd2b947cd357e872e、ステージングLive 31adddb7a986275f6c5c6e895b22ca20325def8aを読み取り確認。
