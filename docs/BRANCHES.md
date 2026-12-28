@@ -361,3 +361,8 @@ codex/recruit-apply-fix はステージング 9030c8ddc0fdbbcfec57b67e359c442762
 ## 募集検索 v1.0（2026-12-28）
 
 実装基準SHA `bc80493b80b6405bad405e7e282e3a932d201ffa`。codex/feed-recruit-search-v1 は本番Live f24d8d0a6127c9afb4f3df7fd2b947cd357e872e を起点とするローカル候補。調査時のGitHub main は 6fd43a9c8ad7edeafdf92409ededb0670907a1ef、ステージングLiveは 31adddb7a986275f6c5c6e895b22ca20325def8a。
+
+
+## 募集検索 v1.0 最終レビュー対応
+
+codex/feed-recruit-search-v1でローカル改善。照合時のGitHub main、Render本番・ステージングLiveは前回どおり。GitHub比較上、ステージングと本番は分岐し、表示対象の差分にマイグレーションファイルなし。実配備時にDB履歴も再確認。

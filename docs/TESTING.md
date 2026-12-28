@@ -86,3 +86,8 @@ python manage.py test user_messages videos accounts blog myproject --settings=my
 ## 募集検索 v1.0（2026-12-28）
 
 実装基準SHA `bc80493b80b6405bad405e7e282e3a932d201ffa`。ローカルの隔離PostgreSQL 18.7・Redisで346件（成功341、失敗0、スキップ5）。SQLiteの新規回帰6件とNode.jsの既存18件成功。Chromeの静的画面確認は架空データと外部通信遮断、JavaScript無効で360/390/430/768/1280px。
+
+
+## 募集検索 v1.0 最終レビュー対応
+
+隔離PostgreSQL・Redisの全350件成功、スキップ0。SQLite募集100件（先行実行、93成功・7スキップ）、最終検索10件成功、既存JavaScript18件成功。Chrome JS有効のライト・ダーク各5幅で横はみ出しなし。
