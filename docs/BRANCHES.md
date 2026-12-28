@@ -371,3 +371,8 @@ codex/feed-recruit-search-v1でローカル改善。照合時のGitHub main、Re
 ## 募集検索 v1.0 本番公開準備
 
 候補ブランチcodex/feed-recruit-search-v1。安全な保守候補codex/feed-recruit-search-v1-rollbackのSHAは486a1745e4d8a2c74ecd011a1ee236dfe2d62635。
+
+
+## 募集検索 v1.0 最終品質修正・ステージング準備
+
+実装SHA `c4ccee217d28b96714057102294ef89f58d10f81`。今回の起点は96e14a49f87c1b597697231021709c1186747026。GitHub main 6fd43a9c8ad7edeafdf92409ededb0670907a1ef、本番Live f24d8d0a6127c9afb4f3df7fd2b947cd357e872e、ステージングLive 31adddb7a986275f6c5c6e895b22ca20325def8aを再確認。保守候補486a1745e4d8a2c74ecd011a1ee236dfe2d62635。
