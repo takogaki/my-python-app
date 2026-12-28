@@ -24,6 +24,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from accounts.models import Job, JobCategory, Profile, Tag
@@ -36,7 +37,7 @@ from myproject.staging_storage import StagingQuotaExceeded
 
 from . import staging_media
 from .context_processors import unread_recruit_messages
-from .forms import RecruitFieldsForm
+from .forms import RecruitFieldsForm, SearchableRecruitFieldsForm
 from .models import (
     PostVideo, PostVideoComment, PostVideoImage, PostVideoLike, Recruit, RecruitBlock,
     RecruitChatMessage, RecruitChatRead, RecruitChatRoom, RecruitFavorite, RecruitParticipant,
@@ -70,6 +71,8 @@ logger = logging.getLogger(__name__)
 def can_apply_with_profile(user, recruit):
     if user.pk == recruit.user_id:
         return True
+    if recruit.verified_only and not user.is_verified:
+        return False
     if recruit.audience_mode in ("none", "preferred"):
         return True
     profile = getattr(user, "profile", None)
@@ -153,7 +156,19 @@ def feed(request):
                 key: request.GET[key][:40] for key in keys if request.GET.get(key)
             }
 
-    recruit_only = mode in ("recruits", "nearby")
+    legacy_search = any(key in request.GET for key in (
+        "matching", "favorites", "capacity", "remaining", "available", "occupation_match", "industry_match", "tag_match",
+    )) or request.GET.get("sort") == "match" or request.GET.get("day") == "now"
+    # The old location picker submitted a municipality scoped to its prefecture.
+    legacy_city = "search_version" not in request.GET and bool(
+        request.GET.get("prefecture") and request.GET.get("municipality")
+    ) and len(request.GET.getlist("prefecture")) == len(request.GET.getlist("municipality")) == 1
+    if mode == "recruits" and not (legacy_search or legacy_city):
+        from .recruit_search import search_recruits
+
+        return search_recruits(request)
+
+    recruit_only = mode in ("nearby", "recruits")
     filters = request.GET.copy()
     filters.pop("residence", None)
     if mode == "nearby" and request.GET.get("residence") == "1" and request.user.is_authenticated:
@@ -186,7 +201,7 @@ def feed(request):
         recruits = with_target_requirements(discover_recruits(request.user)).select_related(
             "user", "user__profile",
         ).defer(
-            "place", "latitude", "longitude",
+            "place", "latitude", "longitude", "online_join_details",
         ).annotate(approved_total=Coalesce(Subquery(approved), Value(0)))
         if request.user.is_authenticated:
             recruits = with_viewer_state(recruits, request.user)
@@ -198,6 +213,8 @@ def feed(request):
             recruits = filter_recruits(recruits, filters, request.user)
             if request.GET.get("eligible") == "1":
                 recruits = eligible_recruits(recruits, request.user)
+                if not getattr(request.user, "is_verified", False):
+                    recruits = recruits.filter(verified_only=False)
 
     params = filters.copy()
     params.pop("page", None)
@@ -540,6 +557,13 @@ def read_recruit_fields(request, *, new_recruit=False):
             for name, errors in form.errors.items()
         })
     fields = form.cleaned_data
+    if fields["verified_only"] and not request.user.is_verified:
+        raise ValidationError({"verified_only": "本人確認済みの募集主だけが設定できます。"})
+    # Clients that predate these controls must not clear existing metadata on edit.
+    if not new_recruit and "search_fields" not in post:
+        for name in SearchableRecruitFieldsForm.base_fields:
+            if name not in post:
+                fields.pop(name, None)
     if not fields["image"]:
         fields.pop("image")
     residence = post.get("required_residence_prefecture", "")
@@ -631,6 +655,7 @@ def render_recruit_save_failure(request, template, context):
 
 @never_cache
 @login_required
+@sensitive_post_parameters("online_join_details")
 def recruit_create(request):
     draft_key = f"recruit-draft:{request.user.pk}"
     def render_create(initial, token, errors=(), status=200, invalid_fields=(), field_errors=None):
@@ -713,6 +738,7 @@ def recruit_create(request):
 
 @never_cache
 @login_required
+@sensitive_post_parameters("online_join_details")
 def recruit_edit(request, pk):
     queryset = Recruit.objects.filter(user=request.user)
     recruit = get_object_or_404(queryset, pk=pk)
@@ -771,6 +797,8 @@ def recruit_edit(request, pk):
             if time_changed or location_changed or recruit.meeting_release != fields["meeting_release"]:
                 fields["meeting_published"] = False
                 fields["meeting_notification_sent"] = False
+            if recruit.subcategory and "subcategory" not in fields and fields["category"] != recruit.category:
+                fields["subcategory"] = ""
             for name, value in fields.items():
                 setattr(recruit, name, value)
             recruit.status = "full" if approved_count >= recruit.max_people else "open"
@@ -1111,6 +1139,7 @@ def recruit_meeting(request, pk):
         meeting_url = f"https://www.google.com/maps/search/?{query}"
     response = HttpResponse(render_to_string("videos/recruit_meeting.html", {
         "place": recruit.place, "meeting_url": meeting_url, "recruit_id": recruit.pk,
+        "online": recruit.event_format == "online", "online_join_details": recruit.online_join_details,
     }))
     response["Referrer-Policy"] = "no-referrer"
     response["X-Robots-Tag"] = "noindex, nofollow"

@@ -1,0 +1,86 @@
+{% extends "base/diary_base.html" %}
+{% load static %}
+{% block title %}募集を探す｜SPIRYTUS{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'videos/css/recruit_search.css' %}">{% endblock %}
+{% block body %}
+<main class="recruit-search-page">
+    <nav class="recruit-search-nav" aria-label="Feedの表示">
+        <a href="{% url 'feed' %}?mode=all">すべて</a>
+        <a href="{% url 'feed' %}?mode=posts">Feedのみ</a>
+        <a href="{% url 'feed' %}?mode=recruits" aria-current="page">募集のみ</a>
+    </nav>
+    <h1>募集を探す</h1>
+    {% if request.user.is_authenticated %}<a class="recruit-search-create" href="{% url 'recruit_create' %}">＋ 新しく募集する</a>{% endif %}
+    <form method="get" action="{% url 'feed' %}" class="recruit-search-form">
+        <input type="hidden" name="mode" value="recruits">
+        <input type="hidden" name="search_version" value="1">
+        <div class="recruit-search-query"><label for="{{ form.q.id_for_label }}">キーワード</label>
+        {{ form.q }}<button type="submit">検索</button></div>
+        {% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
+        <div class="recruit-search-quick">
+            <label>{{ form.category.label }}{{ form.category }}</label>
+            <label>{{ form.day.label }}{{ form.day }}</label>
+            <label>{{ form.prefecture.label }}{{ form.prefecture }}</label>
+            {% if request.user.is_authenticated %}<label>{{ form.eligible }} {{ form.eligible.label }}</label>{% endif %}
+        </div>
+        <details>
+            <summary>詳細絞り込み{% if chips %}（{{ chips|length }}件）{% endif %}</summary>
+            <div class="recruit-search-fields">
+                {% for field in form %}
+                    {% if field.name != "q" and field.name != "category" and field.name != "day" and field.name != "prefecture" and field.name != "eligible" and field.name != "sort" %}
+                        {% if request.user.is_authenticated or field.name != "application" %}
+                        <label for="{{ field.id_for_label }}">{{ field.label }}{{ field }}</label>
+                        {% endif %}
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </details>
+        <div class="recruit-search-results">
+            <strong aria-live="polite">{{ page.paginator.count }}件</strong>
+            <label for="{{ form.sort.id_for_label }}">並び替え</label>{{ form.sort }}
+            <button type="submit">条件を適用</button>
+            <a href="{% url 'feed' %}?mode=recruits">条件をリセット</a>
+        </div>
+    </form>
+    {% if chips %}<nav class="recruit-search-results" aria-label="適用中の条件">
+        {% for label, query in chips %}<a href="?{{ query }}" aria-label="{{ label }}を解除">{{ label }} ×</a>{% endfor %}
+    </nav>{% endif %}
+    <section class="recruit-search-cards" aria-label="募集一覧">
+        {% for item in feed_items %}
+        {% if item.type == "ad" %}
+        <aside class="recruit-search-card"><p>{{ item.data.name }}</p>{{ item.data.html|safe }}</aside>
+        {% else %}{% with recruit=item.data %}
+        <article class="recruit-search-card" id="recruit-{{ recruit.pk }}">
+            <div class="recruit-search-labels">
+                <span>{{ recruit.get_category_display }}{% if recruit.subcategory %} · {{ recruit.get_subcategory_display }}{% endif %}</span>
+                <span>{{ recruit.search_status_label }}</span>
+                {% if recruit.verified_only %}<span>本人確認済み限定</span>{% endif %}
+            </div>
+            <h2><a href="{% url 'recruit_detail' recruit.pk %}">{{ recruit.title }}</a></h2>
+            <p class="recruit-search-description">{{ recruit.description|truncatechars:140 }}</p>
+            <dl>
+                <div><dt>開催</dt><dd>{% if recruit.start_time %}{{ recruit.start_time|date:"n月j日 H:i" }}{% else %}日時未定{% endif %}</dd></div>
+                <div><dt>エリア</dt><dd>{% if recruit.event_format == "online" %}オンライン{% else %}{{ recruit.public_area|default:"未設定" }} {{ recruit.public_municipality }}{% endif %}</dd></div>
+                {% if recruit.expires_at %}<div><dt>応募締切</dt><dd>{{ recruit.expires_at|date:"n月j日 H:i" }}</dd></div>{% endif %}
+                <div><dt>参加費</dt><dd>{% if recruit.budget_yen == 0 %}無料{% elif recruit.budget_yen %}約{{ recruit.budget_yen }}円／人{% elif recruit.budget_state == "undecided" %}予算未定{% else %}予算未登録{% endif %}</dd></div>
+                <div><dt>{% if recruit.event_capacity == None %}応募枠{% else %}イベント全体{% endif %}</dt><dd>{% if recruit.event_capacity == None %}承認済み {{ recruit.approved_count }} / {{ recruit.max_people }}人{% else %}参加確定 {{ recruit.event_confirmed }} / {{ recruit.event_capacity }}人{% endif %} · 残り{{ recruit.remaining_count }}枠</dd></div>
+            </dl>
+            <progress value="{{ recruit.approved_count }}" max="{{ recruit.max_people }}" aria-label="承認済み応募者数"></progress>
+            {% if recruit.target_gender != "all" or recruit.has_job_requirements or recruit.has_tag_requirements or recruit.required_age_bands %}
+            <p>{% if recruit.target_gender != "all" %}{{ recruit.get_target_gender_display }}{% endif %}{% if recruit.required_age_bands %} 年齢条件あり{% endif %}{% if recruit.has_job_requirements %} 職業条件あり{% endif %}{% if recruit.has_tag_requirements %} 趣味条件あり{% endif %}</p>
+            {% endif %}
+            <footer><span><img class="recruit-search-avatar" src="{{ recruit.user.get_profile_image }}" alt="" loading="lazy"> {{ recruit.user.username }}{% if recruit.user.is_verified %} · 募集主は本人確認済み{% endif %}</span>
+            {% if recruit.viewer_status_label %}<span>{{ recruit.viewer_status_label }}</span>{% endif %}
+            <a href="{% url 'recruit_detail' recruit.pk %}">詳細を見る</a></footer>
+        </article>
+        {% endwith %}{% endif %}
+        {% empty %}
+        <p>条件に合う募集はありません。条件を変更するか、<a href="{% url 'feed' %}?mode=recruits">絞り込みを解除</a>してください。</p>
+        {% endfor %}
+    </section>
+    <nav class="recruit-search-results" aria-label="募集ページ">
+        {% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}">前の20件</a>{% endif %}
+        {% if page.has_next %}<a href="?{{ query }}&amp;page={{ page.next_page_number }}">次の20件</a>{% endif %}
+    </nav>
+</main>
+{% endblock %}

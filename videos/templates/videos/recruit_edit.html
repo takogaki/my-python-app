@@ -1,5 +1,5 @@
 {% extends "base/diary_base.html" %}
-{% load static %}
+{% load static recruit_search_fields %}
 
 {% block title %}
 募集を編集｜{{ recruit.title }}｜SPIRYTUS
@@ -140,6 +140,7 @@
             <small>市区町村は<a href="https://www.digital.go.jp/policies/base_registry_address" rel="noreferrer">デジタル庁の市区町村マスター</a>を加工して使用しています。</small>
 
             {% include "videos/recruit_schedule.html" %}
+            {% recruit_search_fields %}
 
                 <div class="recruit-edit-field">
 

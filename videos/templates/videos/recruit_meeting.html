@@ -10,14 +10,18 @@
 <body class="recruit-detail-body">
     <main class="recruit-detail-container" id="private-meeting">
         <section class="recruit-info-card">
-            <h1>集合場所</h1>
+            <h1>{% if online %}オンライン参加情報{% else %}集合場所{% endif %}</h1>
             <p id="private-meeting-status" role="status" hidden>閲覧権限を確認しています…</p>
             <div id="private-meeting-details">
+            {% if online %}
+            {% if online_join_details %}<p>{{ online_join_details|linebreaksbr }}</p>{% else %}<p>オンライン参加情報はまだ登録されていません。</p>{% endif %}
+            {% else %}
             {% if place %}<p>{{ place }}</p>{% endif %}
             {% if meeting_url %}
                 <p><a href="{{ meeting_url }}" rel="noreferrer">Google マップで開く</a></p>
             {% endif %}
             {% if not place and not meeting_url %}<p>集合場所はまだ登録されていません。</p>{% endif %}
+            {% endif %}
             </div>
             <p>集合場所の情報は外部に共有しないでください。</p>
             <a href="{% url 'recruit_detail' recruit_id %}">募集詳細へ戻る</a>

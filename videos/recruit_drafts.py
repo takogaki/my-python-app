@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 
 
 DRAFT_FIELDS = {
+    "search_fields", "subcategory", "event_format", "host_attends", "budget_state", "budget_yen", "verified_only",
     "title", "category", "description", "prefecture", "municipality", "place",
     "latitude", "longitude", "start_time", "end_time", "expires_at", "max_people",
     "target_gender", "industry", "meeting_release", "requires_verification",
@@ -40,6 +41,14 @@ def copy_public_fields(recruit):
     draft = {name: [str(getattr(recruit, name))] for name in (
         "title", "category", "description", "industry", "max_people", "target_gender",
     )}
+    from .forms import SearchableRecruitFieldsForm
+
+    for name in SearchableRecruitFieldsForm.base_fields:
+        if name == "online_join_details":
+            continue
+        value = getattr(recruit, name)
+        if value is not None:
+            draft[name] = [str(value)]
     if recruit.target_gender != "all":
         draft["audience_mode"] = ["preferred" if recruit.audience_mode == "preferred" else "legacy"]
     draft["prefecture"] = [recruit.public_area]

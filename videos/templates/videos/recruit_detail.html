@@ -30,6 +30,7 @@ recruit-detail-body
         <span class="recruit-category">
             {{ recruit.get_category_display }}
         </span>
+        {% if recruit.verified_only %}<span>本人確認済み限定</span>{% endif %}
         <span class="recruit-lifecycle">{{ recruit.lifecycle_display }}</span>
 
         <h2>
@@ -125,7 +126,7 @@ recruit-detail-body
         {% endif %}
 
         {% if meeting_available %}
-        <p><a href="{% url 'recruit_meeting' recruit.id %}">集合場所を確認する</a></p>
+        <p><a href="{% url 'recruit_meeting' recruit.id %}">{% if recruit.event_format == "online" %}オンライン参加情報を確認する{% else %}集合場所を確認する{% endif %}</a></p>
         {% endif %}
 
         {% if request.user.is_authenticated and recruit.is_active and not recruit.is_moderated %}

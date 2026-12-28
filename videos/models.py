@@ -201,17 +201,25 @@ from .recruit_publication import MEETING_RELEASE_CHOICES, MEETING_WITHOUT_END_DU
 
 class Recruit(models.Model):
 
-    CATEGORY_CHOICES = [
-        ("drink", "飲み"),
-        ("food", "ご飯"),
-        ("karaoke", "カラオケ"),
-        ("cafe", "カフェ"),
-        ("sports", "スポーツ"),
-        ("game", "ゲーム"),
-        ("drive", "ドライブ"),
-        ("study", "勉強"),
-        ("other", "その他"),
-    ]
+    from .recruit_categories import CATEGORY_CHOICES, SUBCATEGORY_CHOICES
+
+    FORMAT_CHOICES = [("in_person", "対面開催"), ("online", "オンライン開催"), ("undecided", "開催形式未定")]
+    BUDGET_CHOICES = [("", "予算未登録"), ("undecided", "予算未定"), ("fixed", "金額指定（0円は無料）")]
+
+    subcategory = models.CharField(max_length=24, choices=SUBCATEGORY_CHOICES, blank=True, default="")
+    event_format = models.CharField(max_length=12, choices=FORMAT_CHOICES, blank=True, default="")
+    host_attends = models.BooleanField(null=True, blank=True)
+    budget_state = models.CharField(max_length=10, choices=BUDGET_CHOICES, blank=True, default="")
+    budget_yen = models.PositiveIntegerField(null=True, blank=True)
+    verified_only = models.BooleanField(default=False)
+
+    @property
+    def event_capacity(self):
+        return self.max_people + self.host_attends if self.host_attends is not None else None
+
+    @property
+    def event_confirmed(self):
+        return self.approved_count + self.host_attends if self.host_attends is not None else None
 
     STATUS_CHOICES = [
         ("open", "募集中"),
@@ -401,6 +409,8 @@ class Recruit(models.Model):
         from .recruit_areas import municipality_label
         return municipality_label(self.municipality, self.public_area)
 
+    online_join_details = models.TextField(max_length=500, blank=True, default="")
+
     meeting_release = models.CharField(max_length=8, choices=MEETING_RELEASE_CHOICES, default="manual")
     meeting_published = models.BooleanField(default=False)
     meeting_paused = models.BooleanField(default=False)
@@ -426,9 +436,24 @@ class Recruit(models.Model):
         cutoff = self.end_time or (self.start_time and self.start_time + MEETING_WITHOUT_END_DURATION)
         return cutoff is not None and cutoff <= now
 
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.subcategory and not self.subcategory.startswith(self.category + "-"):
+            raise ValidationError({"subcategory": "大カテゴリーに対応する小カテゴリーを選んでください。"})
+        if (self.budget_state == "fixed") != (self.budget_yen is not None):
+            raise ValidationError({"budget_yen": "金額指定を選んだ場合だけ参加費を入力してください。"})
+        if self.verified_only and self.user_id and not self.user.is_verified:
+            raise ValidationError({"verified_only": "本人確認済みの募集主だけが設定できます。"})
+
     class Meta:
         ordering = ["-created_at"]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(budget_state="fixed", budget_yen__isnull=False)
+                | models.Q(budget_state__in=("", "undecided"), budget_yen__isnull=True),
+                name="recruit_valid_budget",
+            ),
             models.UniqueConstraint(fields=["user", "creation_token"], name="unique_recruit_creation_token"),
         ]
         indexes = [

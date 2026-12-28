@@ -1,0 +1,27 @@
+.recruit-search-page { max-width: 70rem; margin-inline: auto; padding: 1rem 1rem 7rem; overflow-wrap: anywhere; }
+.recruit-search-page h1 { font-size: clamp(1.55rem, 4vw, 2.35rem); margin-block: 1rem .55rem; }
+.recruit-search-nav, .recruit-search-query, .recruit-search-results, .recruit-search-labels,
+.recruit-search-card footer { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
+.recruit-search-page :is(a, button, input, select, summary) { max-width: 100%; box-sizing: border-box; }
+.recruit-search-page :is(a, button, summary):focus-visible { outline: 2px solid #8567d8; outline-offset: 3px; }
+.recruit-search-page :is(button, .recruit-search-create, [aria-current=page]) {
+    background: #593c9a; color: #fff; border: 1px solid transparent; border-radius: .65rem; padding: .55rem .85rem; min-height: 44px;
+}
+.recruit-search-create { display: inline-flex; align-items: center; }
+.recruit-search-form { margin-block: 1rem; display: grid; gap: .9rem; }
+.recruit-search-form input[type=search] { flex: 1 1 12rem; min-width: 0; min-height: 44px; font-size: 1rem; }
+.recruit-search-quick, .recruit-search-fields, .recruit-search-cards { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.recruit-search-form label:not(.recruit-search-query label, .recruit-search-results label) { display: block; }
+.recruit-search-form select[multiple] { display: block; width: 100%; min-height: 4rem; }
+.recruit-search-form details { padding: .75rem; border: 1px solid currentColor; border-radius: .7rem; }
+.recruit-search-form summary { cursor: pointer; padding: .4rem 0; }
+.recruit-search-card { min-width: 0; padding: 1rem; border: 1px solid color-mix(in srgb, currentColor 24%, transparent); border-radius: .85rem; background: color-mix(in srgb, currentColor 4%, transparent); }
+.recruit-search-card h2 { font-size: 1.16rem; margin-block: .55rem; }
+.recruit-search-labels { font-size: .83rem; }
+.recruit-search-labels span { border-radius: 100px; padding: .2rem .55rem; background: color-mix(in srgb, #8567d8 22%, transparent); }
+.recruit-search-card dl { margin-block: .75rem; }
+.recruit-search-card dl div { display: grid; grid-template-columns: 5.8rem 1fr; gap: .4rem; }
+.recruit-search-card dd { margin: 0; }
+.recruit-search-card progress { width: 100%; accent-color: #8567d8; }
+.recruit-search-card footer { margin-top: .65rem; justify-content: space-between; }
+.recruit-search-avatar { width: 1.8rem; height: 1.8rem; border-radius: 50%; object-fit: cover; vertical-align: middle; }

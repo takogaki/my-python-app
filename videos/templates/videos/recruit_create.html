@@ -1,5 +1,5 @@
 {% extends "base/diary_base.html" %}
-{% load static %}
+{% load static recruit_search_fields %}
 
 {% block title %}
 新規募集を作成｜SPIRYTUS
@@ -38,6 +38,7 @@
             </div>
 
             {% include "videos/recruit_schedule.html" %}
+            {% recruit_search_fields %}
 
             <fieldset class="recruit-form-group">
                 <legend>公開開催エリア <small>任意</small></legend>
