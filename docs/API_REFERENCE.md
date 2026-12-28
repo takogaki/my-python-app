@@ -564,3 +564,8 @@ Django URLconf を静的抽出。HTTP のマウント先は `myproject/urls.py`�
 ## 募集検索 v1.0 ステージング環境整備
 
 保守ASGIでGET/HEAD /_stage/healthのみ、対象サービスIDとホスト一致時に空の200。通常HTTPは503、WSは接続前1013、WSGIは503。
+
+
+## 募集検索v1.0 ステージング構築の状態
+
+公開API・URL・スキーマに変更なし。ステージングでは既存のRedisなし時の接続拒否を利用。

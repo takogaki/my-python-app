@@ -106,3 +106,8 @@ python manage.py test user_messages videos accounts blog myproject --settings=my
 ## 募集検索 v1.0 ステージング環境整備
 
 独立保守unittest 4件成功。隔離PostgreSQL・Redisで0026・0027適用、架空募集と承認・通知保持、保守時遮断、復帰後の失効認可を確認。Render未検証。
+
+
+## 募集検索v1.0 ステージング構築の状態
+
+架空の継承REDIS_URLがあってもステージング専用設定で直接接続先が無効であることをローカルで確認。Render検証と隔離試験は区別。

@@ -381,3 +381,8 @@ codex/feed-recruit-search-v1でローカル改善。照合時のGitHub main、Re
 ## 募集検索 v1.0 ステージング環境整備
 
 機能基準9dc19e7ff6c664bb064509265aa07eef2337c0bb。旧保守486a1745e4d8a2c74ecd011a1ee236dfe2d62635保持。改良保守codex/feed-recruit-search-v1-staging-maintenance / 86a381084700bef1ce58a93b2e4d9431c1dc5546。
+
+
+## 募集検索v1.0 ステージング構築の状態
+
+アプリ基準4d6b6fd9200bb388de985557d59caf73a61d08d0、ステージング専用codex/feed-recruit-search-v1-staging-runtime / 78f41a816ccea3c75e2e4e28a8874e0275076d67、保守86a381084700bef1ce58a93b2e4d9431c1dc5546。

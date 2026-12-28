@@ -301,3 +301,8 @@ GitHub main はユーザー探索カード、公開自己紹介のシート表�
 ## 募集検索 v1.0 ステージング環境整備
 
 保守候補の隔離試験を完了。Render設定・DB・Redis・配備は未変更。実環境検証は別承認。
+
+
+## 募集検索v1.0 ステージング構築の状態
+
+GitHub main 6fd43a9c8ad7edeafdf92409ededb0670907a1ef、本番Live f24d8d0a6127c9afb4f3df7fd2b947cd357e872e、ステージングLive 31adddb7a986275f6c5c6e895b22ca20325def8a。push・配備未実施。
