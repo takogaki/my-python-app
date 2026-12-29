@@ -116,3 +116,8 @@ python manage.py test user_messages videos accounts blog myproject --settings=my
 ## 募集検索v1.0 ステージング稼働
 
 実Renderで0026・0027、ヘルス・入口認証・架空データ・キーワード検索、Djangoログインを確認。隔離356件・JS18件・保守4件は前回の同候補の結果。
+
+
+## 募集検索v1.0 最終動作検証
+
+390×844・ライトで階層検索と絞り込み表示を確認。ダーク・実機・応募等は未実施で、前回の隔離結果と区別。
