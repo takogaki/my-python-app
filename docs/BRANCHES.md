@@ -386,3 +386,8 @@ codex/feed-recruit-search-v1でローカル改善。照合時のGitHub main、Re
 ## 募集検索v1.0 ステージング構築の状態
 
 アプリ基準4d6b6fd9200bb388de985557d59caf73a61d08d0、ステージング専用codex/feed-recruit-search-v1-staging-runtime / 78f41a816ccea3c75e2e4e28a8874e0275076d67、保守86a381084700bef1ce58a93b2e4d9431c1dc5546。
+
+
+## 募集検索v1.0 ステージング稼働
+
+開始60982e8d5c3567da91e8051f8b1140a3f23a06d5。実稼働78f41a816ccea3c75e2e4e28a8874e0275076d67。保守86a381084700bef1ce58a93b2e4d9431c1dc5546。対象3枝だけを通常push。

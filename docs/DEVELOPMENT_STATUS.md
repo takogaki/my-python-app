@@ -306,3 +306,8 @@ GitHub main はユーザー探索カード、公開自己紹介のシート表�
 ## 募集検索v1.0 ステージング構築の状態
 
 GitHub main 6fd43a9c8ad7edeafdf92409ededb0670907a1ef、本番Live f24d8d0a6127c9afb4f3df7fd2b947cd357e872e、ステージングLive 31adddb7a986275f6c5c6e895b22ca20325def8a。push・配備未実施。
+
+
+## 募集検索v1.0 ステージング稼働
+
+Renderステージングで承認済みSHAをLive確認。投入専用の一時起動設定を削除後、同一SHAで再配備。

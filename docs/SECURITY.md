@@ -95,3 +95,8 @@ CSRF・same-origin、詳細集合場所、写真、承認時のロック、ブ�
 ## 募集検索v1.0 ステージング構築の状態
 
 cleanup-usersはRenderで停止を確認。外部メール、運営AI、ジョブ、認証情報を実配備前に照合。本番Redisへ接続なし。
+
+
+## 募集検索v1.0 ステージング稼働
+
+本番DB/Redisへ接続せず、ステージングのみのDBと起動時照合を使用。Redis/TURN設定を除去。認証とnoindex・no-store確認。

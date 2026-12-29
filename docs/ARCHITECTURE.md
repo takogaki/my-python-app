@@ -91,3 +91,8 @@ HTTPSの応募POSTでは、Originが省略された場合にDjangoが同一オ�
 ## 募集検索v1.0 ステージング構築の状態
 
 専用設定はLocMemCache・InMemoryChannelLayerを維持し、直接クライアント向けREDIS_URLを無効化。単一プロセスの確認用。
+
+
+## 募集検索v1.0 ステージング稼働
+
+ステージングは既存のインメモリキャッシュと単一DaphneのChannel Layer。直接Redisと外部TURNを無効。

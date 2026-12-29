@@ -111,3 +111,8 @@ python manage.py test user_messages videos accounts blog myproject --settings=my
 ## 募集検索v1.0 ステージング構築の状態
 
 架空の継承REDIS_URLがあってもステージング専用設定で直接接続先が無効であることをローカルで確認。Render検証と隔離試験は区別。
+
+
+## 募集検索v1.0 ステージング稼働
+
+実Renderで0026・0027、ヘルス・入口認証・架空データ・キーワード検索、Djangoログインを確認。隔離356件・JS18件・保守4件は前回の同候補の結果。
