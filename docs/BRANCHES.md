@@ -396,3 +396,8 @@ codex/feed-recruit-search-v1でローカル改善。照合時のGitHub main、Re
 ## 募集検索v1.0 最終動作検証
 
 最終検証の起点83482ea8fb3c74698fe17703d824b457ffed9c10、ステージングLive 78f41a816ccea3c75e2e4e28a8874e0275076d67。mainは6fd43a9c8ad7edeafdf92409ededb0670907a1ef。本番Liveはf24d8d0a6127c9afb4f3df7fd2b947cd357e872e。
+
+
+## 募集検索v1.0 最終残件判断
+
+起点2438b1faa33f12c465429b9040586d17f7ca210e。ステージング78f41a816ccea3c75e2e4e28a8874e0275076d67、本番f24d8d0a6127c9afb4f3df7fd2b947cd357e872e、main 6fd43a9c8ad7edeafdf92409ededb0670907a1efを再照合。
