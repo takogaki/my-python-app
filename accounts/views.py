@@ -22,7 +22,7 @@ from datetime import date, timedelta
 from diary.models import Page          # 日記
 from blog.models import Comment, Post, PrivateImage, PrivatePost, PrivateVideo
 from videos.models import PostVideo, RecruitParticipant
-from videos.recruit_access import is_blocked
+from videos.recruit_access import blocked_ids, is_blocked, lock_contact_pair
 from accounts.models import SavedPost, JobCategory      # 保存した投稿
 from user_messages.models import Message   # メッセージ（※名前は実物に合わせて）
 from django.core.paginator import Paginator
@@ -30,6 +30,7 @@ from django.db.models import Count, Q, F, Exists, OuterRef, Subquery, Prefetch, 
 from django.utils.encoding import force_str, force_bytes
 from django.utils.decorators import method_decorator
 from .forms import ActivateProfileImageForm, CustomUserCreationForm, UserForm, ProfileEditorForm, ProfileForm, KYCForm, SpiritTitleForm
+from notifications.access import visible_notifications
 from notifications.models import Notification
 from .models import CustomUser, UserLike, Match, VerificationLog, KYCSubmission, Footprint, Profile, ProfileTag, Tag, UserPageLog, SpiritTitle
 from django.views.decorators.csrf import csrf_exempt
@@ -147,11 +148,11 @@ def footprint_list(request):
     # =========================
     # 🔔 足あと未読を既読化
     # =========================
-    Notification.objects.filter(
+    visible_notifications(Notification.objects.filter(
         recipient=user,
         type="footprint",
         is_read=False
-    ).update(
+    ), user.pk).update(
         is_read=True
     )
 
@@ -207,6 +208,7 @@ def published_profile_tags(profile):
 class UserDetailView(DetailView):
     model = User
     template_name = "accounts/user_detail.html"
+    @transaction.atomic
     def get_object(self):
 
         user = get_object_or_404(
@@ -216,8 +218,10 @@ class UserDetailView(DetailView):
             is_active=True
         )
 
-        if self.request.user.is_authenticated and is_blocked(self.request.user.pk, user.pk):
-            raise Http404
+        if self.request.user.is_authenticated and self.request.user.pk != user.pk:
+            lock_contact_pair(self.request.user.pk, user.pk)
+            if is_blocked(self.request.user.pk, user.pk):
+                raise Http404
 
         # =========================
         # 🔥 足あと処理
@@ -824,10 +828,10 @@ def mypage(request):
     # 通知
     # 管理人（superuser）からの通知は表示しない
     # =========================
-    notifications = Notification.objects.filter(
+    notifications = visible_notifications(Notification.objects.filter(
         recipient=user,
         is_read=False
-    ).filter(
+    ), user.pk).filter(
         Q(actor__isnull=True) | Q(actor__is_superuser=False)
     ).select_related("actor").order_by("-created_at")
 
@@ -837,10 +841,10 @@ def mypage(request):
     # 🔔 交流メニュー未読件数
     # =========================
 
-    base_unread = Notification.objects.filter(
+    base_unread = visible_notifications(Notification.objects.filter(
         recipient=user,
         is_read=False
-    ).filter(
+    ), user.pk).filter(
         Q(actor__isnull=True) | Q(actor__is_superuser=False)
     )
 
@@ -923,7 +927,7 @@ def mypage(request):
 def admin_message_list(request):
     messages = Message.objects.filter(
         recipient=request.user
-    ).order_by("-sent_at")
+    ).exclude(sender_id__in=blocked_ids(request.user.pk)).order_by("-sent_at")
 
     return render(
         request,
@@ -937,7 +941,7 @@ def admin_message_list(request):
 @login_required
 def admin_message_detail(request, pk):
     message = get_object_or_404(
-        Message,
+        Message.objects.exclude(sender_id__in=blocked_ids(request.user.pk)),
         pk=pk,
         recipient=request.user
     )
@@ -1190,11 +1194,11 @@ def tag_match_users(request):
     # =========================
     # 🔔 タグ一致未読を既読化
     # =========================
-    Notification.objects.filter(
+    visible_notifications(Notification.objects.filter(
         recipient=user,
         type="tag_match",
         is_read=False
-    ).update(
+    ), user.pk).update(
         is_read=True
     )
 
@@ -1275,6 +1279,7 @@ def tag_match_users(request):
 # エラー時、管理人宛てにメッセージ送信
 # =========================
 @login_required
+@transaction.atomic
 def contact_eden(request):
     try:
         admin_user = User.objects.get(username="eden")
@@ -1282,6 +1287,9 @@ def contact_eden(request):
         return render(request, "accounts/contact_error.html")
 
     if request.method == "POST":
+        lock_contact_pair(request.user.pk, admin_user.pk)
+        if is_blocked(request.user.pk, admin_user.pk):
+            raise Http404
         content = request.POST.get("content")
 
         Message.objects.create(
@@ -1317,6 +1325,7 @@ def contact_eden_done(request):
 
 
 # 404エラーページから管理人宛てにメッセージ送信（匿名）
+@transaction.atomic
 def contact_eden_public(request):
     try:
         admin_user = User.objects.get(username="eden")
@@ -1324,6 +1333,10 @@ def contact_eden_public(request):
         return render(request, "accounts/contact_error.html")
 
     if request.method == "POST":
+        if request.user.is_authenticated:
+            lock_contact_pair(request.user.pk, admin_user.pk)
+            if is_blocked(request.user.pk, admin_user.pk):
+                raise Http404
         content = request.POST.get("content", "")
 
         Message.objects.create(
@@ -1396,6 +1409,7 @@ class UserListView(ListView):
 # ★ LIKE機能（重要）
 # ＝========================
 @login_required
+@transaction.atomic
 def like_user(request, user_id, *, keep_existing=False):
     
     if request.method != "POST":
@@ -1406,6 +1420,9 @@ def like_user(request, user_id, *, keep_existing=False):
 
     if me == to_user:
         return JsonResponse({"status": "error"})
+    lock_contact_pair(me.pk, to_user.pk)
+    if is_blocked(me.pk, to_user.pk):
+        return JsonResponse({"status": "error"}, status=403)
 
     # =========================
     # 🔥 既存LIKEチェック
@@ -1507,6 +1524,7 @@ def like_user(request, user_id, *, keep_existing=False):
 
     
 # like_meビュー（自分がLIKEされたユーザーのリスト）
+@never_cache
 @login_required
 def liked_me(request):
     user = request.user
@@ -1514,11 +1532,11 @@ def liked_me(request):
     # =========================
     # 🔔 ライク未読を既読化
     # =========================
-    Notification.objects.filter(
+    visible_notifications(Notification.objects.filter(
         recipient=user,
         type="like",
         is_read=False
-    ).update(
+    ), user.pk).update(
         is_read=True
     )
 
@@ -1527,7 +1545,7 @@ def liked_me(request):
     # =========================
     users = CustomUser.objects.filter(
         given_likes__to_user=user
-    ).annotate(
+    ).exclude(pk__in=blocked_ids(user.pk)).annotate(
         like_count=Count(
             "given_likes",
             filter=Q(given_likes__to_user=user)
@@ -1558,6 +1576,7 @@ def liked_me(request):
 # ★ match_resultビュー
 # 相互LIKE成立 → DM可能
 # =========================
+@never_cache
 @login_required
 def match_result(request):
     username = request.session.pop("matched_user", None)
@@ -1571,6 +1590,8 @@ def match_result(request):
     )
 
     me = request.user
+    if is_blocked(me.pk, matched_user.pk):
+        return redirect("accounts:user_list")
 
     # =========================
     # 🔥 相互LIKE（Match）確認
@@ -1619,6 +1640,7 @@ def match_result(request):
     })
 
 # match_listビュー（自分がマッチしたユーザーのリスト）
+@never_cache
 @login_required
 def match_list(request):
     user = request.user
@@ -1626,17 +1648,18 @@ def match_list(request):
     # =========================
     # 🔔 マッチ未読を既読化
     # =========================
-    Notification.objects.filter(
+    visible_notifications(Notification.objects.filter(
         recipient=user,
         type="match",
         is_read=False
-    ).update(
+    ), user.pk).update(
         is_read=True
     )
 
+    blocked = blocked_ids(user.pk)
     matches = Match.objects.filter(
         Q(user1=user) | Q(user2=user)
-    )
+    ).exclude(Q(user1_id__in=blocked) | Q(user2_id__in=blocked))
 
     users = []
 

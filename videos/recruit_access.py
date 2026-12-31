@@ -1,5 +1,7 @@
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import Exists, F, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -22,6 +24,39 @@ def is_blocked(user_id, other_id):
         Q(blocker_id=user_id, blocked_id=other_id)
         | Q(blocker_id=other_id, blocked_id=user_id)
     ).exists()
+
+
+def contact_group(first_id, second_id):
+    first_id, second_id = sorted((first_id, second_id))
+    return f"chat_{first_id}_{second_id}"
+
+
+def lock_contact_pair(first_id, second_id):
+    """Inside an atomic block, serialize contact writes and delivery with block changes."""
+    model = get_user_model()
+    rows = model.objects.filter(pk__in=(first_id, second_id)).order_by("pk").select_for_update()
+    list(rows.values_list("pk", flat=True))
+
+
+@transaction.atomic
+def block_contact(blocker_id, blocked_id):
+    lock_contact_pair(blocker_id, blocked_id)
+    _, created = RecruitBlock.objects.get_or_create(blocker_id=blocker_id, blocked_id=blocked_id)
+    if created:
+        def disconnect():
+            layer = get_channel_layer()
+            if layer is not None:
+                async_to_sync(layer.group_send)(
+                    contact_group(blocker_id, blocked_id), {"type": "contact_blocked"},
+                )
+        transaction.on_commit(disconnect, robust=True)
+    return created
+
+
+@transaction.atomic
+def unblock_contact(blocker_id, blocked_id):
+    lock_contact_pair(blocker_id, blocked_id)
+    RecruitBlock.objects.filter(blocker_id=blocker_id, blocked_id=blocked_id).delete()
 
 
 def visible_recruits(queryset, user):

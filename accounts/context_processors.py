@@ -9,6 +9,7 @@ from django_redis.exceptions import ConnectionInterrupted
 from redis.exceptions import RedisError
 
 from .models import CustomUser
+from notifications.access import visible_notifications
 from notifications.models import Notification
 
 logger = logging.getLogger("myproject.optional_statistics")
@@ -78,10 +79,10 @@ def notification_unread_count(request):
             "notification_unread_total": 0
         }
 
-    notification_unread_total = Notification.objects.filter(
+    notification_unread_total = visible_notifications(Notification.objects.filter(
         recipient=request.user,
         is_read=False,
-    ).filter(Q(actor__isnull=True) | Q(actor__is_superuser=False)).count()
+    ), request.user.pk).filter(Q(actor__isnull=True) | Q(actor__is_superuser=False)).count()
 
     return {
         "notification_unread_total": notification_unread_total

@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 
 from videos.models import RecruitBlock
+from videos.recruit_access import is_blocked as blocked_pair
 from accounts.profile_matching import lifestyle_traits
 
 from .config import account_allowed
@@ -26,12 +27,6 @@ def has_call_access(user):
         return True
     image = getattr(getattr(user, "profile", None), "profile_image", None)
     return bool(user.agreed_terms_at and image and "default" not in str(image))
-
-
-def blocked_pair(first, second):
-    return RecruitBlock.objects.filter(
-        Q(blocker_id=first, blocked_id=second) | Q(blocked_id=first, blocker_id=second)
-    ).exists()
 
 
 def eligible_partners(user, candidates, *, include_tags=False):

@@ -44,7 +44,7 @@ from .models import (
     RecruitPreference, RecruitReport, RecruitWaitlist,
 )
 from .recruit_access import (
-    PREFECTURES, accepting_applications, blocked_ids, can_access_private,
+    PREFECTURES, accepting_applications, block_contact, blocked_ids, can_access_private, unblock_contact,
     is_blocked, lock_recruit, meeting_candidates, can_access_chat, signal_access_change, visible_recruits,
 )
 from .recruit_discovery import (
@@ -1426,7 +1426,7 @@ def block_recruit_user(request, pk):
         target = recruit.user
     if target.pk == request.user.pk:
         raise Http404
-    _, created = RecruitBlock.objects.get_or_create(blocker=request.user, blocked=target)
+    created = block_contact(request.user.pk, target.pk)
     if created:
         signal_access_change(f"recruit_access_{request.user.pk}", f"recruit_access_{target.pk}")
     messages.success(request, "募集でこのユーザーをブロックしました。")
@@ -1528,7 +1528,7 @@ def recruit_residence(request):
 @login_required
 @require_POST
 def unblock_recruit_user(request, user_id):
-    RecruitBlock.objects.filter(blocker=request.user, blocked_id=user_id).delete()
+    unblock_contact(request.user.pk, user_id)
     return redirect("recruit_management")
 
 

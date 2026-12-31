@@ -35,6 +35,7 @@ from accounts.models import SavedPost
 from django.views.decorators.http import require_POST
 
 from notifications.models import Notification
+from videos.recruit_access import is_blocked, lock_contact_pair
 from urllib.parse import urlencode
 
 # 広告関連
@@ -328,14 +329,16 @@ def post_detail(request, slug):
                             request.user.is_authenticated and recipient
                             and recipient.is_active and recipient != request.user
                         ):
-                            Notification.objects.create(
-                                recipient=recipient,
-                                actor=request.user,
-                                post=post,
-                                comment=comment,
-                                type="comment",
-                                verb="さんが返信しました" if target else "さんがコメントしました",
-                            )
+                            lock_contact_pair(request.user.pk, recipient.pk)
+                            if not is_blocked(request.user.pk, recipient.pk):
+                                Notification.objects.create(
+                                    recipient=recipient,
+                                    actor=request.user,
+                                    post=post,
+                                    comment=comment,
+                                    type="comment",
+                                    verb="さんが返信しました" if target else "さんがコメントしました",
+                                )
                 except (PostImageUploadError, DatabaseError):
                     logger.exception("Failed to save blog comment")
                     form.add_error(None, "コメントを保存できませんでした。画像を選び直し、少し待ってからお試しください。")

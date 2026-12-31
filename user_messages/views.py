@@ -10,7 +10,9 @@ from django.http import HttpResponseForbidden, JsonResponse
 from django.db.models import Max, Q, Count
 from django.contrib.auth import get_user_model
 from django.contrib import messages
+from notifications.access import visible_notifications
 from notifications.models import Notification
+from videos.recruit_access import blocked_ids, is_blocked, lock_contact_pair
 from datetime import timedelta
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -25,13 +27,13 @@ User = get_user_model()
 # 🔴 SPIRYTUS総未読件数API
 # =========================
 
-def notify_inbox(user_id):
+def notify_inbox(user_id, actor_id=None):
     from asgiref.sync import async_to_sync
     from channels.layers import get_channel_layer
 
     def send():
         async_to_sync(get_channel_layer().group_send)(
-            f"user_{user_id}", {"type": "chat_notification", "event": "inbox_changed"}
+            f"user_{user_id}", {"type": "chat_notification", "event": "inbox_changed", "actor_id": actor_id}
         )
 
     transaction.on_commit(send, robust=True)
@@ -49,16 +51,16 @@ def unread_count(request):
     dm_unread_total = Message.objects.filter(
         recipient=user,
         is_read=False,
-    ).count()
+    ).exclude(sender_id__in=blocked_ids(user.pk)).count()
 
     # =========================
     # 🔔 通知未読
     # ※ message はDMと重複するため除外
     # =========================
-    notifications = Notification.objects.filter(
+    notifications = visible_notifications(Notification.objects.filter(
         recipient=user,
         is_read=False,
-    ).aggregate(
+    ), user.pk).aggregate(
         app=Count("pk", filter=Q(type__in=[
             "tag_match",
             "footprint",
@@ -95,17 +97,18 @@ def unread_count(request):
     })
 
 
+@never_cache
 @login_required
 def message_box(request):
 
     # =========================
     # 🔔 メッセージ通知を既読化
     # =========================
-    Notification.objects.filter(
+    visible_notifications(Notification.objects.filter(
         recipient=request.user,
         type="message",
         is_read=False
-    ).update(
+    ), request.user.pk).update(
         is_read=True
     )
 
@@ -119,9 +122,10 @@ def message_box(request):
     # =========================
     # 💬 メッセージ一覧
     # =========================
+    blocked = blocked_ids(user.pk)
     all_messages = Message.objects.filter(
         Q(sender=user) | Q(recipient=user)
-    ).order_by("-sent_at")
+    ).exclude(Q(sender_id__in=blocked) | Q(recipient_id__in=blocked)).order_by("-sent_at")
 
     conversations = {}
 
@@ -157,7 +161,7 @@ def message_box(request):
     # =========================
     matches = Match.objects.filter(
         Q(user1=user) | Q(user2=user)
-    ).select_related(
+    ).exclude(Q(user1_id__in=blocked) | Q(user2_id__in=blocked)).select_related(
         "user1",
         "user2"
     ).order_by("-created_at")
@@ -188,6 +192,7 @@ def message_box(request):
 
 @never_cache
 @login_required
+@transaction.atomic
 def send_message(request, username):
 
     sender = request.user
@@ -200,6 +205,10 @@ def send_message(request, username):
     # =========================
     # 🚫 自分自身へのDM禁止
     # =========================
+    if request.method == "POST" and sender.pk != recipient.pk:
+        lock_contact_pair(sender.pk, recipient.pk)
+    if is_blocked(sender.pk, recipient.pk):
+        return HttpResponseForbidden("このユーザーとのDMは利用できません。")
     if sender.id == recipient.id:
         return render(
             request,
@@ -278,7 +287,7 @@ def send_message(request, username):
                 recipient=recipient,
                 content=content
             )
-            notify_inbox(recipient.pk)
+            notify_inbox(recipient.pk, sender.pk)
 
     # =========================
     # 🔔 メッセージ通知を既読化
@@ -342,11 +351,12 @@ def send_message(request, username):
 
 
 
+@never_cache
 @login_required
+@transaction.atomic
 def index(request):
     user = request.user
-    user_messages = Message.objects.filter(recipient=user)  # 受信したメッセージを取得
-    print("User Messages:", user_messages)  # デバッグ用に表示
+    user_messages = Message.objects.filter(recipient=user).exclude(sender_id__in=blocked_ids(user.pk))
 
     form = ReplyMessageForm()
 
@@ -356,6 +366,9 @@ def index(request):
             reply_message = form.cleaned_data['reply_message']
             sender_username = request.POST.get("sender_username")
             sender = get_object_or_404(CustomUser, username=sender_username)
+            lock_contact_pair(user.pk, sender.pk)
+            if is_blocked(user.pk, sender.pk):
+                return HttpResponseForbidden("このユーザーとのDMは利用できません。")
 
             # メール送信
             reply_message += "\n\n※このメールには返信できません。返信はサイト上でお願いします。"
@@ -373,7 +386,7 @@ def index(request):
                 recipient=sender,
                 content=reply_message,
             )
-            notify_inbox(sender.pk)
+            notify_inbox(sender.pk, user.pk)
 
             return redirect("user_messages:success")
 
@@ -395,10 +408,11 @@ def failure(request):
 
 
 
+@never_cache
 @login_required
 def message_detail(request, pk):
     message = get_object_or_404(
-        Message,
+        Message.objects.exclude(sender_id__in=blocked_ids(request.user.pk)),
         pk=pk,
         recipient=request.user   # ← 超重要（安全装置）
     )
@@ -415,7 +429,9 @@ def message_detail(request, pk):
 
 
 
+@never_cache
 @login_required
+@transaction.atomic
 def message_reply(request, pk):
 
     original = get_object_or_404(
@@ -428,6 +444,10 @@ def message_reply(request, pk):
     # 🔐 相互LIKE（Match）確認
     # =========================
     other_user = original.sender
+    if request.method == "POST":
+        lock_contact_pair(request.user.pk, other_user.pk)
+    if is_blocked(request.user.pk, other_user.pk):
+        return HttpResponseForbidden("このユーザーとのDMは利用できません。")
 
     is_matched = Match.objects.filter(
         Q(user1=request.user, user2=other_user) |

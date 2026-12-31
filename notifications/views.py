@@ -4,13 +4,14 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 from blog.navigation import comment_url
 
+from .access import visible_notifications
 from .models import Notification
 
 
 @login_required
 def open_notification(request, pk):
     notification = get_object_or_404(
-        Notification.objects.select_related("actor", "post", "comment"),
+        visible_notifications(Notification.objects.select_related("actor", "post", "comment"), request.user.pk),
         pk=pk, recipient=request.user,
     )
     if not notification.is_read:

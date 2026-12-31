@@ -19,8 +19,7 @@ from redis import Redis
 from redis.exceptions import RedisError
 
 from accounts.profile_catalog import catalog_groups
-from videos.models import RecruitBlock
-from videos.recruit_access import signal_access_change
+from videos.recruit_access import block_contact, signal_access_change
 from videos.recruit_safety import within_limit
 
 from .config import allowed_origins, enabled, local_hostname, max_call_seconds, positive_setting, reconnect_seconds, relax_seconds, spirit_rules, use_legacy_call
@@ -133,7 +132,7 @@ def safety_action(request, call_id):
             session=call, reporter=request.user, defaults={"target_id": peer, "reason": reason}
         )
     elif action == "block":
-        _, created = RecruitBlock.objects.get_or_create(blocker=request.user, blocked_id=peer)
+        created = block_contact(request.user.pk, peer)
         stop_blocked_call(call, request.user.pk, peer)
         if created:
             signal_access_change(f"recruit_access_{request.user.pk}", f"recruit_access_{peer}")

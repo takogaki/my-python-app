@@ -4,6 +4,8 @@ import json
 
 from channels.generic.websocket import AsyncWebsocketConsumer
 
+from notifications.access import deliver_chat_notification
+
 
 class NotificationConsumer(AsyncWebsocketConsumer):
 
@@ -66,8 +68,8 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     async def chat_notification(self, event):
 
-        await self.send(
-            text_data=json.dumps(
+        await deliver_chat_notification(
+            self, event, json.dumps(
                 {
                     "type": "notification",
 
