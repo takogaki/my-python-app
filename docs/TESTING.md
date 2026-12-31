@@ -126,3 +126,7 @@ python manage.py test user_messages videos accounts blog myproject --settings=my
 ## 募集検索v1.0 最終残件判断
 
 検索の既存成功ケースは再実行せず。ライト390pxは前回証跡。ダークは前回隔離のみ。実応募・承認・取消・資格回復・保守切替は未実施。
+
+## 2026-12-31 ブロック安全性 Phase 1
+
+隔離PostgreSQL 18.7、Redis 8.6.1、Django ASGI、ローカルメールバックエンドでPhase 1 とUI合成候補を検証。各Django 363件、Node.js 18件成功。ブロック確定を待つHTTP送信とASGI通知配信、既存ソケット、待機通知とメール、双方向、解除、第三者、履歴とSPIRITを確認。本番、外部SMTP、実機メディアは未確認。

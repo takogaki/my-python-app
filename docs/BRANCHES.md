@@ -401,3 +401,7 @@ codex/feed-recruit-search-v1でローカル改善。照合時のGitHub main、Re
 ## 募集検索v1.0 最終残件判断
 
 起点2438b1faa33f12c465429b9040586d17f7ca210e。ステージング78f41a816ccea3c75e2e4e28a8874e0275076d67、本番f24d8d0a6127c9afb4f3df7fd2b947cd357e872e、main 6fd43a9c8ad7edeafdf92409ededb0670907a1efを再照合。
+
+## 2026-12-31 ブロック安全性 Phase 1
+
+`codex/block-security-hardening` は `0373ddc73b8f559b66367ea03c54f60c76dcc0b4` から分岐。アプリは `299cf7601e43f6daac074880a3f3e2674cd80944`。UIとの検証用合成コミットは `e0e152b7549acca19b7f6d3d964fe1e46e3299ca`。マッチ取得でブロック除外とプロフィール一括取得を併用した。募集・ステージング・規約改定の確認済み参照とは機械的に合成可能。開発ブランチへの反映は未実施。
